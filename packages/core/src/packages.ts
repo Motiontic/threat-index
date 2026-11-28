@@ -266,6 +266,10 @@ export interface CheckMatch {
   epss: number | null;
   url: string;
   sources: string[];
+  /** True when MTI has an entry page (`/e/<id>`) for this key: a `vulns` row exists. */
+  hasEntry: boolean;
+  /** Present (true) only when cve.org rejected this CVE. */
+  rejected?: true;
 }
 export interface CheckResult {
   package: PackageRef;

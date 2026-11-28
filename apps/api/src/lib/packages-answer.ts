@@ -29,6 +29,7 @@ import {
   pickUpgrade,
   priorityRank,
   rowCovers,
+  type UpgradeMatch,
   type VersionRules,
 } from './packages-match';
 
@@ -183,16 +184,20 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         .map((r) => (r.severity ?? '').trim().toUpperCase())
         .filter((l) => l in SEVERITY_RANK)
         .sort((a, b) => (SEVERITY_RANK[b] ?? 0) - (SEVERITY_RANK[a] ?? 0));
-      const priority = rankPriority({
-        exploitedWild: flags.exploited_wild,
-        ransomware: flags.ransomware,
-        malicious: flags.malicious,
-        publicExploit: flags.public_exploit,
-        poc: flags.poc,
-        epss: vuln?.epss ?? null,
-        cvss: rankCvss,
-        severityLabel: labels[0] ?? null,
-      });
+      const rejectedOn = data.rejected.get(key);
+      const priority: Priority =
+        rejectedOn !== undefined && !flags.malicious && !flags.exploited_wild && !flags.ransomware
+          ? 'note'
+          : rankPriority({
+              exploitedWild: flags.exploited_wild,
+              ransomware: flags.ransomware,
+              malicious: flags.malicious,
+              publicExploit: flags.public_exploit,
+              poc: flags.poc,
+              epss: vuln?.epss ?? null,
+              cvss: rankCvss,
+              severityLabel: labels[0] ?? null,
+            });
 
       // Fix versions: reviewed records with full display only.
       const fixRows = g.covering.filter((row) => mode(row.source) === 'full');
@@ -226,8 +231,15 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         epss: vuln?.epss ?? null,
         url,
         sources,
+        hasEntry: vuln !== undefined,
+        ...(rejectedOn !== undefined ? { rejected: true as const } : {}),
       };
-      return { match, priority, fix, malicious: flags.malicious };
+      const first = recSorted[0] as Rec;
+      const rejection: UpgradeMatch['rejected'] =
+        rejectedOn === undefined
+          ? undefined
+          : { date: rejectedOn.slice(0, 10), source: first.source, sourceId: first.source_id };
+      return { match, priority, fix, malicious: flags.malicious, rejection };
     });
 
     if (built.length > 0) {
@@ -238,9 +250,15 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
       const up = pickUpgrade(
         ref.ecosystem,
         ref.version,
-        built.map((b) => ({ id: b.match.id, malicious: b.malicious, fix: b.fix })),
+        built.map((b) => ({
+          id: b.match.id,
+          malicious: b.malicious,
+          fix: b.fix,
+          ...(b.rejection ? { rejected: b.rejection } : {}),
+        })),
         allRows,
         rules,
+        { visible, rejectedKeys: new Set(data.rejected.keys()) },
       );
       results.push({
         package: ref,

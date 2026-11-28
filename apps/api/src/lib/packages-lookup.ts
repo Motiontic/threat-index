@@ -1,6 +1,6 @@
 /**
- * Reads for POST /v1/packages/check: three D1 round trips whatever the list size (advisories, then vulns and
- * signals side by side), with the licence read alongside. D1 allows 100 bound parameters per statement, so
+ * Reads for POST /v1/packages/check: three D1 round trips whatever the list size (advisories, then vulns, signals
+ * and rejected CVEs side by side), with the licence read alongside. D1 allows 100 bound parameters per statement, so
  * names travel as one JSON array and are opened with `json_each`.
  */
 import type { Ecosystem } from '@ti/core/packages';
@@ -24,6 +24,7 @@ export interface AffectedRecordRow {
   summary: string | null;
   severity: string | null;
   reviewed: number;
+  malicious: number;
   url: string | null;
   published: string | null;
   modified: string;
@@ -51,14 +52,17 @@ export interface PackageData {
   vulns: Map<string, HotVulnRow>;
   signals: Map<string, SignalLookupRow[]>;
   display: DisplayMap;
+  /** Match keys cve.org rejected (a stored `cve-list` advisory with status 'rejected'), with its `modified`. */
+  rejected: Map<string, string>;
 }
 
 export const AFFECTED_SQL = `SELECT a.ecosystem, a.name, a.source, a.source_id, a.range_no, a.vuln_key, a.range_type,
        a.introduced, a.fixed, a.last_affected, a.versions,
-       p.summary, p.severity, p.reviewed, p.url, p.published, p.modified
+       p.summary, p.severity, p.reviewed, p.malicious, p.url, p.published, p.modified
 FROM affected a
 JOIN package_advisories p ON p.source = a.source AND p.source_id = a.source_id
 WHERE a.ecosystem = ?1 AND a.name IN (SELECT value FROM json_each(?2)) AND p.status = 'active'`;
+export const REJECTED_SQL = `SELECT source_id, modified FROM advisories WHERE source = 'cve-list' AND status = 'rejected' AND source_id IN (SELECT value FROM json_each(?1))`;
 export const VULNS_SQL = `SELECT key, kind, title, cvss, cvss_source, cvss_from, sources, epss, kev_added, ransomware, exploit_public
 FROM vulns WHERE key IN (SELECT value FROM json_each(?1))`;
 export const SIGNALS_SQL = `SELECT vuln_key, kind, source FROM signals
@@ -91,7 +95,7 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
   // Signal and CVSS sources aren't known until the reads below return, so the licence read covers every
   // source MTI knows: one bulk KV get, run at the same time as the two batches.
   const sourceIds = [...new Set([...rows.map((r) => r.source), ...SOURCE_BY_ID.keys()])];
-  const [vulnRows, signalRows, display] = await Promise.all([
+  const [vulnRows, signalRows, rejectedRows, display] = await Promise.all([
     batchRows<HotVulnRow>(
       env.DB_VULNS,
       keyChunks.map((c) => env.DB_VULNS.prepare(VULNS_SQL).bind(JSON.stringify(c))),
@@ -99,6 +103,10 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
     batchRows<SignalLookupRow>(
       env.DB_SIGNALS,
       keyChunks.map((c) => env.DB_SIGNALS.prepare(SIGNALS_SQL).bind(JSON.stringify(c))),
+    ),
+    batchRows<{ source_id: string; modified: string }>(
+      env.DB_ADVISORIES,
+      keyChunks.map((c) => env.DB_ADVISORIES.prepare(REJECTED_SQL).bind(JSON.stringify(c))),
     ),
     displayFor(env.SETTINGS, sourceIds),
   ]);
@@ -110,5 +118,6 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
     if (list) list.push(s);
     else signals.set(s.vuln_key, [s]);
   }
-  return { rows, vulns, signals, display };
+  const rejected = new Map(rejectedRows.map((r) => [r.source_id, r.modified]));
+  return { rows, vulns, signals, display, rejected };
 }
