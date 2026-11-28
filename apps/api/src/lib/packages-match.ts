@@ -64,7 +64,7 @@ export const NOTE = {
   exposed: (checked: string) =>
     `This package is marked malicious: treat machines that installed ${checked} as exposed.`,
   rejected: (id: string, date: string, source: string, sourceId: string) =>
-    `cve.org rejected ${id} on ${date}; ${source} (${sourceId}) still lists it. No upgrade is suggested for a rejected record.`,
+    `cve.org lists ${id} as rejected (its record was last updated ${date}); ${source} (${sourceId}) still lists it. No upgrade is suggested for a rejected record.`,
   steppedSuggestion: (v: string, cleared: string, first: string, source: string, id: string, date: string) =>
     `${v} fixes every match above, and also ${cleared}, which affects ${first}, according to ${source} (${id}, updated ${date}). Confirm ${v} exists in the registry and isn't brand new before installing it, and check it for breaking changes.`,
   cantCheck: (v: string, ecosystem: string) =>

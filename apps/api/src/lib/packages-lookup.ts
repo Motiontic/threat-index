@@ -52,7 +52,10 @@ export interface PackageData {
   vulns: Map<string, HotVulnRow>;
   signals: Map<string, SignalLookupRow[]>;
   display: DisplayMap;
-  /** Match keys cve.org rejected (a stored `cve-list` advisory with status 'rejected'), with its `modified`. */
+  /**
+   * Match keys cve.org rejected (a stored `cve-list` advisory with status 'rejected'), with its `modified`:
+   * when the record last changed, which can be later than the rejection itself.
+   */
   rejected: Map<string, string>;
 }
 

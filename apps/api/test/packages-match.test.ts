@@ -170,7 +170,7 @@ describe('pickUpgrade', () => {
     expect(ok([row()], [{ ...m('CVE-1', '9'), rejected: rej }])).toEqual({
       upgradeTo: null,
       upgradeNote:
-        'cve.org rejected CVE-1 on 2026-10-28; GitHub Advisory DB (GHSA-z) still lists it. No upgrade is suggested for a rejected record.',
+        'cve.org lists CVE-1 as rejected (its record was last updated 2026-10-28); GitHub Advisory DB (GHSA-z) still lists it. No upgrade is suggested for a rejected record.',
     });
   });
   it('a malicious match with a fix adds the exposure sentence', () => {
