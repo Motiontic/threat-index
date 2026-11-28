@@ -19,10 +19,12 @@
  * 5. Check staging (see SPEC.md, acceptance criterion 14).
  *
  * Malicious pass. `{ only: 'malicious', sources?: [...] }` (default: every package source) reads the same lake
- * parts but sends only records whose parsed advisory is malicious (the `malicious` flag, or a MAL- id or the
- * OpenSSF source). Run the lake refresh (step 2) after the parser change first: lake records written earlier
- * carry no CWE, so a CWE-506 record is only seen once its part is re-parsed or its raw file is read. Its state
- * lives at `MALICIOUS_STATE_KEY`; the main state is only read, to share the day's cap. No dry run.
+ * parts but sends only records flagged malicious by CWE-506 (MAL- ids and the OpenSSF source are treated as
+ * malicious at check time already). Lake records parsed before the flag existed carry no CWE, so run the lake
+ * refresh (step 2) for the source first, then this pass. A source this pass finished re-opens when a newer
+ * lake part appears, as in the main pass. Its state lives at `MALICIOUS_STATE_KEY`; the main state is only
+ * read, to share the day's cap. No dry run. A refresh also re-opens the source in the main pass: when the
+ * malicious pass has covered it, set the main state's `completedAt` for it past the refresh's part.
  *
  * Recovery. If a run fails after logging `state written`, its chunks may not have been queued. Set that
  * source's `after` back to the run's logged `from`. Every write is idempotent.
@@ -179,10 +181,13 @@ interface Copy {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The flag as parsed, or what the id and source alone prove (lake records from before the flag existed). */
+/**
+ * Records the malicious pass sends: those whose parsed flag is set by CWE-506 alone. A MAL- id or the OpenSSF
+ * source is already treated as malicious at check time, so re-sending those would only spend the cap.
+ */
 function asMalicious(a: AdvisoryRecord): AdvisoryRecord | null {
-  if (a.malicious === true) return a;
-  return isMalicious(a.source, a.sourceId, []) ? { ...a, malicious: true } : null;
+  if (a.malicious !== true || isMalicious(a.source, a.sourceId, [])) return null;
+  return a;
 }
 
 function packageSources(only?: readonly string[]): SourceConfig[] {
@@ -376,8 +381,10 @@ export async function backfill(
     // 2. Picked: not done, or done with a lake part newer than `completedAt`. Re-opened sources write only
     // records whose latest copy comes from such a part.
     let reopenAfter: number | null = null;
-    if (!dry && !malicious && mine.completedAt !== null) reopenAfter = Date.parse(mine.completedAt);
-    if (!dry && !malicious && mine.done && mine.completedAt !== null) {
+    // Both passes re-open a done source when a newer lake part exists (for the malicious pass: a lake refresh
+    // after the parser change, which is what carries the flag).
+    if (!dry && mine.completedAt !== null) reopenAfter = Date.parse(mine.completedAt);
+    if (!dry && mine.done && mine.completedAt !== null) {
       let newer = false;
       for await (const o of ctx.api.list(`lake/records/${source.id}/`)) {
         const id = /part-([0-9A-Z]{26})/.exec(o.key)?.[1];
@@ -510,13 +517,17 @@ export async function backfill(
 
 /** `only` and `sources` from the API's stored request. The API validated them; this checks again. */
 async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> {
+  // Fails closed: a request that can't be read must not fall back to the main pass and its full daily cap.
   const bytes = await ctx.api.getObject(`${jobPrefix(job.id)}request.json`);
-  if (!bytes) return {};
+  if (!bytes) throw new Error('affected-backfill: request.json is missing');
   let req: Record<string, unknown>;
   try {
-    req = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
+      throw new Error('not an object');
+    req = parsed as Record<string, unknown>;
   } catch {
-    return {};
+    throw new Error('affected-backfill: request.json does not parse');
   }
   if (req.only === undefined && req.sources === undefined) return {};
   if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious"');

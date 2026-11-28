@@ -71,7 +71,7 @@ function packageFallback(id: string, body: unknown, deps: Parameters<ToolDef<{ i
     entryPage: false,
     id,
     packageRecords: records.slice(0, 20),
-    truncated: false,
+    truncated: top.truncated === true || records.length > 20,
   };
   return fitToBudget(data, 'packageRecords').data;
 }

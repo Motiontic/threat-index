@@ -134,6 +134,23 @@ describe('pickUpgrade', () => {
     const rej = { rejectedKeys: new Set(['CVE-2099-2']) };
     expect(pickUpgrade('Maven', '3', [m('A', '5')], [row(), row(base)], withToy, rej).upgradeTo).toBeNull();
   });
+  it('never steps to a fix from a link-only source, but may name it as the blocker', () => {
+    const base = { source_id: 'S', vuln_key: 'CVE-2099-2', introduced: '5', fixed: '7' };
+    const linkOnly = { visible: () => true, full: (s: string) => s !== 'osv' };
+    const res = pickUpgrade(
+      'Maven',
+      '3',
+      [m('A', '5')],
+      [row(), row({ ...base, source: 'osv' })],
+      withToy,
+      linkOnly,
+    );
+    expect(res).toEqual({ upgradeTo: null, upgradeNote: NOTE.candidateBlocked('5', 'CVE-2099-2') });
+    // The same row from a full-display source is a step.
+    expect(pickUpgrade('Maven', '3', [m('A', '5')], [row(), row(base)], withToy, linkOnly).upgradeTo).toBe(
+      '7',
+    );
+  });
   it('stops after 5 steps', () => {
     const chain = (n: number) =>
       Array.from({ length: n }, (_, i) =>

@@ -1,5 +1,6 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
+import { jobPrefix } from '@ti/core/r2-keys';
 import type { AdvisoryRecord } from '@ti/core/types';
 import { describe, expect, it } from 'vitest';
 import { deterministicUlid } from '../lib/ulid.ts';
@@ -9,6 +10,7 @@ import {
   type BackfillState,
   backfill,
   MALICIOUS_STATE_KEY,
+  run,
   STATE_KEY,
 } from './affected-backfill.ts';
 
@@ -352,6 +354,65 @@ describe('affected-backfill only: malicious', () => {
     );
     await malRun(api2, 4, 14);
     expect(malState(api2).sources[SRC]).toMatchObject({ records: 0, writes: 0 });
+  });
+
+  it('skips records already malicious by id or source: only the CWE-506 flag needs storing', async () => {
+    clock = day('2026-11-24');
+    const api = fakeApi();
+    void putPart(api, ulid(day('2026-11-18'), 'new'), [
+      advisory(1, { malicious: true, sourceId: 'MAL-2026-0001' }),
+      advisory(2, { malicious: true }),
+    ]);
+    await malRun(api, 1, 10_000);
+    expect(chunkRows(api, J(1), 0).map((r) => r.row.source_id)).toEqual(
+      expect.arrayContaining(['GHSA-aaaa-bbbb-0002']),
+    );
+    expect(chunkRows(api, J(1), 0).some((r) => r.row.source_id === 'MAL-2026-0001')).toBe(false);
+  });
+
+  it('re-opens a finished source when a newer lake part appears (a refresh after the parser change)', async () => {
+    clock = day('2026-11-24');
+    const api = seededMal();
+    await malRun(api, 1, 10_000);
+    expect(malState(api).sources[SRC]).toMatchObject({ done: true, records: 3 });
+    clock = day('2026-11-26');
+    void putPart(api, ulid(day('2026-11-25'), 'refresh'), [advisory(6, { malicious: true }), advisory(7)]);
+    await malRun(api, 2, 10_000);
+    expect(new Set(chunkRows(api, J(2), 0).map((r) => r.row.source_id))).toEqual(
+      new Set(['GHSA-aaaa-bbbb-0006']),
+    );
+  });
+
+  it('run reads only and sources from request.json, and fails closed when it is missing or bad', async () => {
+    clock = day('2026-11-24');
+    const missing = seededMal();
+    await expect(
+      run(job({ id: J(1), kind: 'affected-backfill' }), fakeCtx(missing).ctx, deps()),
+    ).rejects.toThrow(/request\.json is missing/);
+    expect(missing.store.has(STATE_KEY)).toBe(false);
+    const bad = seededMal();
+    await bad.putObject(`${jobPrefix(J(2))}request.json`, '{not json', 'application/json');
+    await expect(run(job({ id: J(2), kind: 'affected-backfill' }), fakeCtx(bad).ctx, deps())).rejects.toThrow(
+      /does not parse/,
+    );
+    const noOnly = seededMal();
+    await noOnly.putObject(
+      `${jobPrefix(J(3))}request.json`,
+      JSON.stringify({ sources: [SRC] }),
+      'application/json',
+    );
+    await expect(
+      run(job({ id: J(3), kind: 'affected-backfill' }), fakeCtx(noOnly).ctx, deps()),
+    ).rejects.toThrow(/only must be/);
+    const ok = seededMal();
+    await ok.putObject(
+      `${jobPrefix(J(4))}request.json`,
+      JSON.stringify({ kind: 'affected-backfill', reason: 't', only: 'malicious', sources: [SRC] }),
+      'application/json',
+    );
+    await run(job({ id: J(4), kind: 'affected-backfill' }), fakeCtx(ok).ctx, deps());
+    expect(malState(ok).sources[SRC]).toMatchObject({ done: true, records: 3 });
+    expect(ok.store.has(STATE_KEY)).toBe(false);
   });
 
   it('refuses a source that is not a package source', async () => {

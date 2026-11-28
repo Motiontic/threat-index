@@ -103,7 +103,8 @@ const globalSchema = z
   })
   .refine((r) => r.kind === 'affected-backfill' || (r.only === undefined && r.sources === undefined), {
     message: 'only and sources are for affected-backfill',
-  });
+  })
+  .refine((r) => r.sources === undefined || r.only !== undefined, { message: 'sources needs only' });
 const startSchema = z.union([jobRequestSchema, echoSchema, globalSchema]);
 const uploadSchema = z.object({ keys: z.array(z.string()).min(1).max(MAX_UPLOAD_URLS) });
 const completeSchema = z.union([

@@ -123,6 +123,9 @@ describe('start-job kinds', () => {
     expect(parseArgs(['--api', 'https://x', '--kind', 'affected-backfill', '--only', 'x'])).toMatch(
       /malicious/,
     );
+    expect(parseArgs(['--api', 'https://x', '--kind', 'affected-backfill', '--sources', 'a'])).toMatch(
+      /--sources needs --only/,
+    );
   });
 
   it('KINDS holds every kind ti-api enables, except deep-query (ti-api starts it for a signed-in user)', () => {

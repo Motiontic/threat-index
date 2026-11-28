@@ -56,6 +56,7 @@ export function parseArgs(argv: string[]): StartArgs | string {
   if (!out.kind || !KINDS.includes(out.kind)) return `--kind must be one of ${KINDS.join(', ')}`;
   if ((out.only || out.sources) && out.kind !== 'affected-backfill')
     return '--only and --sources are for --kind affected-backfill';
+  if (out.sources && !out.only) return '--sources needs --only malicious';
   return out as StartArgs;
 }
 

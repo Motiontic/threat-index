@@ -100,9 +100,14 @@ The MCP tool output schemas change (`hasEntry` stays API-only; `rejected`, `untr
 ## After merge (operator, not the loop)
 
 1. Deploy staging (the migration applies first). Rebuild the staging jobs template after the workers.
-2. Start `affected-backfill` with `only: 'malicious'` and `sources: ['github-advisory-db']` on staging. Then
-   check `npm event-stream 3.3.6`, `npm zod 3.23.8` and `npm lodash 4.17.20` through the staging MCP.
-3. Production only after the owner approves: the same order.
+2. Refresh the `github-advisory-db` lake with a `first-load` (its `url` set to the archive of the branch's head
+   commit, no `cursor`). Lake records parsed before this change carry no CWE.
+3. Start `affected-backfill` with `only: 'malicious'` and `sources: ['github-advisory-db']`. It sends only the
+   CWE-506 records (about 420 upstream).
+4. The refresh re-opens the source in the main pass too, which would re-send every GHSA record. Set the main
+   state's `completedAt` for `github-advisory-db` past the refresh's part.
+5. Check `npm event-stream 3.3.6`, `npm zod 3.23.8` and `npm lodash 4.17.20` through the staging MCP.
+6. Production only after the owner approves: the same order.
 
 ## Not in scope
 

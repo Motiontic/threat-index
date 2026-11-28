@@ -184,7 +184,8 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         .map((r) => (r.severity ?? '').trim().toUpperCase())
         .filter((l) => l in SEVERITY_RANK)
         .sort((a, b) => (SEVERITY_RANK[b] ?? 0) - (SEVERITY_RANK[a] ?? 0));
-      const rejectedOn = data.rejected.get(key);
+      // The rejection is cve.org's record, so it counts only while the cve-list source is visible.
+      const rejectedOn = visible('cve-list') ? data.rejected.get(key) : undefined;
       const priority: Priority =
         rejectedOn !== undefined && !flags.malicious && !flags.exploited_wild && !flags.ransomware
           ? 'note'
@@ -219,6 +220,7 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         cmp,
       );
       for (const s of sources) usedSources.add(s);
+      if (rejectedOn !== undefined) usedSources.add('cve-list');
       if (vuln && cvssVisible !== null) for (const id of cvssCandidates(vuln)) usedSources.add(id);
 
       const match: CheckMatch = {
@@ -258,7 +260,11 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         })),
         allRows,
         rules,
-        { visible, rejectedKeys: new Set(data.rejected.keys()) },
+        {
+          visible,
+          full: (id) => mode(id) === 'full',
+          rejectedKeys: new Set(visible('cve-list') ? data.rejected.keys() : []),
+        },
       );
       results.push({
         package: ref,

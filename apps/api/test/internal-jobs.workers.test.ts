@@ -335,6 +335,8 @@ describe('POST /internal/jobs (start)', () => {
     expect((await bad({ sources: [] })).status).toBe(400);
     expect((await bad({ only: 'malicious' }, 'nightly-fold')).status).toBe(400);
     expect((await bad({ only: 'malicious', sources: ['nope-source'] })).status).toBe(400);
+    // sources without only would run the main pass after a sandbox started: refused up front.
+    expect((await bad({ sources: ['github-advisory-db'] })).status).toBe(400);
     ids.push(ULID(92));
     const res = await bad({ requestId: ULID(92), only: 'malicious', sources: ['github-advisory-db'] });
     expect(res.status).toBe(201);

@@ -117,6 +117,8 @@ export interface UpgradeMatch {
 export interface UpgradeContext {
   /** False for a hidden source: its rows may stop a suggestion but are never named or used as a step. */
   visible?: (source: string) => boolean;
+  /** Sources whose fix versions may be published (full display). Defaults to `visible`. */
+  full?: (source: string) => boolean;
   /** Keys cve.org rejected: a row under one of them stops a suggestion. */
   rejectedKeys?: ReadonlySet<string>;
 }
@@ -158,11 +160,13 @@ export function pickUpgrade(
     best = fixes.reduce((a, b) => (comparer.compare(b.value, a.value) > 0 ? b : a));
   }
   const visible = ctx.visible ?? (() => true);
+  // A step's `fixed` is published in the answer, so it must come from a full-display source, like `fixedIn`.
+  const full = ctx.full ?? visible;
   const rejectedKeys = ctx.rejectedKeys ?? new Set<string>();
   /** Whether a covering row lets the suggestion step to its `fixed`. */
   const stepOf = (row: AffectedRecordRow, candidate: string): string | null => {
     const f = row.fixed;
-    if (!visible(row.source) || row.reviewed !== 1 || rejectedKeys.has(row.vuln_key)) return null;
+    if (!full(row.source) || row.reviewed !== 1 || rejectedKeys.has(row.vuln_key)) return null;
     if (f === null || !validVersion(ecosystem, f) || !comparer?.valid(f)) return null;
     return comparer.compare(f, candidate) > 0 ? f : null;
   };

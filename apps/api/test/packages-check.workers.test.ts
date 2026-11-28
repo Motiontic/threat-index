@@ -1255,6 +1255,26 @@ describe('check answers', () => {
       'cve.org rejected CVE-2099-5001 on 2026-10-28; GitHub Advisory DB (GHSA-2099-cccc) still lists it. No upgrade is suggested for a rejected record.',
     );
   });
+  it('a rejection counts only while cve-list is visible, and credits cve.org when used', async () => {
+    await addRecord({
+      id: 'GHSA-2099-cccd',
+      key: 'CVE-2099-5011',
+      name: 'g:b',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    await addRejected('CVE-2099-5011');
+    const shown = await checkOne(pk('g:b', '3', 'Maven'), { deps: toyDeps });
+    expect(shown.results[0].priority).toBe('note');
+    expect(shown.credits.map((c: any) => c.sourceId)).toContain('cve-list');
+    await setDisplay('cve-list', 'hidden');
+    const hidden = await checkOne(pk('g:b', '3', 'Maven'), { deps: toyDeps });
+    expect(hidden.results[0].priority).toBe('plan');
+    expect(hidden.results[0].matches[0].rejected).toBeUndefined();
+    expect(hidden.results[0].upgradeTo).toBe('5');
+    expect(hidden.credits.map((c: any) => c.sourceId)).not.toContain('cve-list');
+  });
   it('a rejected match beside a real one: the upgrade comes from the real one', async () => {
     await addRecord({
       id: 'GHSA-2099-dddd',
@@ -1444,6 +1464,20 @@ describe('GET /v1/packages/advisories/:id', () => {
     expect(body.records.map((r: any) => r.source)).toEqual(['github-advisory-db']);
     await setDisplay('github-advisory-db', 'hidden');
     expect((await get(GH)).status).toBe(404);
+  });
+  it('normalises the id, caps the records at 20 and says when it cut them', async () => {
+    await addRecord({ id: 'GHSA-mh6f-8j2x-4483', name: 'event-stream' });
+    expect((await get('GHSA-MH6F-8J2X-4483')).status).toBe(200);
+    for (let i = 0; i < 21; i++)
+      await addRecord({
+        id: `GHSA-2099-k${String(i).padStart(2, '0')}`,
+        key: 'CVE-2099-9000',
+        name: `p${i}`,
+      });
+    const body = await json(await get('CVE-2099-9000'));
+    expect(body.records).toHaveLength(20);
+    expect(body.truncated).toBe(true);
+    expect((await json(await get('GHSA-mh6f-8j2x-4483'))).truncated).toBe(false);
   });
   it('caps ranges at 50, ignores inactive records, and answers 404 for an unknown id', async () => {
     await addRecord({

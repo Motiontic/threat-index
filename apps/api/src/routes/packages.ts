@@ -1,3 +1,4 @@
+import { normaliseId } from '@ti/core/ids';
 import { logEvent } from '@ti/core/log';
 import { type Ecosystem, MAX_CHECK_PACKAGES } from '@ti/core/packages';
 import type { comparerFor, inRange } from '@ti/core/versions';
@@ -193,20 +194,23 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
    * check: hidden sources are dropped; a link-only source gives id, source and url only.
    */
   route.get('/v1/packages/advisories/:id', requireUser, async (c) => {
-    const id = c.req.param('id');
-    if (!ADVISORY_ID.test(id)) return c.json({ error: 'invalid_id' }, 400);
+    const raw = c.req.param('id');
+    if (!ADVISORY_ID.test(raw)) return c.json({ error: 'invalid_id' }, 400);
+    const id = normaliseId(raw);
     const env = c.env as unknown as ReadEnv;
     const display = await displayFor(env.SETTINGS, [...SOURCE_BY_ID.keys()]);
     const visibleIds = [...display].filter(([, mode]) => mode !== 'hidden').map(([s]) => s);
     if (visibleIds.length === 0) return c.json({ error: 'not_found' }, 404);
     const cols =
       'source, source_id, vuln_key, summary, severity, reviewed, malicious, url, published, modified';
+    // Each read is capped one past MAX_RECORDS, so a widely shipped CVE can't make it read every row.
+    const cap = MAX_RECORDS + 1;
     const [byKey, byId] = await env.DB_ADVISORIES.batch<AdvisoryDbRow>([
       env.DB_ADVISORIES.prepare(
-        `SELECT ${cols} FROM package_advisories WHERE vuln_key = ?1 AND status = 'active'`,
-      ).bind(id),
+        `SELECT ${cols} FROM package_advisories WHERE vuln_key = ?1 AND status = 'active' AND source IN (SELECT value FROM json_each(?2)) ORDER BY source, source_id LIMIT ${cap}`,
+      ).bind(id, JSON.stringify(visibleIds)),
       env.DB_ADVISORIES.prepare(
-        `SELECT ${cols} FROM package_advisories WHERE source IN (SELECT value FROM json_each(?2)) AND source_id = ?1 AND status = 'active'`,
+        `SELECT ${cols} FROM package_advisories WHERE source IN (SELECT value FROM json_each(?2)) AND source_id = ?1 AND status = 'active' LIMIT ${cap}`,
       ).bind(id, JSON.stringify(visibleIds)),
     ]);
     const seen = new Set<string>();
@@ -219,6 +223,7 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
     }
     found.sort((a, b) => (a.source + a.source_id < b.source + b.source_id ? -1 : 1));
     const records = found.slice(0, MAX_RECORDS);
+    const truncated = found.length > MAX_RECORDS;
     if (records.length === 0) return c.json({ error: 'not_found' }, 404);
 
     const full = records.filter((r) => display.get(r.source) === 'full');
@@ -240,6 +245,7 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
     return c.json({
       asOf: clock().toISOString(),
       id,
+      truncated,
       records: records.map((r) =>
         display.get(r.source) === 'full'
           ? {
