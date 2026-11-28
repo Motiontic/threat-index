@@ -34,6 +34,7 @@ export const MCP_ROUTES: readonly McpRoute[] = [
   read('GET', '/v1/techniques/:id'),
   read('GET', '/v1/sources'),
   read('POST', '/v1/packages/check'),
+  read('GET', '/v1/packages/advisories/:id'),
   read('POST', '/v1/deep-query'),
   read('GET', '/v1/deep-query/:id'),
   read('DELETE', '/v1/deep-query/:id'),

@@ -222,14 +222,18 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
     if (records.length === 0) return c.json({ error: 'not_found' }, 404);
 
     const full = records.filter((r) => display.get(r.source) === 'full');
-    const ranges = await env.DB_ADVISORIES.batch<RangeDbRow>(
-      full.map((r) =>
-        env.DB_ADVISORIES.prepare(
-          `SELECT source, source_id, ecosystem, name, range_type, introduced, fixed, last_affected FROM affected
+    // An empty D1 batch can be rejected: skip it when every record is link-only.
+    const ranges =
+      full.length === 0
+        ? []
+        : await env.DB_ADVISORIES.batch<RangeDbRow>(
+            full.map((r) =>
+              env.DB_ADVISORIES.prepare(
+                `SELECT source, source_id, ecosystem, name, range_type, introduced, fixed, last_affected FROM affected
            WHERE source = ?1 AND source_id = ?2 ORDER BY ecosystem, name, range_no LIMIT ${MAX_RECORD_RANGES}`,
-        ).bind(r.source, r.source_id),
-      ),
-    );
+              ).bind(r.source, r.source_id),
+            ),
+          );
     const rangesOf = new Map(
       full.map((r, i) => [`${r.source}\u0000${r.source_id}`, ranges[i]?.results ?? []]),
     );
