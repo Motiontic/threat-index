@@ -36,6 +36,7 @@ describe('/docs/mcp page', () => {
 
   it('gives the add command for this site and every section', () => {
     expect(html).toContain('claude mcp add --transport http mti https://mti.motiontic.com/mcp');
+    expect(html).toContain('claude mcp add --transport http --scope user mti https://mti.motiontic.com/mcp');
     for (const id of ['connect', 'ask', 'rule', 'tools', 'priorities', 'sent', 'limits', 'remove'])
       expect(html).toContain(`id="mcp-${id}"`);
   });

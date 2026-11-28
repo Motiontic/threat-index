@@ -19,7 +19,7 @@ export const MCP_TOOLS: readonly McpToolDoc[] = [
   { name: 'mti_list_sources', does: 'Where the data comes from and how fresh it is.', scope: 'mti:read' },
   {
     name: 'mti_watch_add',
-    does: 'Watches one package or one record. New problems are emailed to your account address.',
+    does: 'Watches one package or one record. If email alerts are on (a daily digest by default), new problems are emailed to your account address.',
     scope: 'mti:watch',
   },
   { name: 'mti_watch_remove', does: 'Stops watching one.', scope: 'mti:watch' },
@@ -34,11 +34,18 @@ export const MCP_TOOLS: readonly McpToolDoc[] = [
 export const PRIORITIES: readonly { name: string; means: string }[] = [
   { name: 'fix_now', means: 'Exploited in the wild, used by ransomware, or a malicious package.' },
   { name: 'fix_soon', means: 'A public exploit or proof of concept, or an EPSS score of 0.1 or more.' },
-  { name: 'plan', means: 'A CVSS score of 7.0 or more.' },
-  { name: 'note', means: 'Anything else MTI knows about, including CVEs that cve.org has rejected.' },
+  {
+    name: 'plan',
+    means: 'A CVSS score of 7.0 or more, or a high or critical rating where there is no score.',
+  },
+  {
+    name: 'note',
+    means:
+      'Everything else. A CVE that cve.org has rejected is ranked note, unless it is exploited in the wild, used by ransomware or malicious.',
+  },
 ];
 
-/** The ecosystem names mti_check_packages accepts. */
+/** The ecosystem names mti_check_packages accepts by name. Debian and Ubuntu need a release, so only a purl works. */
 export const ECOSYSTEMS: readonly string[] = [
   'npm',
   'PyPI',
@@ -52,8 +59,6 @@ export const ECOSYSTEMS: readonly string[] = [
   'Pub',
   'SwiftURL',
   'GitHub Actions',
-  'Debian',
-  'Ubuntu',
   'Alpine',
   'Red Hat',
 ];
@@ -62,7 +67,8 @@ export const ECOSYSTEMS: readonly string[] = [
 export const AGENT_RULE =
   'Before adding or upgrading a dependency, check that exact version with MTI (mti_check_packages). If it comes back fix_now or fix_soon, stop and ask me before installing it.';
 
-/** The `claude mcp add` command for this site's MCP address. */
-export function addCommand(origin: string): string {
-  return `claude mcp add --transport http mti ${new URL('/mcp', origin).toString()}`;
+/** The `claude mcp add` command for this site's MCP address; `user` scope adds it for every project. */
+export function addCommand(origin: string, scope?: 'user'): string {
+  const flags = scope ? `--transport http --scope ${scope}` : '--transport http';
+  return `claude mcp add ${flags} mti ${new URL('/mcp', origin).toString()}`;
 }
