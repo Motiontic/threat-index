@@ -326,6 +326,24 @@ describe('POST /internal/jobs (start)', () => {
     >;
     expect('from' in stored2).toBe(false);
   });
+  it('affected-backfill takes only: malicious and a sources list, stored in request.json; no other kind does', async () => {
+    enabled = ['echo', 'affected-backfill', 'nightly-fold'];
+    const call = app();
+    const bad = (extra: object, kind = 'affected-backfill') =>
+      ops(call, 'POST', '/internal/jobs', { kind, reason: 'x', ...extra });
+    expect((await bad({ only: 'other' })).status).toBe(400);
+    expect((await bad({ sources: [] })).status).toBe(400);
+    expect((await bad({ only: 'malicious' }, 'nightly-fold')).status).toBe(400);
+    expect((await bad({ only: 'malicious', sources: ['nope-source'] })).status).toBe(400);
+    ids.push(ULID(92));
+    const res = await bad({ requestId: ULID(92), only: 'malicious', sources: ['github-advisory-db'] });
+    expect(res.status).toBe(201);
+    const stored = (await (await env.BUCKET.get(`jobs/${ULID(92)}/request.json`))?.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(stored).toMatchObject({ only: 'malicious', sources: ['github-advisory-db'] });
+  });
   it('affected-backfill starts as a global job; one active run at a time; its chunks load at steady', async () => {
     enabled = ['echo', 'affected-backfill'];
     const call = app();

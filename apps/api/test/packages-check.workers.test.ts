@@ -1380,3 +1380,81 @@ describe('check answers', () => {
     });
   });
 });
+
+describe('GET /v1/packages/advisories/:id', () => {
+  const get = async (id: string, user: string | null = 'user_a') => {
+    const ctx = createExecutionContext();
+    const res = await app.fetch(
+      new Request(`https://api.test/v1/packages/advisories/${id}`, {
+        headers: user ? { 'x-test-user': user } : {},
+      }),
+      env as never,
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    return res;
+  };
+  const GH = 'GHSA-2099-mal1';
+
+  it('requires a user', async () => {
+    expect((await get(GH, null)).status).toBe(401);
+  });
+  it('finds a record by source_id and by vuln_key, with ranges and the malicious flag', async () => {
+    await addRecord({
+      id: GH,
+      key: 'CVE-2099-8001',
+      name: 'event-stream',
+      malicious: 1,
+      summary: 'Embedded malicious code',
+      ranges: [{ type: 'SEMVER', introduced: '3.3.6', fixed: '4.0.0' }],
+    });
+    for (const id of [GH, 'CVE-2099-8001']) {
+      const res = await get(id);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      const body = await json(res);
+      expect(body.records).toHaveLength(1);
+      expect(body.records[0]).toMatchObject({
+        source: 'github-advisory-db',
+        sourceId: GH,
+        malicious: true,
+        reviewed: true,
+        summary: 'Embedded malicious code',
+        affected: [
+          { ecosystem: 'npm', name: 'event-stream', type: 'SEMVER', introduced: '3.3.6', fixed: '4.0.0' },
+        ],
+      });
+    }
+  });
+  it('drops hidden sources and shows a link-only source as id, source and url', async () => {
+    await addRecord({ id: GH, name: 'a', url: 'https://github.com/advisories/x' });
+    await addRecord({
+      id: GH,
+      source: 'osv',
+      name: 'a',
+      url: 'https://osv.dev/vulnerability/x',
+      summary: 'secret',
+    });
+    await setDisplay('osv', 'link');
+    let body = await json(await get(GH));
+    expect(body.records.map((r: any) => r.source)).toEqual(['github-advisory-db', 'osv']);
+    expect(body.records[1]).toEqual({ source: 'osv', sourceId: GH, url: 'https://osv.dev/vulnerability/x' });
+    await setDisplay('osv', 'hidden');
+    body = await json(await get(GH));
+    expect(body.records.map((r: any) => r.source)).toEqual(['github-advisory-db']);
+    await setDisplay('github-advisory-db', 'hidden');
+    expect((await get(GH)).status).toBe(404);
+  });
+  it('caps ranges at 50, ignores inactive records, and answers 404 for an unknown id', async () => {
+    await addRecord({
+      id: GH,
+      name: 'p',
+      ranges: Array.from({ length: 60 }, (_, i) => ({ type: 'SEMVER' as const, introduced: `${i}.0.0` })),
+    });
+    expect((await json(await get(GH))).records[0].affected).toHaveLength(50);
+    await addRecord({ id: 'GHSA-2099-gone', name: 'p', status: 'withdrawn' });
+    expect((await get('GHSA-2099-gone')).status).toBe(404);
+    expect((await get('GHSA-2099-none')).status).toBe(404);
+    expect((await get('x')).status).toBe(400);
+  });
+});
