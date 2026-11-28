@@ -1252,7 +1252,7 @@ describe('check answers', () => {
     expect(r.matches[0].rejected).toBe(true);
     expect(r.upgradeTo).toBeNull();
     expect(r.upgradeNote).toBe(
-      'cve.org rejected CVE-2099-5001 on 2026-10-28; GitHub Advisory DB (GHSA-2099-cccc) still lists it. No upgrade is suggested for a rejected record.',
+      'cve.org lists CVE-2099-5001 as rejected (its record was last updated 2026-10-28); GitHub Advisory DB (GHSA-2099-cccc) still lists it. No upgrade is suggested for a rejected record.',
     );
   });
   it('a rejection counts only while cve-list is visible, and credits cve.org when used', async () => {
