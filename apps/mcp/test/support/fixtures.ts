@@ -221,6 +221,7 @@ export const checkBody = (n = 2) => ({
           cvss: 9.8,
           epss: 0.5,
           url: 'https://evil.test/upstream-url',
+          hasEntry: true,
           sources: ['osv', 'bad source'],
         },
       ],

@@ -22,6 +22,8 @@ export const priorityRank = (p: Priority): number => PRIORITY_ORDER.indexOf(p);
 export const MALICIOUS_SOURCE = 'openssf-malicious-packages';
 
 /** An OSV key such as "Debian:12" compares by its base ecosystem. */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 const comparerOf = (rules: VersionRules, ecosystem: string): Comparer | null =>
   rules.comparerFor(baseEcosystem(ecosystem) as Ecosystem);
 
@@ -47,7 +49,7 @@ export function rowCovers(
 }
 
 export const isMaliciousRow = (r: AffectedRecordRow, vulnKind: string | null | undefined): boolean =>
-  r.source === MALICIOUS_SOURCE || r.vuln_key.startsWith('MAL-') || vulnKind === 'mal';
+  r.source === MALICIOUS_SOURCE || r.vuln_key.startsWith('MAL-') || vulnKind === 'mal' || r.malicious === 1;
 
 // --- notes ---------------------------------------------------------------------------------------
 
@@ -58,6 +60,13 @@ export const NOTE = {
   malicious: (id: string) =>
     `${id} marks this package as malicious. Remove it rather than upgrading, and treat machines that installed it as exposed.`,
   candidateAffected: (v: string) => `${v} is listed as affected too, so no upgrade is suggested.`,
+  candidateBlocked: (v: string, id: string) => `${v} is affected by ${id} too, so no upgrade is suggested.`,
+  exposed: (checked: string) =>
+    `This package is marked malicious: treat machines that installed ${checked} as exposed.`,
+  rejected: (id: string, date: string, source: string, sourceId: string) =>
+    `cve.org rejected ${id} on ${date}; ${source} (${sourceId}) still lists it. No upgrade is suggested for a rejected record.`,
+  steppedSuggestion: (v: string, cleared: string, first: string, source: string, id: string, date: string) =>
+    `${v} fixes every match above, and also ${cleared}, which affects ${first}, according to ${source} (${id}, updated ${date}). Confirm ${v} exists in the registry and isn't brand new before installing it, and check it for breaking changes.`,
   cantCheck: (v: string, ecosystem: string) =>
     `MTI can't yet check ${v} against every listed range for ${ecosystem}, so no upgrade is suggested.`,
   cantOrder: (ecosystem: string) =>
@@ -101,7 +110,22 @@ export interface UpgradeMatch {
   id: string;
   malicious: boolean;
   fix: FixChoice | null;
+  /** The match's key is a CVE that cve.org rejected. Such a match never chooses `upgradeTo`. */
+  rejected?: { date: string; source: string; sourceId: string };
 }
+
+export interface UpgradeContext {
+  /** False for a hidden source: its rows may stop a suggestion but are never named or used as a step. */
+  visible?: (source: string) => boolean;
+  /** Sources whose fix versions may be published (full display). Defaults to `visible`. */
+  full?: (source: string) => boolean;
+  /** Keys cve.org rejected: a row under one of them stops a suggestion. */
+  rejectedKeys?: ReadonlySet<string>;
+}
+
+export const MAX_UPGRADE_STEPS = 5;
+
+const sourceName = (id: string) => SOURCE_BY_ID.get(id)?.name ?? id;
 
 /**
  * `upgradeTo` and its note for one package. `allRows` is every active row of the package from every source,
@@ -110,12 +134,18 @@ export interface UpgradeMatch {
 export function pickUpgrade(
   ecosystem: string,
   version: string,
-  matches: readonly UpgradeMatch[],
+  allMatches: readonly UpgradeMatch[],
   allRows: readonly AffectedRecordRow[],
   rules: VersionRules = DEFAULT_RULES,
+  ctx: UpgradeContext = {},
 ): { upgradeTo: string | null; upgradeNote: string | null } {
   const none = (upgradeNote: string | null) => ({ upgradeTo: null, upgradeNote });
-  if (matches.length === 0) return none(null);
+  if (allMatches.length === 0) return none(null);
+  const matches = allMatches.filter((m) => !m.rejected);
+  if (matches.length === 0) {
+    const r = (allMatches[0] as UpgradeMatch).rejected as NonNullable<UpgradeMatch['rejected']>;
+    return none(NOTE.rejected(allMatches[0]?.id as string, r.date, sourceName(r.source), r.sourceId));
+  }
   const unfixed = matches.filter((m) => m.fix === null);
   if (unfixed.length > 0) {
     const bad = unfixed.find((m) => m.malicious) ?? (unfixed[0] as UpgradeMatch);
@@ -129,17 +159,60 @@ export function pickUpgrade(
     if (!comparer) return none(NOTE.cantOrder(ecosystem));
     best = fixes.reduce((a, b) => (comparer.compare(b.value, a.value) > 0 ? b : a));
   }
-  const candidate = best.value;
-  let unsupported = false;
-  for (const row of allRows) {
-    const covers = rowCovers(ecosystem, candidate, row, rules);
-    if (covers === true) return none(NOTE.candidateAffected(candidate));
-    if (covers === 'unsupported') unsupported = true;
-  }
-  if (unsupported) return none(NOTE.cantCheck(candidate, ecosystem));
-  const name = SOURCE_BY_ID.get(best.record.source)?.name ?? best.record.source;
-  return {
-    upgradeTo: candidate,
-    upgradeNote: NOTE.suggestion(candidate, name, best.record.source_id, best.record.modified.slice(0, 10)),
+  const visible = ctx.visible ?? (() => true);
+  // A step's `fixed` is published in the answer, so it must come from a full-display source, like `fixedIn`.
+  const full = ctx.full ?? visible;
+  const rejectedKeys = ctx.rejectedKeys ?? new Set<string>();
+  /** Whether a covering row lets the suggestion step to its `fixed`. */
+  const stepOf = (row: AffectedRecordRow, candidate: string): string | null => {
+    const f = row.fixed;
+    if (!full(row.source) || row.reviewed !== 1 || rejectedKeys.has(row.vuln_key)) return null;
+    if (f === null || !validVersion(ecosystem, f) || !comparer?.valid(f)) return null;
+    return comparer.compare(f, candidate) > 0 ? f : null;
   };
+
+  let candidate = best.value;
+  let last: Pick<AffectedRecordRow, 'source' | 'source_id' | 'modified'> = best.record;
+  const first = candidate;
+  const cleared: string[] = [];
+  for (let step = 0; ; step++) {
+    let unsupported = false;
+    const covering: AffectedRecordRow[] = [];
+    for (const row of allRows) {
+      const covers = rowCovers(ecosystem, candidate, row, rules);
+      if (covers === true) covering.push(row);
+      else if (covers === 'unsupported') unsupported = true;
+    }
+    if (covering.length === 0) {
+      if (unsupported) return none(NOTE.cantCheck(candidate, ecosystem));
+      break;
+    }
+    covering.sort((a, b) => cmp(a.vuln_key, b.vuln_key) || cmp(a.source_id, b.source_id));
+    const steps = covering.map((row) => ({ row, to: stepOf(row, candidate) }));
+    const blocker = steps.find((s) => s.to === null);
+    if (blocker || step >= MAX_UPGRADE_STEPS) {
+      const named = (blocker ? steps.filter((s) => s.to === null) : steps).find((s) => visible(s.row.source));
+      return none(
+        named ? NOTE.candidateBlocked(candidate, named.row.vuln_key) : NOTE.candidateAffected(candidate),
+      );
+    }
+    let next = steps[0] as { row: AffectedRecordRow; to: string | null };
+    for (const s of steps) if (comparer && comparer.compare(s.to as string, next.to as string) > 0) next = s;
+    for (const s of steps) if (!cleared.includes(s.row.vuln_key)) cleared.push(s.row.vuln_key);
+    candidate = next.to as string;
+    last = next.row;
+  }
+  const note =
+    cleared.length === 0
+      ? NOTE.suggestion(candidate, sourceName(last.source), last.source_id, last.modified.slice(0, 10))
+      : NOTE.steppedSuggestion(
+          candidate,
+          cleared.join(', '),
+          first,
+          sourceName(last.source),
+          last.source_id,
+          last.modified.slice(0, 10),
+        );
+  const exposed = matches.some((m) => m.malicious) ? ` ${NOTE.exposed(version)}` : '';
+  return { upgradeTo: candidate, upgradeNote: `${note}${exposed}` };
 }

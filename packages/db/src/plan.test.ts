@@ -227,6 +227,23 @@ describe('SQL for each rule', () => {
       'DO UPDATE SET updated_at = excluded.updated_at WHERE excluded.updated_at > cursors.updated_at',
     );
   });
+  it('newer, with a flag a same-version copy may raise', () => {
+    const sql = jsonUpsertSql(t('package_advisories'), [
+      'source',
+      'source_id',
+      'vuln_key',
+      'malicious',
+      'modified',
+    ]);
+    expect(sql).toMatch(
+      / WHERE excluded\.modified > package_advisories\.modified OR \(excluded\.modified = package_advisories\.modified AND \(excluded\.malicious > package_advisories\.malicious\)\)$/,
+    );
+    // Without the flag in the row, the plain guard.
+    expect(jsonUpsertSql(t('package_advisories'), ['source', 'source_id', 'vuln_key', 'modified'])).toMatch(
+      / WHERE excluded\.modified > package_advisories\.modified$/,
+    );
+    expect(t('vulns').raiseOnTie).toBeUndefined();
+  });
   it('upsert, with and without non-key columns', () => {
     expect(jsonUpsertSql(t('companies'), ['key', 'name'])).toContain(
       'ON CONFLICT (key) DO UPDATE SET name = excluded.name',

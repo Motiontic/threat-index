@@ -54,7 +54,7 @@ beforeEach(async () => {
   for (const [db, tables] of [
     [env.DB_CONTROL, ['budget', 'sources', 'cursors', 'runs', 'jobs']],
     [env.DB_VULNS, ['vulns']],
-    [env.DB_ADVISORIES, ['advisories']],
+    [env.DB_ADVISORIES, ['advisories', 'package_advisories']],
     [env.DB_SIGNALS, ['signals', 'changes']],
     [
       env.DB_WORLD,
@@ -115,6 +115,30 @@ describe('writeRows: rules', () => {
       "SELECT * FROM vulns WHERE key = 'a'",
     );
     expect([row.title, row.modified]).toEqual(['v3', T3]);
+  });
+
+  it('a same-version copy raises the malicious flag but never lowers it; an older copy never wins', async () => {
+    const pa = (extra: Record<string, unknown>): InboxRow => ({
+      table: 'package_advisories',
+      op: 'upsert',
+      row: { source: 'github-advisory-db', source_id: 'GHSA-x', vuln_key: 'GHSA-x', modified: T2, ...extra },
+    });
+    const flag = async () =>
+      (
+        await one<{ malicious: number; summary: string | null }>(
+          env.DB_ADVISORIES,
+          "SELECT malicious, summary FROM package_advisories WHERE source_id = 'GHSA-x'",
+        )
+      ).malicious;
+    await writeRows(base, [pa({ malicious: 0 })], { priority: 'steady', now: NOW });
+    await writeRows(base, [pa({ malicious: 1, modified: T1 })], { priority: 'steady', now: NOW });
+    expect(await flag()).toBe(0);
+    await writeRows(base, [pa({ malicious: 1 })], { priority: 'steady', now: NOW });
+    expect(await flag()).toBe(1);
+    await writeRows(base, [pa({ malicious: 0 })], { priority: 'steady', now: NOW });
+    expect(await flag()).toBe(1);
+    await writeRows(base, [pa({ malicious: 0, modified: T3 })], { priority: 'steady', now: NOW });
+    expect(await flag()).toBe(0);
   });
 
   it('a partial row updates only its columns', async () => {

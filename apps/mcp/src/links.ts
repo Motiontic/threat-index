@@ -6,7 +6,7 @@ const PART = /^[A-Za-z0-9._:@+-]{1,128}$/;
 /** A link to an MTI page, built from checked parts. Null when a part fails its pattern. */
 export function mtiLink(
   env: Pick<Env, 'MCP_RESOURCE_URL'>,
-  page: 'entry' | 'breach' | 'incident' | 'technique' | 'sources' | 'account',
+  page: 'entry' | 'search' | 'breach' | 'incident' | 'technique' | 'sources' | 'account',
   ...parts: string[]
 ): string | null {
   if (parts.some((p) => !PART.test(p) || p.includes('..') || p === '.')) return null;
@@ -15,6 +15,8 @@ export function mtiLink(
   switch (page) {
     case 'entry':
       return enc.length === 1 ? `${base}/e/${enc[0]}` : null;
+    case 'search':
+      return enc.length === 1 ? `${base}/search?q=${enc[0]}` : null;
     case 'breach':
       return enc.length === 1 ? `${base}/breach/${enc[0]}` : null;
     case 'incident':

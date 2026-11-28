@@ -1,10 +1,18 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
+import { jobPrefix } from '@ti/core/r2-keys';
 import type { AdvisoryRecord } from '@ti/core/types';
 import { describe, expect, it } from 'vitest';
 import { deterministicUlid } from '../lib/ulid.ts';
 import { type FakeApi, fakeApi, fakeCtx, job } from '../test-support.ts';
-import { type BackfillCounts, type BackfillState, backfill, STATE_KEY } from './affected-backfill.ts';
+import {
+  type BackfillCounts,
+  type BackfillState,
+  backfill,
+  MALICIOUS_STATE_KEY,
+  run,
+  STATE_KEY,
+} from './affected-backfill.ts';
 
 const SRC = 'github-advisory-db';
 const blocked = (async () => {
@@ -283,5 +291,137 @@ describe('affected-backfill', () => {
     expect(s?.done).toBe(false);
     expect(s?.after).not.toBeNull();
     expect(s?.records).toBeLessThan(5);
+  });
+});
+
+describe('affected-backfill only: malicious', () => {
+  const mal = { only: 'malicious' as const, sources: [SRC] };
+  const malState = (api: FakeApi) =>
+    JSON.parse(new TextDecoder().decode(api.store.get(MALICIOUS_STATE_KEY))) as BackfillState;
+  const malRun = async (api: FakeApi, n: number, cap: number) => {
+    const { ctx, logs } = fakeCtx(api);
+    await backfill(job({ id: J(n), kind: 'affected-backfill' }), ctx, deps(), limits(cap), mal);
+    return logs;
+  };
+  function seededMal(): FakeApi {
+    const api = fakeApi();
+    void putPart(api, ulid(day('2026-11-18'), 'new'), [
+      advisory(1),
+      advisory(2, { malicious: true }),
+      advisory(3),
+      advisory(4, { malicious: true }),
+      advisory(5, { malicious: true }),
+    ]);
+    return api;
+  }
+
+  it('sends only malicious records, keeps its own state, leaves state.json alone', async () => {
+    clock = day('2026-11-24');
+    const api = seededMal();
+    const main = JSON.stringify({ v: 1, countedBy: 'x', day: '2026-11-24', writesToday: 0, sources: {} });
+    await api.putObject(STATE_KEY, main, 'application/json');
+    const logs = await malRun(api, 1, 10_000);
+    const ids = new Set(chunkRows(api, J(1), 0).map((r) => r.row.source_id));
+    expect(ids).toEqual(new Set(['GHSA-aaaa-bbbb-0002', 'GHSA-aaaa-bbbb-0004', 'GHSA-aaaa-bbbb-0005']));
+    expect(malState(api).sources[SRC]).toMatchObject({ records: 3, done: true });
+    expect(new TextDecoder().decode(api.store.get(STATE_KEY))).toBe(main);
+    expect(JSON.stringify(logs)).toContain('"sent":3');
+  });
+
+  it('resumes from its own after and respects the cap (shared with state.json)', async () => {
+    clock = day('2026-11-24');
+    const api = seededMal();
+    // 6 units per record: a cap of 14 fits two records; the main pass already used 0.
+    await malRun(api, 1, 14);
+    expect(malState(api).sources[SRC]).toMatchObject({
+      after: 'GHSA-aaaa-bbbb-0004',
+      done: false,
+      writes: 12,
+    });
+    // Same day, nothing left.
+    await malRun(api, 2, 14);
+    expect(malState(api).sources[SRC]?.after).toBe('GHSA-aaaa-bbbb-0004');
+    clock = day('2026-11-25');
+    await malRun(api, 3, 14);
+    expect(malState(api).sources[SRC]).toMatchObject({ done: true, records: 3 });
+    expect(api.store.has(STATE_KEY)).toBe(false);
+    // The main pass's writes today count too.
+    const api2 = seededMal();
+    await api2.putObject(
+      STATE_KEY,
+      JSON.stringify({ v: 1, countedBy: 'x', day: '2026-11-25', writesToday: 9, sources: {} }),
+      'application/json',
+    );
+    await malRun(api2, 4, 14);
+    expect(malState(api2).sources[SRC]).toMatchObject({ records: 0, writes: 0 });
+  });
+
+  it('skips records already malicious by id or source: only the CWE-506 flag needs storing', async () => {
+    clock = day('2026-11-24');
+    const api = fakeApi();
+    void putPart(api, ulid(day('2026-11-18'), 'new'), [
+      advisory(1, { malicious: true, sourceId: 'MAL-2026-0001' }),
+      advisory(2, { malicious: true }),
+    ]);
+    await malRun(api, 1, 10_000);
+    expect(chunkRows(api, J(1), 0).map((r) => r.row.source_id)).toEqual(
+      expect.arrayContaining(['GHSA-aaaa-bbbb-0002']),
+    );
+    expect(chunkRows(api, J(1), 0).some((r) => r.row.source_id === 'MAL-2026-0001')).toBe(false);
+  });
+
+  it('re-opens a finished source when a newer lake part appears (a refresh after the parser change)', async () => {
+    clock = day('2026-11-24');
+    const api = seededMal();
+    await malRun(api, 1, 10_000);
+    expect(malState(api).sources[SRC]).toMatchObject({ done: true, records: 3 });
+    clock = day('2026-11-26');
+    void putPart(api, ulid(day('2026-11-25'), 'refresh'), [advisory(6, { malicious: true }), advisory(7)]);
+    await malRun(api, 2, 10_000);
+    expect(new Set(chunkRows(api, J(2), 0).map((r) => r.row.source_id))).toEqual(
+      new Set(['GHSA-aaaa-bbbb-0006']),
+    );
+  });
+
+  it('run reads only and sources from request.json, and fails closed when it is missing or bad', async () => {
+    clock = day('2026-11-24');
+    const missing = seededMal();
+    await expect(
+      run(job({ id: J(1), kind: 'affected-backfill' }), fakeCtx(missing).ctx, deps()),
+    ).rejects.toThrow(/request\.json is missing/);
+    expect(missing.store.has(STATE_KEY)).toBe(false);
+    const bad = seededMal();
+    await bad.putObject(`${jobPrefix(J(2))}request.json`, '{not json', 'application/json');
+    await expect(run(job({ id: J(2), kind: 'affected-backfill' }), fakeCtx(bad).ctx, deps())).rejects.toThrow(
+      /does not parse/,
+    );
+    const noOnly = seededMal();
+    await noOnly.putObject(
+      `${jobPrefix(J(3))}request.json`,
+      JSON.stringify({ sources: [SRC] }),
+      'application/json',
+    );
+    await expect(
+      run(job({ id: J(3), kind: 'affected-backfill' }), fakeCtx(noOnly).ctx, deps()),
+    ).rejects.toThrow(/only must be/);
+    const ok = seededMal();
+    await ok.putObject(
+      `${jobPrefix(J(4))}request.json`,
+      JSON.stringify({ kind: 'affected-backfill', reason: 't', only: 'malicious', sources: [SRC] }),
+      'application/json',
+    );
+    await run(job({ id: J(4), kind: 'affected-backfill' }), fakeCtx(ok).ctx, deps());
+    expect(malState(ok).sources[SRC]).toMatchObject({ done: true, records: 3 });
+    expect(ok.store.has(STATE_KEY)).toBe(false);
+  });
+
+  it('refuses a source that is not a package source', async () => {
+    const { ctx } = fakeCtx(seededMal());
+    await expect(
+      backfill(job({ id: J(1), kind: 'affected-backfill' }), ctx, deps(), limits(10), {
+        only: 'malicious',
+        sources: ['cisa-kev'],
+      }),
+    ).rejects.toThrow(/not a package source/);
   });
 });

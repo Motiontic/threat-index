@@ -29,6 +29,7 @@ import {
   pickUpgrade,
   priorityRank,
   rowCovers,
+  type UpgradeMatch,
   type VersionRules,
 } from './packages-match';
 
@@ -183,16 +184,21 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         .map((r) => (r.severity ?? '').trim().toUpperCase())
         .filter((l) => l in SEVERITY_RANK)
         .sort((a, b) => (SEVERITY_RANK[b] ?? 0) - (SEVERITY_RANK[a] ?? 0));
-      const priority = rankPriority({
-        exploitedWild: flags.exploited_wild,
-        ransomware: flags.ransomware,
-        malicious: flags.malicious,
-        publicExploit: flags.public_exploit,
-        poc: flags.poc,
-        epss: vuln?.epss ?? null,
-        cvss: rankCvss,
-        severityLabel: labels[0] ?? null,
-      });
+      // The rejection is cve.org's record, so it counts only while the cve-list source is visible.
+      const rejectedOn = visible('cve-list') ? data.rejected.get(key) : undefined;
+      const priority: Priority =
+        rejectedOn !== undefined && !flags.malicious && !flags.exploited_wild && !flags.ransomware
+          ? 'note'
+          : rankPriority({
+              exploitedWild: flags.exploited_wild,
+              ransomware: flags.ransomware,
+              malicious: flags.malicious,
+              publicExploit: flags.public_exploit,
+              poc: flags.poc,
+              epss: vuln?.epss ?? null,
+              cvss: rankCvss,
+              severityLabel: labels[0] ?? null,
+            });
 
       // Fix versions: reviewed records with full display only.
       const fixRows = g.covering.filter((row) => mode(row.source) === 'full');
@@ -214,6 +220,7 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         cmp,
       );
       for (const s of sources) usedSources.add(s);
+      if (rejectedOn !== undefined) usedSources.add('cve-list');
       if (vuln && cvssVisible !== null) for (const id of cvssCandidates(vuln)) usedSources.add(id);
 
       const match: CheckMatch = {
@@ -226,8 +233,15 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         epss: vuln?.epss ?? null,
         url,
         sources,
+        hasEntry: vuln !== undefined,
+        ...(rejectedOn !== undefined ? { rejected: true as const } : {}),
       };
-      return { match, priority, fix, malicious: flags.malicious };
+      const first = recSorted[0] as Rec;
+      const rejection: UpgradeMatch['rejected'] =
+        rejectedOn === undefined
+          ? undefined
+          : { date: rejectedOn.slice(0, 10), source: first.source, sourceId: first.source_id };
+      return { match, priority, fix, malicious: flags.malicious, rejection };
     });
 
     if (built.length > 0) {
@@ -238,9 +252,19 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
       const up = pickUpgrade(
         ref.ecosystem,
         ref.version,
-        built.map((b) => ({ id: b.match.id, malicious: b.malicious, fix: b.fix })),
+        built.map((b) => ({
+          id: b.match.id,
+          malicious: b.malicious,
+          fix: b.fix,
+          ...(b.rejection ? { rejected: b.rejection } : {}),
+        })),
         allRows,
         rules,
+        {
+          visible,
+          full: (id) => mode(id) === 'full',
+          rejectedKeys: new Set(visible('cve-list') ? data.rejected.keys() : []),
+        },
       );
       results.push({
         package: ref,

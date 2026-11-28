@@ -98,6 +98,36 @@ describe('start-job kinds', () => {
     });
   });
 
+  it('takes --only malicious and --sources for affected-backfill only', () => {
+    expect(
+      parseArgs([
+        '--api',
+        'https://x',
+        '--kind',
+        'affected-backfill',
+        '--only',
+        'malicious',
+        '--sources',
+        'a,b',
+      ]),
+    ).toEqual({
+      api: 'https://x',
+      kind: 'affected-backfill',
+      only: 'malicious',
+      sources: ['a', 'b'],
+      wait: true,
+    });
+    expect(parseArgs(['--api', 'https://x', '--kind', 'echo', '--only', 'malicious'])).toMatch(
+      /affected-backfill/,
+    );
+    expect(parseArgs(['--api', 'https://x', '--kind', 'affected-backfill', '--only', 'x'])).toMatch(
+      /malicious/,
+    );
+    expect(parseArgs(['--api', 'https://x', '--kind', 'affected-backfill', '--sources', 'a'])).toMatch(
+      /--sources needs --only/,
+    );
+  });
+
   it('KINDS holds every kind ti-api enables, except deep-query (ti-api starts it for a signed-in user)', () => {
     const src = readFileSync(new URL('../../../apps/api/src/lib/e2b.ts', import.meta.url), 'utf8');
     // Up to the array's closing `];`, so a `]` in a comment inside the array can't cut the list short.

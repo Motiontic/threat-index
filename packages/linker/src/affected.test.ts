@@ -187,3 +187,26 @@ describe('packageWrites', () => {
     expect(packageWrites(none, affectedRows(none), { ranges: [] })).toEqual([]);
   });
 });
+
+describe('the malicious flag', () => {
+  const r = rec([e('npm', 'a')]);
+  it('is written as 0 or 1', () => {
+    expect(affectedRows(r).advisory.malicious).toBe(0);
+    expect(affectedRows({ ...r, malicious: true }).advisory.malicious).toBe(1);
+  });
+  it('a stored row that differs only by the flag is rewritten; an unflagged repeat is not', () => {
+    const flagged = { ...r, malicious: true };
+    const old = { ...affectedRows(r).advisory, malicious: 0 };
+    const rows = packageWrites(flagged, affectedRows(flagged), { advisory: old, ranges: [] });
+    expect(rows.at(-1)).toMatchObject({ table: 'package_advisories', row: { malicious: 1 } });
+    expect(packageWrites(r, affectedRows(r), { advisory: old, ranges: [] })).toEqual([]);
+    // A row stored before the column existed reads as 0.
+    const { malicious: _m, ...legacy } = old;
+    expect(packageWrites(r, affectedRows(r), { advisory: legacy, ranges: [] })).toEqual([]);
+  });
+  it('an older record never overwrites a newer stored row, whatever the flag', () => {
+    const newer = { ...affectedRows(r).advisory, modified: '2027-01-01T00:00:00.000Z' };
+    const flagged = { ...r, malicious: true };
+    expect(packageWrites(flagged, affectedRows(flagged), { advisory: newer, ranges: [] })).toEqual([]);
+  });
+});

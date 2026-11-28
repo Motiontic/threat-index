@@ -50,10 +50,18 @@ export function jsonUpsertSql(t: TableInfo, cols: readonly string[]): string {
     if (updates.length === 0) {
       conflict = 'DO NOTHING';
     } else {
-      const guard =
-        t.rule === 'newer' && t.versionColumn
-          ? ` WHERE excluded.${t.versionColumn} > ${t.name}.${t.versionColumn}`
+      let guard = '';
+      if (t.rule === 'newer' && t.versionColumn) {
+        const v = t.versionColumn;
+        // A same-version copy may only raise a listed 0/1 flag; every other column comes along unchanged.
+        const raise = (t.raiseOnTie ?? []).filter((c) => cols.includes(c));
+        const tie = raise.length
+          ? ` OR (excluded.${v} = ${t.name}.${v} AND (${raise
+              .map((c) => `excluded.${c} > ${t.name}.${c}`)
+              .join(' OR ')}))`
           : '';
+        guard = ` WHERE excluded.${v} > ${t.name}.${v}${tie}`;
+      }
       conflict = `DO UPDATE SET ${updates.join(', ')}${guard}`;
     }
   }

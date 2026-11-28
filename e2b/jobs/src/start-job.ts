@@ -3,6 +3,7 @@
  *   JOB_HMAC_SECRET=… pnpm --filter @ti/e2b-jobs start-job -- --api <origin> --kind <kind>
  *     (kind: first-load, epss-diff, big-file, nightly-fold, search-index, affected-backfill, echo)
  *     [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--no-wait]
+ *     [--only malicious] [--sources <id>,<id>]   (affected-backfill only)
  * Prints the job id and status only. Exit 0 only when the job ends `complete` (with --no-wait: when it started).
  */
 import { pathToFileURL } from 'node:url';
@@ -15,6 +16,8 @@ export interface StartArgs {
   source?: string;
   url?: string;
   day?: string;
+  only?: 'malicious';
+  sources?: string[];
   wait: boolean;
 }
 
@@ -34,7 +37,16 @@ export function parseArgs(argv: string[]): StartArgs | string {
     const a = argv[i];
     if (a === '--') continue;
     if (a === '--no-wait') out.wait = false;
-    else if (a === '--api' || a === '--kind' || a === '--source' || a === '--url' || a === '--day') {
+    else if (a === '--only') {
+      const v = argv[++i];
+      if (v !== 'malicious') return '--only must be malicious';
+      out.only = v;
+    } else if (a === '--sources') {
+      const v = argv[++i];
+      const list = v?.split(',').filter(Boolean) ?? [];
+      if (!v || v.startsWith('--') || list.length === 0) return '--sources needs a comma-separated list';
+      out.sources = list;
+    } else if (a === '--api' || a === '--kind' || a === '--source' || a === '--url' || a === '--day') {
       const v = argv[++i];
       if (!v || v.startsWith('--')) return `${a} needs a value`;
       out[a.slice(2) as 'api' | 'kind' | 'source' | 'url' | 'day'] = v;
@@ -42,6 +54,9 @@ export function parseArgs(argv: string[]): StartArgs | string {
   }
   if (!out.api) return '--api is required';
   if (!out.kind || !KINDS.includes(out.kind)) return `--kind must be one of ${KINDS.join(', ')}`;
+  if ((out.only || out.sources) && out.kind !== 'affected-backfill')
+    return '--only and --sources are for --kind affected-backfill';
+  if (out.sources && !out.only) return '--sources needs --only malicious';
   return out as StartArgs;
 }
 
@@ -55,6 +70,8 @@ export async function startJob(args: StartArgs, secret: string, deps: OpsDeps = 
     ...(args.source ? { sourceId: args.source } : {}),
     ...(args.url ? { url: args.url } : {}),
     ...(args.day ? { day: args.day } : {}),
+    ...(args.only ? { only: args.only } : {}),
+    ...(args.sources ? { sources: args.sources } : {}),
   };
   const start = await send('POST', '/internal/jobs', JSON.stringify(body));
   if (start.status !== 200 && start.status !== 201) {
@@ -76,7 +93,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const secret = process.env.JOB_HMAC_SECRET;
   if (typeof args === 'string' || !secret) {
     console.error(
-      `${typeof args === 'string' ? `${args}\n` : ''}usage: JOB_HMAC_SECRET=… start-job --api <origin> --kind <${KINDS.join('|')}> [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--no-wait]`,
+      `${typeof args === 'string' ? `${args}\n` : ''}usage: JOB_HMAC_SECRET=… start-job --api <origin> --kind <${KINDS.join('|')}> [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--only malicious --sources <id>,<id>] [--no-wait]`,
     );
     process.exit(2);
   }

@@ -25,6 +25,11 @@ export interface TableInfo {
   secondaryIndexes: number;
   rule: WriteRule;
   versionColumn?: 'modified' | 'updated_at';
+  /**
+   * 0/1 flag columns that a copy with the same version may raise from 0 to 1 (never lower). A flag
+   * derived by a newer parser can then reach rows already stored, without a newer `modified`.
+   */
+  raiseOnTie?: readonly string[];
 }
 
 /** Rules for tables that have no `modified` or `updated_at` column to compare. */
@@ -38,6 +43,11 @@ const OTHER_RULES: Record<string, WriteRule> = {
   changes: 'insert-ignore',
   affected: 'upsert',
   budget: 'none',
+};
+
+/** Per table: the flag columns a same-version copy may raise (see `TableInfo.raiseOnTie`). */
+const RAISE_ON_TIE: Record<string, readonly string[]> = {
+  package_advisories: ['malicious'],
 };
 
 /** Only budget.ts writes the meter and only the API writes accounts. */
@@ -86,6 +96,8 @@ function build(): Map<string, TableInfo> {
         rule,
         ...(rule === 'newer' && versionColumn ? { versionColumn } : {}),
       };
+      const raise = (RAISE_ON_TIE[cfg.name] ?? []).filter((c) => columns.get(c)?.type === 'integer');
+      if (rule === 'newer' && raise.length > 0) info.raiseOnTie = raise;
       if (databaseFor(cfg.name) !== db) throw new Error(`${cfg.name}: database mismatch`);
       map.set(cfg.name, info);
     }

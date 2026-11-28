@@ -35,6 +35,7 @@ export const PACKAGE_ADVISORY_COLUMNS = [
   'url',
   'published',
   'modified',
+  'malicious',
 ] as const;
 /** Meter units per row: 1 + secondary indexes in migrations 0002 and 0003 (the loader test checks this against planWrites). */
 export const ROW_COST = { affected: 4, package_advisories: 2 } as const;
@@ -105,6 +106,7 @@ export function affectedRows(r: AdvisoryRecord): PackagePlan {
     url: r.url === undefined ? null : httpUrl(r.url),
     published: isoDate(r.published),
     modified,
+    malicious: r.malicious === true ? 1 : 0,
   };
 
   const next = new Map<string, number>();
@@ -191,7 +193,11 @@ export function packageWrites(r: AdvisoryRecord, plan: PackagePlan, stored: Stor
   const advisory = plan.advisory;
   if (typeof advisory.source_id !== 'string') return [];
   const storedModified = stored.advisory?.modified;
-  if (typeof storedModified === 'string' && storedModified >= (advisory.modified as string)) return [];
+  // A stored row that differs only by the malicious flag still counts as changed (rows from before 0004 read 0).
+  const flagChanged =
+    storedModified === advisory.modified && Number(stored.advisory?.malicious ?? 0) !== advisory.malicious;
+  if (typeof storedModified === 'string' && storedModified >= (advisory.modified as string) && !flagChanged)
+    return [];
   if (plan.names === 0 && !stored.advisory) return [];
   void r;
   const out: InboxRow[] = plan.ranges.map((row) => ({ table: 'affected', op: 'upsert', row }));

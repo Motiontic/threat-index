@@ -35,6 +35,8 @@ export const packageAdvisories = sqliteTable(
     url: text('url'),
     published: text('published'),
     modified: text('modified').notNull(),
+    /** migrations/advisories/0004_package_malicious.sql */
+    malicious: integer('malicious').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.source, t.sourceId] }), index('package_advisories_by_vuln').on(t.vulnKey)],
 );

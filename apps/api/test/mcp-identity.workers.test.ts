@@ -175,6 +175,8 @@ describe('route allow-list and scopes', () => {
     expect(findMcpRoute('POST', '/v1/packages/check')?.scope).toBe('mti:read');
     expect(findMcpRoute('DELETE', '/v1/deep-query/abc')?.scope).toBe('mti:read');
     expect(findMcpRoute('GET', '/v1/incidents/s/i')?.scope).toBe('mti:read');
+    expect(findMcpRoute('GET', '/v1/packages/advisories/GHSA-aaaa-bbbb-cccc')?.scope).toBe('mti:read');
+    expect(findMcpRoute('POST', '/v1/packages/advisories/x')).toBeNull();
     expect(findMcpRoute('PUT', '/v1/me/watch/x')?.scope).toBe('mti:watch');
     expect(findMcpRoute('DELETE', '/v1/me/watch/packages/npm/a')?.scope).toBe('mti:watch');
     expect(findMcpRoute('GET', '/v1/me/watch/packages')?.scope).toBe('mti:read');

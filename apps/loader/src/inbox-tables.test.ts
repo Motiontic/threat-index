@@ -29,6 +29,7 @@ const advisory = {
   url: null,
   published: null,
   modified: '2026-01-01T00:00:00.000Z',
+  malicious: 1,
 };
 const rows: InboxRow[] = [
   { table: 'affected', op: 'upsert', row: affected(0) },
@@ -60,4 +61,10 @@ it('a package chunk passes readChunk and planWrites, at 4 and 2 units per row', 
   expect(plan.rows).toBe(4);
   expect(plan.cost).toBe(3 * ROW_COST.affected + ROW_COST.package_advisories);
   expect(plan.cost).toBe(14);
+});
+
+it('the malicious column is written by the package_advisories upsert', () => {
+  const plan = planWrites(rows);
+  const sql = JSON.stringify(plan);
+  expect(sql).toContain('malicious');
 });
