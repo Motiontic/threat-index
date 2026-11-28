@@ -48,6 +48,8 @@ export interface AdvisoryRecord {
   severity?: string; // the source's label ("HIGH", "MODERATE") or a CVSS base score ("9.8")
   /** True only when fix versions come from the ecosystem's own database or a reviewed advisory. */
   reviewed?: boolean;
+  /** True when the record marks the package as malicious: CWE-506, a MAL- id, or the OpenSSF source. */
+  malicious?: boolean;
 }
 
 /** Kept separate on purpose: never merge these into one "exploited" flag. */

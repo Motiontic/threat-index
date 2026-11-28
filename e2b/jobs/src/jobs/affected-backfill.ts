@@ -18,6 +18,12 @@
  *    the rest of that day's cap. Do not run it on a day a first-load is loading: the meter is shared.
  * 5. Check staging (see SPEC.md, acceptance criterion 14).
  *
+ * Malicious pass. `{ only: 'malicious', sources?: [...] }` (default: every package source) reads the same lake
+ * parts but sends only records whose parsed advisory is malicious (the `malicious` flag, or a MAL- id or the
+ * OpenSSF source). Run the lake refresh (step 2) after the parser change first: lake records written earlier
+ * carry no CWE, so a CWE-506 record is only seen once its part is re-parsed or its raw file is read. Its state
+ * lives at `MALICIOUS_STATE_KEY`; the main state is only read, to share the day's cap. No dry run.
+ *
  * Recovery. If a run fails after logging `state written`, its chunks may not have been queued. Set that
  * source's `after` back to the run's logged `from`. Every write is idempotent.
  */
@@ -26,10 +32,12 @@ import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
 import { canIngest } from '@ti/core/licence';
+import { jobPrefix } from '@ti/core/r2-keys';
 import type { AdvisoryRecord, ParsedRecord, RangeType } from '@ti/core/types';
 import { affectedRows, packageCost, packageWrites, type SkipReason } from '@ti/linker/affected';
 import { isAdvisoryRecord } from '@ti/linker/kinds';
 import { loadParser, type ParserModule } from '@ti/parsers/load';
+import { isMalicious } from '@ti/parsers/osv';
 import { SOURCES, type SourceConfig } from '@ti/sources/registry';
 import { checkEgress } from '../lib/egress.ts';
 import { writeInboxChunks } from '../lib/inbox.ts';
@@ -50,6 +58,13 @@ export const RUN_BUDGET_MS = 40 * 60 * 1000;
 export const MAX_SOURCE_BYTES = 8 * 1024 ** 3;
 export const MAX_COPIES = 2_000_000;
 export const STATE_KEY = 'lake/state/affected-backfill/state.json';
+export const MALICIOUS_STATE_KEY = 'lake/state/affected-backfill/malicious.json';
+
+export interface BackfillOptions {
+  only?: 'malicious';
+  /** Source ids; default every package source. */
+  sources?: readonly string[];
+}
 
 export interface SourceState {
   after: string | null;
@@ -164,12 +179,21 @@ interface Copy {
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function packageSources(): SourceConfig[] {
+/** The flag as parsed, or what the id and source alone prove (lake records from before the flag existed). */
+function asMalicious(a: AdvisoryRecord): AdvisoryRecord | null {
+  if (a.malicious === true) return a;
+  return isMalicious(a.source, a.sourceId, []) ? { ...a, malicious: true } : null;
+}
+
+function packageSources(only?: readonly string[]): SourceConfig[] {
   const order = PACKAGE_PARSERS as readonly string[];
-  return SOURCES.filter(
-    // `pull` is unset only for sources that arrive inside another source's files (cisa-vulnrichment).
-    (s) => s.parser !== undefined && order.includes(s.parser) && s.pull !== undefined && canIngest(s.licence),
-  ).sort((a, b) => order.indexOf(a.parser as string) - order.indexOf(b.parser as string));
+  return SOURCES.filter((s) => only === undefined || only.includes(s.id))
+    .filter(
+      // `pull` is unset only for sources that arrive inside another source's files (cisa-vulnrichment).
+      (s) =>
+        s.parser !== undefined && order.includes(s.parser) && s.pull !== undefined && canIngest(s.licence),
+    )
+    .sort((a, b) => order.indexOf(a.parser as string) - order.indexOf(b.parser as string));
 }
 
 interface History {
@@ -297,7 +321,10 @@ export async function backfill(
   ctx: JobContext,
   jobDeps: JobDeps = {},
   limits: BackfillLimits = DEFAULT_LIMITS,
+  opts: BackfillOptions = {},
 ): Promise<void> {
+  const malicious = opts.only === 'malicious';
+  const stateKey = malicious ? MALICIOUS_STATE_KEY : STATE_KEY;
   const now = jobDeps.now ?? (() => new Date());
   // 1. Egress check.
   await checkEgress('affected-backfill', jobDeps);
@@ -305,15 +332,25 @@ export async function backfill(
   // 2. State, and the clock.
   const started = now().getTime();
   const today = now().toISOString().slice(0, 10);
-  const stored = await ctx.api.getObject(STATE_KEY);
+  const stored = await ctx.api.getObject(stateKey);
+  // The malicious pass has no dry run: a non-null `countedBy` from the start.
   const state: BackfillState = stored
     ? parseState(stored)
-    : { v: 1, countedBy: null, day: today, writesToday: 0, sources: {} };
+    : { v: 1, countedBy: malicious ? job.id : null, day: today, writesToday: 0, sources: {} };
   if (state.day !== today) {
     state.day = today;
     state.writesToday = 0;
   }
   const dry = state.countedBy === null;
+  // One daily cap for both passes: each reads the other's state (never writes it).
+  const otherBytes = await ctx.api.getObject(malicious ? STATE_KEY : MALICIOUS_STATE_KEY);
+  const other = otherBytes ? parseState(otherBytes) : null;
+  const otherToday = other && other.day === today ? other.writesToday : 0;
+  if (opts.sources) {
+    const known = new Set(packageSources().map((s) => s.id));
+    for (const id of opts.sources)
+      if (!known.has(id)) throw new Error(`affected-backfill: ${id} is not a package source`);
+  }
 
   const counts: BackfillCounts = {
     jobId: job.id,
@@ -329,18 +366,18 @@ export async function backfill(
     if (current.length > 0) chunks.push(current);
     current = [];
   };
-  let remaining = limits.dailyWriteCap - state.writesToday;
+  let remaining = limits.dailyWriteCap - state.writesToday - otherToday;
   let stopped = false;
   let emitted = 0;
 
-  for (const source of packageSources()) {
+  for (const source of packageSources(opts.sources)) {
     if (stopped) break;
     const mine = state.sources[source.id] ?? freshSource();
     // 2. Picked: not done, or done with a lake part newer than `completedAt`. Re-opened sources write only
     // records whose latest copy comes from such a part.
     let reopenAfter: number | null = null;
-    if (!dry && mine.completedAt !== null) reopenAfter = Date.parse(mine.completedAt);
-    if (!dry && mine.done && mine.completedAt !== null) {
+    if (!dry && !malicious && mine.completedAt !== null) reopenAfter = Date.parse(mine.completedAt);
+    if (!dry && !malicious && mine.done && mine.completedAt !== null) {
       let newer = false;
       for await (const o of ctx.api.list(`lake/records/${source.id}/`)) {
         const id = /part-([0-9A-Z]{26})/.exec(o.key)?.[1];
@@ -359,6 +396,12 @@ export async function backfill(
     const parser = await loadParser(source.parser as string);
     const h = await loadHistory(source, parser, job, ctx, jobDeps);
     let latest = [...h.latest.values()];
+    if (malicious) {
+      latest = latest.flatMap((c) => {
+        const record = asMalicious(c.record);
+        return record ? [{ ...c, record }] : [];
+      });
+    }
     if (!dry && reopenAfter !== null) {
       const since = reopenAfter;
       latest = latest.filter((c) => c.from === 'lake' && ulidTime(c.origin) > since);
@@ -442,9 +485,11 @@ export async function backfill(
       from,
       to: mine.after,
       records,
+      sent: records,
       rows: rowsOut,
       units,
       done: finished,
+      ...(malicious ? { only: 'malicious' } : {}),
     });
   }
   flush();
@@ -459,9 +504,30 @@ export async function backfill(
     state.writesToday += emitted;
   }
   await writeInboxChunks(ctx.api, job.id, chunks, now);
-  await ctx.api.putObject(STATE_KEY, JSON.stringify(state), 'application/json');
+  await ctx.api.putObject(stateKey, JSON.stringify(state), 'application/json');
   ctx.log('state written', { chunks: chunks.length, units: emitted });
 }
 
-export const run = (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> =>
-  backfill(job, ctx, jobDeps);
+/** `only` and `sources` from the API's stored request. The API validated them; this checks again. */
+async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> {
+  const bytes = await ctx.api.getObject(`${jobPrefix(job.id)}request.json`);
+  if (!bytes) return {};
+  let req: Record<string, unknown>;
+  try {
+    req = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+  if (req.only === undefined && req.sources === undefined) return {};
+  if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious"');
+  const opts: BackfillOptions = { only: 'malicious' };
+  if (req.sources !== undefined) {
+    if (!Array.isArray(req.sources) || !req.sources.every((s) => typeof s === 'string'))
+      throw new Error('affected-backfill: sources must be a list of ids');
+    opts.sources = req.sources as string[];
+  }
+  return opts;
+}
+
+export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> =>
+  backfill(job, ctx, jobDeps, DEFAULT_LIMITS, await readOptions(job, ctx));

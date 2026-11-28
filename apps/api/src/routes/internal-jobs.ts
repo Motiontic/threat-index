@@ -84,19 +84,26 @@ const jobRequestSchema = z.object({
   cursor: cursorSchema.optional(),
 }) satisfies z.ZodType<JobRequest>;
 const echoSchema = z.object({ kind: z.literal('echo'), reason: z.string().max(200) });
-const globalSchema = z.object({
-  kind: z.enum(GLOBAL_JOB_KINDS),
-  reason: z.string().max(200),
-  requestId: z.string().regex(JOB_ID).optional(),
-  day: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .refine((d) => {
-      const ms = Date.parse(`${d}T00:00:00Z`);
-      return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(d);
-    })
-    .optional(),
-});
+const globalSchema = z
+  .object({
+    kind: z.enum(GLOBAL_JOB_KINDS),
+    reason: z.string().max(200),
+    requestId: z.string().regex(JOB_ID).optional(),
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .refine((d) => {
+        const ms = Date.parse(`${d}T00:00:00Z`);
+        return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(d);
+      })
+      .optional(),
+    /** `affected-backfill` only: the one-off pass that sets the malicious flag on records already loaded. */
+    only: z.literal('malicious').optional(),
+    sources: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
+  })
+  .refine((r) => r.kind === 'affected-backfill' || (r.only === undefined && r.sources === undefined), {
+    message: 'only and sources are for affected-backfill',
+  });
 const startSchema = z.union([jobRequestSchema, echoSchema, globalSchema]);
 const uploadSchema = z.object({ keys: z.array(z.string()).min(1).max(MAX_UPLOAD_URLS) });
 const completeSchema = z.union([
@@ -256,6 +263,10 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       if (!source) return c.json({ error: 'unknown_source' }, 400);
       if (!canIngest(source.licence)) return c.json({ error: 'source_not_ingestible' }, 403);
       sourceId = req.sourceId;
+    }
+    if ('sources' in req && req.sources) {
+      for (const id of req.sources)
+        if (!SOURCE_BY_ID.has(id)) return c.json({ error: 'unknown_source' }, 400);
     }
     const launcher = launcherFor(c.env);
     const apiBase = parseApiBase(c.env.API_BASE);

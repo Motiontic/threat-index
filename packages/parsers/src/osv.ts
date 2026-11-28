@@ -277,6 +277,11 @@ function cweOf(osv: Obj): string[] {
   return [...new Set(raw.filter((c) => CWE.test(c)))];
 }
 
+/** Only CWE-506 (Embedded Malicious Code) counts; other CWEs are not markers. */
+export function isMalicious(source: string, id: string, cwes: readonly string[]): boolean {
+  return source === 'openssf-malicious-packages' || id.startsWith('MAL-') || cwes.includes('CWE-506');
+}
+
 /** The record's summary text: `summary`, else the first 2,000 characters of `details`; collapsed, cut to 300. */
 function summaryOf(osv: Obj): string {
   const summary = str(osv.summary)?.trim();
@@ -357,6 +362,7 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
   if (summaryText) advisory.summary = summaryText;
   const severity = severityOf(osv, dbSpecific);
   if (severity) advisory.severity = severity;
+  if (isMalicious(profile.source, id, cweOf(osv))) advisory.malicious = true;
 
   const records: (VulnRecord | AdvisoryRecord)[] = [];
   if (vulnKey === null && !withdrawn) {
