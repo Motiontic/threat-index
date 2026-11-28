@@ -1261,7 +1261,7 @@ describe('check answers', () => {
       key: 'CVE-2099-5002',
       name: 'g:a',
       ecosystem: 'Maven',
-      ranges: [semver('9')],
+      ranges: [semver('4')],
     });
     await addRejected('CVE-2099-5002');
     await addRecord({
