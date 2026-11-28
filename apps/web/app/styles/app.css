@@ -1885,16 +1885,39 @@ input.switch:checked:active::after {
 }
 .code-block {
   overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   background: var(--surface);
   border-radius: 12px;
   padding: 12px 16px;
   margin: var(--space-3) 0;
+}
+.prose-page .table code {
+  white-space: nowrap;
 }
 .prose-page dl div {
   margin: var(--space-3) 0;
 }
 .prose-page dd {
   margin: 2px 0 0;
+}
+
+/* The base reset removes paragraph gaps and list bullets; prose pages need both back. */
+.prose-page p,
+.prose-page ul {
+  margin: 0.75em 0;
+}
+.prose-page ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.prose-page li + li {
+  margin-top: 6px;
+}
+.prose-page p a,
+.prose-page li a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* Owner decisions still open: visible on staging and locally; production refuses the page. */
