@@ -80,6 +80,7 @@ interface Rec {
   ecosystem?: string;
   ranges?: Range[];
   reviewed?: number;
+  malicious?: number;
   severity?: string | null;
   summary?: string | null;
   url?: string | null;
@@ -94,8 +95,8 @@ function recordStatements(r: Rec) {
   const source = r.source ?? 'github-advisory-db';
   const stmts = [
     E.DB_ADVISORIES.prepare(
-      `INSERT INTO package_advisories (source, source_id, vuln_key, status, summary, severity, reviewed, url, published, modified)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9)`,
+      `INSERT INTO package_advisories (source, source_id, vuln_key, status, summary, severity, reviewed, url, published, modified, malicious)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10)`,
     ).bind(
       source,
       r.id,
@@ -106,6 +107,7 @@ function recordStatements(r: Rec) {
       r.reviewed ?? 1,
       r.url ?? null,
       r.modified ?? '2026-02-03T00:00:00Z',
+      r.malicious ?? 0,
     ),
   ];
   for (const [i, g] of (r.ranges ?? [exact('1.0.0')]).entries()) {
@@ -193,6 +195,9 @@ beforeEach(async () => {
   await E.DB_ADVISORIES.batch([
     E.DB_ADVISORIES.prepare('DELETE FROM affected'),
     E.DB_ADVISORIES.prepare('DELETE FROM package_advisories'),
+    E.DB_ADVISORIES.prepare(
+      "DELETE FROM advisories WHERE source = 'cve-list' AND source_id LIKE 'CVE-2099-%'",
+    ),
   ]);
   await E.DB_USERS.prepare('DELETE FROM package_usage').run();
   await E.DB_VULNS.prepare("DELETE FROM vulns WHERE key LIKE '%-2099-%'").run();
@@ -679,9 +684,9 @@ describe('upgrade advice', () => {
     const r = (await checkOne(M(), { deps: toyDeps })).results[0];
     sane(r);
     expect(r.upgradeTo).toBeNull();
-    expect(r.upgradeNote).toBe(NOTE.candidateAffected('5'));
+    expect(r.upgradeNote).toBe(NOTE.candidateBlocked('5', 'MAL-2099-2'));
   });
-  it('another range that starts at the candidate stops it too', async () => {
+  it('another reviewed range that starts at the candidate is stepped past', async () => {
     await addRecord({
       id: 'GHSA-1',
       key: 'CVE-2099-4004',
@@ -697,8 +702,8 @@ describe('upgrade advice', () => {
       ranges: [range('7', '5')],
     });
     const r = (await checkOne(M(), { deps: toyDeps })).results[0];
-    expect(r.upgradeTo).toBeNull();
-    expect(r.upgradeNote).toBe(NOTE.candidateAffected('5'));
+    expect(r.upgradeTo).toBe('7');
+    expect(r.upgradeNote).toContain('and also CVE-2099-4005, which affects 5');
   });
   it("a candidate that can't be checked → null and the can't-check note", async () => {
     await addRecord({
@@ -1151,7 +1156,8 @@ describe('scale', () => {
     expect(body.matched).toBe(500);
     expect(body.results.every((r: any) => r.matches.length === 1 && r.omitted === 0)).toBe(true);
     expect(body.noRecord).toEqual([]);
-    expect(calls.adv).toEqual([5]);
+    // The rejected-CVE read rides in the second round trip, next to vulns and signals.
+    expect(calls.adv).toEqual([5, 25]);
     expect(calls.vulns).toHaveLength(1);
     expect(calls.signals).toHaveLength(1);
     expect(calls.vulns?.[0]).toBe(25);
@@ -1186,5 +1192,191 @@ describe('query plans', () => {
     expect(s.some((d) => /SEARCH signals USING PRIMARY KEY/.test(d))).toBe(true);
     for (const d of [...a, ...v, ...s])
       expect(d).not.toMatch(/SCAN (a|p|affected|package_advisories|vulns|signals)\b/);
+  });
+});
+
+// --- check answers: malicious, rejected, stepping, hasEntry --------------------------------------
+
+describe('check answers', () => {
+  const toyDeps = { now: () => NOW, versions: toyRules } as PackagesDeps;
+  const addRejected = (cve: string, modified = '2026-10-28T00:00:00Z') =>
+    E.DB_ADVISORIES.prepare(
+      "INSERT INTO advisories (source, source_id, vuln_key, status, modified) VALUES ('cve-list', ?1, ?1, 'rejected', ?2)",
+    )
+      .bind(cve, modified)
+      .run();
+  const semver = (fixed: string | null, introduced = '0'): Range => ({ type: 'SEMVER', introduced, fixed });
+
+  it('event-stream: a CWE-506 record is fix_now, malicious, with the upgrade and the exposure sentence', async () => {
+    await addRecord({
+      id: 'GHSA-2099-aaaa',
+      key: 'GHSA-2099-aaaa',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      malicious: 1,
+      ranges: [semver('5')],
+    });
+    const body = await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps });
+    const r = body.results[0];
+    expect(r.priority).toBe('fix_now');
+    expect(r.matches[0].signals).toContain('malicious');
+    expect(r.matches[0].hasEntry).toBe(false);
+    expect(r.upgradeTo).toBe('5');
+    expect(r.upgradeNote).toContain('treat machines that installed 3 as exposed');
+  });
+  it('flatmap-stream: malicious with no fix gives the malicious note', async () => {
+    await addRecord({
+      id: 'GHSA-2099-bbbb',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      malicious: 1,
+      ranges: [allVersions],
+    });
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.priority).toBe('fix_now');
+    expect(r.upgradeTo).toBeNull();
+    expect(r.upgradeNote).toBe(NOTE.malicious('GHSA-2099-bbbb'));
+  });
+  it('zod: a rejected CVE is note, rejected, no upgrade, with the dated note', async () => {
+    await addRecord({
+      id: 'GHSA-2099-cccc',
+      key: 'CVE-2099-5001',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    await addRejected('CVE-2099-5001');
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.priority).toBe('note');
+    expect(r.matches[0].rejected).toBe(true);
+    expect(r.upgradeTo).toBeNull();
+    expect(r.upgradeNote).toBe(
+      'cve.org rejected CVE-2099-5001 on 2026-10-28; GitHub Advisory DB (GHSA-2099-cccc) still lists it. No upgrade is suggested for a rejected record.',
+    );
+  });
+  it('a rejected match beside a real one: the upgrade comes from the real one', async () => {
+    await addRecord({
+      id: 'GHSA-2099-dddd',
+      key: 'CVE-2099-5002',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('9')],
+    });
+    await addRejected('CVE-2099-5002');
+    await addRecord({
+      id: 'GHSA-2099-eeee',
+      key: 'CVE-2099-5003',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.upgradeTo).toBe('5');
+    expect(r.matches.map((m: any) => [m.id, m.rejected ?? false])).toEqual([
+      ['CVE-2099-5003', false],
+      ['CVE-2099-5002', true],
+    ]);
+  });
+  it('a rejected match that is in KEV keeps fix_now', async () => {
+    await addRecord({
+      id: 'GHSA-2099-ffff',
+      key: 'CVE-2099-5004',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('5')],
+    });
+    await addRejected('CVE-2099-5004');
+    await addVuln('CVE-2099-5004', { kev_added: '2026-01-01' });
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.priority).toBe('fix_now');
+    expect(r.matches[0]).toMatchObject({ rejected: true, hasEntry: true });
+  });
+  it('lodash: the upgrade steps past a version another record affects and names it', async () => {
+    await addRecord({
+      id: 'GHSA-2099-g1',
+      key: 'CVE-2099-5005',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    await addRecord({
+      id: 'GHSA-2099-g2',
+      key: 'CVE-2099-5006',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('7', '5')],
+    });
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.upgradeTo).toBe('7');
+    expect(r.upgradeNote).toContain('and also CVE-2099-5006, which affects 5');
+  });
+  it('a blocking row from a hidden source is never named and never a step', async () => {
+    await addRecord({
+      id: 'GHSA-2099-h1',
+      key: 'CVE-2099-5007',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    await addRecord({
+      id: 'H-1',
+      key: 'CVE-2099-5008',
+      source: 'osv',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('7', '5')],
+    });
+    await setDisplay('osv', 'hidden');
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.upgradeTo).toBeNull();
+    expect(r.upgradeNote).toBe(NOTE.candidateAffected('5'));
+    expect(JSON.stringify(r)).not.toContain('CVE-2099-5008');
+  });
+  it('stepping stops at 5 steps', async () => {
+    await addRecord({
+      id: 'GHSA-2099-s0',
+      key: 'CVE-2099-6000',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      severity: 'HIGH',
+      ranges: [semver('5')],
+    });
+    for (let i = 0; i < 6; i++)
+      await addRecord({
+        id: `GHSA-2099-s${i + 1}`,
+        key: `CVE-2099-600${i + 1}`,
+        name: 'g:a',
+        ecosystem: 'Maven',
+        ranges: [semver(String(6 + i), String(5 + i))],
+      });
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(r.upgradeTo).toBeNull();
+    expect(r.upgradeNote).toContain('is affected by CVE-2099-60');
+  });
+  it('hasEntry is true only with a vulns row', async () => {
+    await addRecord({
+      id: 'GHSA-2099-i1',
+      key: 'CVE-2099-7001',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('5')],
+    });
+    await addRecord({
+      id: 'GHSA-2099-i2',
+      key: 'CVE-2099-7002',
+      name: 'g:a',
+      ecosystem: 'Maven',
+      ranges: [semver('5')],
+    });
+    await addVuln('CVE-2099-7002');
+    const r = (await checkOne(pk('g:a', '3', 'Maven'), { deps: toyDeps })).results[0];
+    expect(Object.fromEntries(r.matches.map((m: any) => [m.id, m.hasEntry]))).toEqual({
+      'CVE-2099-7001': false,
+      'CVE-2099-7002': true,
+    });
   });
 });
