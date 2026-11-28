@@ -548,3 +548,111 @@ describe('links', () => {
     expect(sourceLink('https://github.com/advisories/GHSA-cfgh-2345-jmpq')).toBeTruthy();
   });
 });
+
+describe('check answers: links, summary and the package fallback', () => {
+  const GHSA = 'GHSA-mh6f-8j2x-4483';
+  const match = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    title: null,
+    summary: null,
+    fixedIn: null,
+    signals: [],
+    cvss: null,
+    epss: null,
+    sources: ['github-advisory-db'],
+    hasEntry: false,
+    url: `https://github.com/advisories/${id}`,
+    ...over,
+  });
+  const checkWith = (matches: unknown[]) =>
+    run('mti_check_packages', { packages: [{ ecosystem: 'npm', name: 'left-pad', version: '1.0.0' }] }, () =>
+      ok({
+        ...F.checkBody(1),
+        results: [
+          {
+            package: { ecosystem: 'npm', name: 'left-pad', version: '1.0.0' },
+            priority: 'plan',
+            upgradeTo: null,
+            upgradeNote: null,
+            matches,
+          },
+        ],
+      }),
+    );
+
+  it('links the entry page only with hasEntry; else an allowed source link; else MTI search', async () => {
+    const { result } = await checkWith([
+      match('CVE-2026-0001', { hasEntry: true, url: 'https://mti.test/e/CVE-2026-0001' }),
+      match(GHSA),
+      match('CVE-2021-23337', { url: 'https://evil.test/x' }),
+      match('CVE-2020-28500', { url: 'https://mti.test/search?q=CVE-2020-28500' }),
+    ]);
+    const urls = result.structuredContent.results[0].matches.map((m: any) => m.url);
+    expect(urls).toEqual([
+      'https://mti.test/e/CVE-2026-0001',
+      `https://github.com/advisories/${GHSA}`,
+      'https://mti.test/search?q=CVE-2021-23337',
+      'https://mti.test/search?q=CVE-2020-28500',
+    ]);
+    expect(JSON.stringify(result.structuredContent)).not.toContain('evil.test');
+  });
+  it('passes the summary under untrusted and rejected as a flag', async () => {
+    const { result } = await checkWith([match(GHSA, { summary: 'A <b>bad</b> thing', rejected: true })]);
+    const m = result.structuredContent.results[0].matches[0];
+    expect(m.rejected).toBe(true);
+    expect(m.untrusted.summary).toContain('bad');
+    expect(m.untrusted.summary.length).toBeLessThanOrEqual(600);
+    expect(m.summary).toBeUndefined();
+  });
+  it('mti_get_entry falls back to package records: found, entryPage false', async () => {
+    const paths: string[] = [];
+    const { result } = await run('mti_get_entry', { id: GHSA }, (_r, seen) => {
+      paths.push(seen.path);
+      if (seen.path.startsWith('/v1/entries/')) return status(404);
+      return ok({
+        asOf: '2026-11-26T08:00:00Z',
+        id: GHSA,
+        records: [
+          {
+            source: 'github-advisory-db',
+            sourceId: GHSA,
+            status: 'active',
+            key: GHSA,
+            severity: 'CRITICAL',
+            summary: 'Malicious code in event-stream',
+            malicious: true,
+            reviewed: true,
+            url: `https://github.com/advisories/${GHSA}`,
+            published: '2018-11-26T00:00:00Z',
+            modified: '2026-01-01T00:00:00Z',
+            affected: [
+              {
+                ecosystem: 'npm',
+                name: 'event-stream',
+                type: 'SEMVER',
+                introduced: '3.3.6',
+                fixed: '4.0.0',
+                lastAffected: null,
+              },
+            ],
+          },
+          { source: 'osv', sourceId: 'OSV-X', url: 'https://evil.test/x' },
+        ],
+        credits: [],
+      });
+    });
+    expect(paths).toEqual([`/v1/entries/${GHSA}`, `/v1/packages/advisories/${GHSA}`]);
+    const sc = result.structuredContent;
+    expect(sc).toMatchObject({ found: true, entryPage: false, id: GHSA });
+    expect(sc.packageRecords[0]).toMatchObject({
+      malicious: true,
+      affected: [{ ecosystem: 'npm', name: 'event-stream', fixed: '4.0.0' }],
+      untrusted: { summary: 'Malicious code in event-stream' },
+    });
+    expect(sc.packageRecords[1]).toEqual({ source: 'osv', sourceId: 'OSV-X', url: null });
+  });
+  it('an unknown id still answers not found', async () => {
+    const { result } = await run('mti_get_entry', { id: 'CVE-2026-9999' }, () => status(404));
+    expect(result.structuredContent).toMatchObject({ found: false });
+  });
+});

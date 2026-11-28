@@ -1,15 +1,17 @@
 import { logEvent } from '@ti/core/log';
 import { type Ecosystem, MAX_CHECK_PACKAGES } from '@ti/core/packages';
 import type { comparerFor, inRange } from '@ti/core/versions';
+import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { Hono } from 'hono';
 import { requireUser } from '../lib/auth';
+import { creditsFor } from '../lib/credits';
 import type { AppEnv } from '../lib/env';
 import { buildAnswer, emptyAnswer } from '../lib/packages-answer';
 import { readCheckBody } from '../lib/packages-input';
 import { loadPackageData } from '../lib/packages-lookup';
 import { DEFAULT_RULES } from '../lib/packages-match';
 import { chargeQuota, DAILY_PACKAGE_QUOTA, refundQuota } from '../lib/packages-quota';
-import type { ReadEnv } from '../lib/preview';
+import { displayFor, type ReadEnv } from '../lib/preview';
 
 export interface PackagesDeps {
   now?: () => Date;
@@ -17,6 +19,32 @@ export interface PackagesDeps {
 }
 
 const MAX_BODY_BYTES = 1024 * 1024;
+const ADVISORY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{2,63}$/;
+export const MAX_RECORD_RANGES = 50;
+const MAX_RECORDS = 20;
+
+interface AdvisoryDbRow {
+  source: string;
+  source_id: string;
+  vuln_key: string;
+  summary: string | null;
+  severity: string | null;
+  reviewed: number;
+  malicious: number;
+  url: string | null;
+  published: string | null;
+  modified: string;
+}
+interface RangeDbRow {
+  source: string;
+  source_id: string;
+  ecosystem: string;
+  name: string;
+  range_type: string;
+  introduced: string;
+  fixed: string | null;
+  last_affected: string | null;
+}
 
 type Outcome = 'ok' | 'all_rejected' | 'quota_exceeded' | 'quota_unavailable' | 'failed';
 
@@ -150,6 +178,91 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
       log('failed', { msQuota });
       return c.json({ error: 'internal' }, 500);
     }
+  });
+
+  // Every answer carries no-store, like the check.
+  route.use('/v1/packages/advisories/*', async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+    c.res.headers.set('Cache-Control', 'no-store');
+  });
+
+  /**
+   * GET /v1/packages/advisories/:id: the active package records MTI holds for an id that has no entry page,
+   * found by `vuln_key` (index) or `source_id` (primary key, per visible source). Licence rules as in the
+   * check: hidden sources are dropped; a link-only source gives id, source and url only.
+   */
+  route.get('/v1/packages/advisories/:id', requireUser, async (c) => {
+    const id = c.req.param('id');
+    if (!ADVISORY_ID.test(id)) return c.json({ error: 'invalid_id' }, 400);
+    const env = c.env as unknown as ReadEnv;
+    const display = await displayFor(env.SETTINGS, [...SOURCE_BY_ID.keys()]);
+    const visibleIds = [...display].filter(([, mode]) => mode !== 'hidden').map(([s]) => s);
+    if (visibleIds.length === 0) return c.json({ error: 'not_found' }, 404);
+    const cols =
+      'source, source_id, vuln_key, summary, severity, reviewed, malicious, url, published, modified';
+    const [byKey, byId] = await env.DB_ADVISORIES.batch<AdvisoryDbRow>([
+      env.DB_ADVISORIES.prepare(
+        `SELECT ${cols} FROM package_advisories WHERE vuln_key = ?1 AND status = 'active'`,
+      ).bind(id),
+      env.DB_ADVISORIES.prepare(
+        `SELECT ${cols} FROM package_advisories WHERE source IN (SELECT value FROM json_each(?2)) AND source_id = ?1 AND status = 'active'`,
+      ).bind(id, JSON.stringify(visibleIds)),
+    ]);
+    const seen = new Set<string>();
+    const found: AdvisoryDbRow[] = [];
+    for (const r of [...(byKey?.results ?? []), ...(byId?.results ?? [])]) {
+      const k = `${r.source}\u0000${r.source_id}`;
+      if (seen.has(k) || (display.get(r.source) ?? 'hidden') === 'hidden') continue;
+      seen.add(k);
+      found.push(r);
+    }
+    found.sort((a, b) => (a.source + a.source_id < b.source + b.source_id ? -1 : 1));
+    const records = found.slice(0, MAX_RECORDS);
+    if (records.length === 0) return c.json({ error: 'not_found' }, 404);
+
+    const full = records.filter((r) => display.get(r.source) === 'full');
+    const ranges = await env.DB_ADVISORIES.batch<RangeDbRow>(
+      full.map((r) =>
+        env.DB_ADVISORIES.prepare(
+          `SELECT source, source_id, ecosystem, name, range_type, introduced, fixed, last_affected FROM affected
+           WHERE source = ?1 AND source_id = ?2 ORDER BY ecosystem, name, range_no LIMIT ${MAX_RECORD_RANGES}`,
+        ).bind(r.source, r.source_id),
+      ),
+    );
+    const rangesOf = new Map(
+      full.map((r, i) => [`${r.source}\u0000${r.source_id}`, ranges[i]?.results ?? []]),
+    );
+    return c.json({
+      asOf: clock().toISOString(),
+      id,
+      records: records.map((r) =>
+        display.get(r.source) === 'full'
+          ? {
+              source: r.source,
+              sourceId: r.source_id,
+              status: 'active',
+              key: r.vuln_key,
+              severity: r.severity,
+              summary: r.summary,
+              malicious: r.malicious === 1,
+              reviewed: r.reviewed === 1,
+              url: r.url,
+              published: r.published,
+              modified: r.modified,
+              affected: (rangesOf.get(`${r.source}\u0000${r.source_id}`) ?? []).map((a) => ({
+                ecosystem: a.ecosystem,
+                name: a.name,
+                type: a.range_type,
+                introduced: a.introduced,
+                fixed: a.fixed,
+                lastAffected: a.last_affected,
+              })),
+            }
+          : { source: r.source, sourceId: r.source_id, url: r.url },
+      ),
+      credits: creditsFor([...new Set(records.map((r) => r.source))].sort(), display),
+    });
   });
 
   return route;

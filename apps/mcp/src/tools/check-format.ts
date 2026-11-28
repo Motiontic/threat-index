@@ -7,7 +7,7 @@ import {
 } from '@ti/core/packages';
 import { CAPS, clean } from '../clean';
 import { ENTRY_ID } from '../input';
-import { mtiLink } from '../links';
+import { mtiLink, sourceLink } from '../links';
 import { arr, bool, COMMON_OUT, int, nstr, num, obj, root, str } from '../schema';
 import { credits, list, matching, numOrNull, rec, sources, VERSION_RE } from './common';
 
@@ -122,9 +122,15 @@ export function formatCheck(
     const matches = list(x.matches).flatMap((m) => {
       const y = rec(m);
       const id = matching(y.id, ENTRY_ID);
-      const url = id ? mtiLink(env, 'entry', id) : null;
+      // The MTI entry page only when the API says one exists; else an allowed source link; else MTI search.
+      const url = !id
+        ? null
+        : y.hasEntry === true
+          ? mtiLink(env, 'entry', id)
+          : (sourceLink(y.url) ?? mtiLink(env, 'search', id));
       if (!id || !url) return [];
       const title = clean(y.title, CAPS.title);
+      const summary = clean(y.summary, CAPS.summary);
       return [
         {
           id,
@@ -134,7 +140,10 @@ export function formatCheck(
           cvss: numOrNull(y.cvss),
           epss: numOrNull(y.epss),
           sources: sources(y.sources),
-          ...(title ? { untrusted: { title } } : {}),
+          ...(y.rejected === true ? { rejected: true } : {}),
+          ...(title || summary
+            ? { untrusted: { ...(title ? { title } : {}), ...(summary ? { summary } : {}) } }
+            : {}),
         },
       ];
     });
@@ -201,7 +210,8 @@ export const CHECK_OUTPUT_SCHEMA = root(
               cvss: num(),
               epss: num(),
               sources: arr(str(64), 20),
-              untrusted: obj({ title: nstr(CAPS.title) }),
+              rejected: bool(),
+              untrusted: obj({ title: nstr(CAPS.title), summary: nstr(CAPS.summary) }, []),
             },
             ['id', 'url', 'fixedIn', 'signals', 'cvss', 'epss', 'sources'],
           ),

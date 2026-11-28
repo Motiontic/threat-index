@@ -2,7 +2,14 @@ import type { Comparer } from '@ti/core/versions';
 import { inRange } from '@ti/core/versions';
 import { describe, expect, it } from 'vitest';
 import type { AffectedRecordRow } from '../src/lib/packages-lookup';
-import { fixedInFor, NOTE, pickUpgrade, rowCovers, type VersionRules } from '../src/lib/packages-match';
+import {
+  fixedInFor,
+  NOTE,
+  pickUpgrade,
+  rowCovers,
+  type UpgradeMatch,
+  type VersionRules,
+} from '../src/lib/packages-match';
 import { secondsToUtcMidnight } from '../src/lib/packages-quota';
 
 /** A toy comparer: versions are non-negative integers. */
@@ -72,7 +79,7 @@ describe('fixedInFor', () => {
 
 describe('pickUpgrade', () => {
   const rec = { source: 'github-advisory-db', source_id: 'GHSA-1', modified: '2026-01-02T00:00:00Z' };
-  const m = (id: string, value: string | null, malicious = false) => ({
+  const m = (id: string, value: string | null, malicious = false): UpgradeMatch => ({
     id,
     malicious,
     fix: value === null ? null : { value, record: rec },

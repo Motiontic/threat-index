@@ -18,6 +18,64 @@ const SIGNAL_COUNTS = {
   detection: 'detections',
 } as const;
 
+const RANGE_TYPES = ['SEMVER', 'ECOSYSTEM', 'EXACT'];
+
+/** The answer for an id MTI holds only as package records, or null when nothing usable came back. */
+function packageFallback(id: string, body: unknown, deps: Parameters<ToolDef<{ id: string }>['run']>[1]) {
+  const top = rec(body);
+  const records = list(top.records).flatMap((r) => {
+    const x = rec(r);
+    const source = matching(x.source, SRC_RE);
+    const sourceId = matching(x.sourceId, ID_RE);
+    if (!source || !sourceId) return [];
+    const base = { source, sourceId, url: sourceLink(x.url) };
+    // A link-only source gives id, source and url only.
+    if (x.affected === undefined && x.summary === undefined) return [base];
+    const summary = clean(x.summary, CAPS.summary);
+    const affected = list(x.affected)
+      .flatMap((a) => {
+        const f = rec(a);
+        const ecosystem = typeof f.ecosystem === 'string' ? canonicalEcosystem(f.ecosystem) : null;
+        const name = matching(f.name, NAME_RE);
+        const type = RANGE_TYPES.find((t) => t === f.type);
+        const introduced = f.introduced === undefined ? null : matching(f.introduced, VERSION_RE);
+        const fixed = f.fixed === undefined || f.fixed === null ? null : matching(f.fixed, VERSION_RE);
+        const last =
+          f.lastAffected === undefined || f.lastAffected === null
+            ? null
+            : matching(f.lastAffected, VERSION_RE);
+        if (!ecosystem || !name || !type) return [];
+        return [{ ecosystem, name, type, introduced, fixed, lastAffected: last }];
+      })
+      .slice(0, 50);
+    return [
+      {
+        ...base,
+        status: matching(x.status, /^[a-z_ -]{1,32}$/),
+        severity: matching(x.severity, /^[A-Za-z0-9. ]{1,16}$/),
+        malicious: x.malicious === true,
+        reviewed: x.reviewed === true,
+        published: date(x.published),
+        modified: date(x.modified),
+        affected,
+        untrusted: { summary },
+      },
+    ];
+  });
+  if (records.length === 0) return null;
+  const data: Record<string, unknown> = {
+    asOf: asOfFrom(undefined, deps),
+    credits: credits(top.credits),
+    notes: ['MTI has no entry page for this ID. These are the package records it holds.'],
+    found: true,
+    entryPage: false,
+    id,
+    packageRecords: records.slice(0, 20),
+    truncated: false,
+  };
+  return fitToBudget(data, 'packageRecords').data;
+}
+
 export const tool: ToolDef<{ id: string }> = {
   name: 'mti_get_entry',
   enabled: true,
@@ -30,6 +88,7 @@ export const tool: ToolDef<{ id: string }> = {
       {
         ...COMMON_OUT,
         found: bool(),
+        entryPage: bool(),
         truncated: bool(),
         id: str(64),
         key: nstr(128),
@@ -68,6 +127,35 @@ export const tool: ToolDef<{ id: string }> = {
           30,
         ),
         recentChanges: arr(obj({ kind: str(40), at: str(40), source: nstr(64) }), 20),
+        packageRecords: arr(
+          obj(
+            {
+              source: str(64),
+              sourceId: str(128),
+              url: nstr(300),
+              status: nstr(32),
+              severity: nstr(16),
+              malicious: bool(),
+              reviewed: bool(),
+              published: nstr(40),
+              modified: nstr(40),
+              affected: arr(
+                obj({
+                  ecosystem: str(40),
+                  name: str(214),
+                  type: str(16),
+                  introduced: nstr(64),
+                  fixed: nstr(64),
+                  lastAffected: nstr(64),
+                }),
+                50,
+              ),
+              untrusted: obj({ summary: nstr(CAPS.summary) }),
+            },
+            ['source', 'sourceId', 'url'],
+          ),
+          20,
+        ),
         untrusted: obj({ title: nstr(CAPS.title), summary: nstr(CAPS.summary) }),
       },
       ['asOf', 'credits', 'notes', 'found', 'id'],
@@ -81,7 +169,19 @@ export const tool: ToolDef<{ id: string }> = {
       { method: 'GET', path: `/v1/entries/${encodeURIComponent(id)}` },
       signal,
     );
-    if (!res.ok && res.status === 404)
+    if (!res.ok && res.status === 404) {
+      // No entry page: the id may still be a package record (a cold advisory, or a malicious-package id).
+      const pkg = await apiJson<unknown>(
+        deps,
+        { method: 'GET', path: `/v1/packages/advisories/${encodeURIComponent(id)}` },
+        signal,
+      );
+      if (pkg.ok) {
+        const found = packageFallback(id, pkg.body, deps);
+        if (found) return { ok: true, data: found, nIn: 1, nOut: 1 };
+      } else if (pkg.status !== 404) {
+        return { ok: false, code: pkg.code, retryAfter: pkg.retryAfter };
+      }
       return {
         ok: true,
         data: {
@@ -94,6 +194,7 @@ export const tool: ToolDef<{ id: string }> = {
         nIn: 1,
         nOut: 0,
       };
+    }
     if (!res.ok)
       return {
         ok: false,
@@ -164,6 +265,7 @@ export const tool: ToolDef<{ id: string }> = {
       credits: credits(e.credits),
       notes: [] as string[],
       found: true,
+      entryPage: true,
       id,
       key,
       url: key ? mtiLink(deps.env, 'entry', key) : null,
