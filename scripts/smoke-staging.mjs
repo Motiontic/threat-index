@@ -4,7 +4,7 @@
 //   node scripts/smoke-staging.mjs --web <url> --api <url> [--mcp on|off]   (or TI_WEB_URL and TI_API_URL)
 //
 // `--mcp on` (the default) expects MCP switched on, as in staging. `--mcp off` expects it switched off
-// (MCP_ENABLED = "0", as in production until launch): the four MCP rows must answer 404 and set no cookie, and
+// (MCP_ENABLED = "0"): the four MCP rows must answer 404 and set no cookie, and
 // the If-None-Match row is skipped. Every other row is the same in both modes.
 //
 // Prints a `check | status | result` table and exits 1 when any row fails.

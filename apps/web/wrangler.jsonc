@@ -17,8 +17,8 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // MCP_ENABLED: "1" forwards /mcp to ti-mcp; anything else answers 404 there. Off in production until MCP is switched on.
-  "vars": { "TI_ENV": "production", "DATA_SOURCE": "api", "MCP_ENABLED": "0" },
+  // MCP_ENABLED: "1" forwards /mcp to ti-mcp; anything else answers 404 there. Set it to "0" to switch MCP off.
+  "vars": { "TI_ENV": "production", "DATA_SOURCE": "api", "MCP_ENABLED": "1" },
   // Production is served at https://mti.motiontic.com (Cloudflare creates the DNS record and certificate; the
   // zone must be on this account). Staging keeps its workers.dev address. The site URL itself (SITE_ORIGIN) is
   // a var set at deploy by scripts/deploy-web.mjs (`--var`, from TI_APP_URL / TI_APP_URL_STAGING).

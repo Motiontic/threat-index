@@ -40,7 +40,7 @@ describe('apps/web/wrangler.jsonc', () => {
     expect(web.main).toBe('./workers/app.ts');
     expect(web.compatibility_flags).toContain('nodejs_compat');
     expect(web.observability).toEqual({ enabled: true });
-    expect(web.vars).toEqual({ TI_ENV: 'production', DATA_SOURCE: 'api', MCP_ENABLED: '0' });
+    expect(web.vars).toEqual({ TI_ENV: 'production', DATA_SOURCE: 'api', MCP_ENABLED: '1' });
     expect(web.services).toEqual([
       { binding: 'API', service: 'ti-api' },
       { binding: 'MCP', service: 'ti-mcp' },
@@ -66,8 +66,8 @@ describe('apps/web/wrangler.jsonc', () => {
     expect(web.env.staging.services[0]?.service).toBe(`${api.name}-staging`);
   });
 
-  it('MCP is off in production and on in staging, and targets the worker apps/mcp deploys', () => {
-    expect((web.vars as { MCP_ENABLED: string }).MCP_ENABLED).toBe('0');
+  it('MCP is on in production and staging, and targets the worker apps/mcp deploys', () => {
+    expect((web.vars as { MCP_ENABLED: string }).MCP_ENABLED).toBe('1');
     expect((web.env.staging.vars as { MCP_ENABLED: string }).MCP_ENABLED).toBe('1');
     expect(web.services[1]?.service).toBe(mcp.name);
     expect(web.env.staging.services[1]?.service).toBe(`${mcp.name}-staging`);
