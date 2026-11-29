@@ -1,10 +1,11 @@
+import { sql } from 'drizzle-orm';
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_advisories: every source record; doubles as the alias map (any ID -> vuln_key)
  * Mirrors migrations/advisories/0001_init.sql, 0002_package_data.sql, 0003_affected_by_name.sql,
  * 0004_package_malicious.sql and 0005_tools.sql. The SQL is the source of truth; every table there is
- * WITHOUT ROWID, and CHECK constraints are not modelled. A Workers test compares these columns to
+ * WITHOUT ROWID except tool_vulns (see ROWID_TABLES in table-info.ts), and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
 export const advisories = sqliteTable(
@@ -78,7 +79,10 @@ export const tools = sqliteTable(
     mergedInto: text('merged_into'),
     modified: text('modified').notNull(),
   },
-  (t) => [index('tools_by_company').on(t.companyKey), index('tools_by_merge').on(t.mergedInto)],
+  (t) => [
+    index('tools_by_company').on(t.companyKey).where(sql`${t.companyKey} IS NOT NULL`),
+    index('tools_by_merge').on(t.mergedInto).where(sql`${t.mergedInto} IS NOT NULL`),
+  ],
 );
 
 /** migrations/advisories/0005_tools.sql: spellings that resolve to a tool other than their own key. */

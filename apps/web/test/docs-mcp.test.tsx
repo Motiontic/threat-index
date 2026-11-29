@@ -9,7 +9,7 @@ vi.mock('cloudflare:workers', () => cf);
 
 import { McpDocsPage } from '../app/components/mcp-docs-page';
 import { Footer } from '../app/components/shell';
-import { AGENT_RULE, addCommand, MCP_TOOLS } from '../app/lib/mcp-docs';
+import { AGENT_RULE, addCommand, docTools, MCP_TOOLS, type McpToolDoc } from '../app/lib/mcp-docs';
 import { loader } from '../app/routes/docs-mcp';
 
 const MCP_TOOLS_DIR = resolve(__dirname, '..', '..', 'mcp', 'src', 'tools');
@@ -21,14 +21,23 @@ const render = (origin: string) =>
     </StaticRouter>,
   ).replace(/ data-discover="true"/g, '');
 
-/** The tool names apps/mcp switches on, in its order. */
-function enabledMcpTools(): string[] {
+/**
+ * The tool names apps/mcp switches on, in its order. A tool file that contains `feature: 'tools'` is gated: it is
+ * listed only with `toolsEnabled`. `read` is the file reader, so a test can supply a fake file.
+ */
+function enabledMcpTools(
+  toolsEnabled = false,
+  read: (name: string) => string = (n) => readFileSync(resolve(MCP_TOOLS_DIR, `${n}.ts`), 'utf8'),
+  order: string[] | null = null,
+): string[] {
   const index = readFileSync(resolve(MCP_TOOLS_DIR, 'index.ts'), 'utf8');
-  const order = /TOOL_ORDER = \[([\s\S]*?)\] as const/.exec(index)?.[1] ?? '';
-  const names = [...order.matchAll(/'(mti_[a-z_]+)'/g)].map((m) => m[1] as string);
-  return names.filter((n) =>
-    /\benabled: true\b/.test(readFileSync(resolve(MCP_TOOLS_DIR, `${n}.ts`), 'utf8')),
-  );
+  const list = /TOOL_ORDER = \[([\s\S]*?)\] as const/.exec(index)?.[1] ?? '';
+  const names = order ?? [...list.matchAll(/'(mti_[a-z_]+)'/g)].map((m) => m[1] as string);
+  return names.filter((n) => {
+    const src = read(n);
+    if (!/\benabled: true\b/.test(src)) return false;
+    return !/feature: 'tools'/.test(src) || toolsEnabled;
+  });
 }
 
 describe('/docs/mcp page', () => {
@@ -50,6 +59,28 @@ describe('/docs/mcp page', () => {
   it('lists exactly the tools the MCP server switches on, in its order', () => {
     expect(MCP_TOOLS.map((t) => t.name)).toEqual(enabledMcpTools());
     for (const t of MCP_TOOLS) expect(html).toContain(`<code>${t.name}</code>`);
+  });
+
+  it('lists a gated tool only with the switch on, in the page and in the test reader', () => {
+    const fake: McpToolDoc = {
+      name: 'mti_fake_software',
+      does: 'A fake.',
+      scope: 'mti:read',
+      feature: 'tools',
+    };
+    const list = [...MCP_TOOLS, fake];
+    expect(docTools(list, false).map((t) => t.name)).not.toContain('mti_fake_software');
+    expect(docTools(list, true).map((t) => t.name)).toContain('mti_fake_software');
+    expect(docTools(MCP_TOOLS, false)).toEqual(MCP_TOOLS);
+    const files: Record<string, string> = {
+      mti_a: "export const tool = { name: 'mti_a', enabled: true }",
+      mti_fake_software: "export const tool = { name: 'mti_fake_software', enabled: true, feature: 'tools' }",
+      mti_stub: "export const tool = { name: 'mti_stub', enabled: false }",
+    };
+    const read = (n: string) => files[n] as string;
+    const order = ['mti_a', 'mti_fake_software', 'mti_stub'];
+    expect(enabledMcpTools(false, read, order)).toEqual(['mti_a']);
+    expect(enabledMcpTools(true, read, order)).toEqual(['mti_a', 'mti_fake_software']);
   });
 
   it('marks the watchlist-changing tools with the watch scope and the rest with read', () => {
@@ -105,6 +136,8 @@ describe('/docs/mcp loader', () => {
 
   it('serves the configured site origin when MCP is on', () => {
     setEnv({ MCP_ENABLED: '1', SITE_ORIGIN: 'https://mti.motiontic.com' });
-    expect(call()).toEqual({ origin: 'https://mti.motiontic.com' });
+    expect(call()).toEqual({ origin: 'https://mti.motiontic.com', toolsEnabled: false });
+    setEnv({ MCP_ENABLED: '1', TOOLS_ENABLED: '1', SITE_ORIGIN: 'https://mti.motiontic.com' });
+    expect(call()).toMatchObject({ toolsEnabled: true });
   });
 });

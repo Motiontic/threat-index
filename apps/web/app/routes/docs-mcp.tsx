@@ -8,7 +8,7 @@ import type { Route } from './+types/docs-mcp';
 /** Not found while MCP is switched off: the page would describe a server that answers 404. */
 export function loader({ request }: Route.LoaderArgs) {
   if (env.MCP_ENABLED !== '1') throw data(null, { status: 404 });
-  return { origin: siteOrigin(request) };
+  return { origin: siteOrigin(request), toolsEnabled: env.TOOLS_ENABLED === '1' };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -23,5 +23,5 @@ export function meta({ loaderData }: Route.MetaArgs) {
 }
 
 export default function DocsMcp({ loaderData }: Route.ComponentProps) {
-  return <McpDocsPage origin={loaderData.origin} />;
+  return <McpDocsPage origin={loaderData.origin} toolsEnabled={loaderData.toolsEnabled} />;
 }

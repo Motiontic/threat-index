@@ -16,10 +16,9 @@ export function clientHost(clientId: string): string | null {
   }
 }
 
-/**
- * `watch_events.target` has no CHECK. Stack changes made through MCP use the target `stack:<tool ID>` or
- * `stack:<tool ID>@<version>`, and their removals count toward the same 20-a-day cap as watch removals.
- */
+// `watch_events.target` has no CHECK. Stack changes made through MCP use the target `stack:<tool ID>` or
+// `stack:<tool ID>@<version>`, and their removals count toward the same 20-a-day cap as watch removals.
+// (Kept 30 days like every other watch_events row.)
 
 /** The signed MCP identity of this request, or undefined for the website. */
 export const mcpOf = (c: Context<AppEnv>): McpIdentity | undefined => c.get('mcp');

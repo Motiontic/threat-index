@@ -447,4 +447,25 @@ describe('cursor and messages', () => {
       '2026-11-22',
     ]);
   });
+
+  it('the 03:00 prune removes stack_events older than 90 days and keeps newer ones', async () => {
+    const ins = (change: string, createdAt: string) =>
+      E.DB_USERS.prepare(
+        "INSERT INTO stack_events (user_id, change_id, tool_key, kind, entity_key, at, version_check, created_at) VALUES ('u1', ?1, 'apache/log4j', 'new_vuln', 'CVE-2021-44228', ?2, 'any', ?2)",
+      ).bind(change, createdAt);
+    await E.DB_USERS.batch([
+      ins('old', '2026-08-20T00:00:00.000Z'), // 96 days before the run
+      ins('edge', '2026-08-26T00:00:00.000Z'), // 90 days and 3 hours: gone
+      ins('new', '2026-08-28T00:00:00.000Z'), // 88 days: kept
+      ins('recent', '2026-11-20T00:00:00.000Z'),
+    ]);
+    await runNotify(withKey(), TUE_9, fakeFetch().deps); // not 03:00: nothing pruned
+    expect(await rows('SELECT * FROM stack_events')).toHaveLength(4);
+    await runNotify(withKey(), new Date('2026-11-24T03:00:00.000Z'), fakeFetch().deps);
+    expect(
+      (await rows<{ change_id: string }>('SELECT change_id FROM stack_events ORDER BY at')).map(
+        (r) => r.change_id,
+      ),
+    ).toEqual(['new', 'recent']);
+  });
 });

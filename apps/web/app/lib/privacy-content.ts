@@ -137,16 +137,20 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     statements: [
       {
         text: 'Your account row, watchlist, watched packages, saved searches and daily package-check counts are kept until you delete your account.',
-        refs: ['apps/api/src/lib/delete-user.ts:16-30', 'apps/notify/src/consume.ts:327-342'],
+        refs: ['apps/api/src/lib/delete-user.ts:16-30', 'apps/notify/src/consume.ts:331-352'],
       },
       {
         text: 'The My Stack activity feed (the changes that matched software in your stack, with the software, the kind of change and the version result) is kept for 90 days and then deleted. It is deleted with your account sooner.',
-        refs: ['packages/db/migrations/users/0006_stack.sql:14-27', 'packages/core/src/tools.ts:18'],
+        refs: [
+          'packages/db/migrations/users/0006_stack.sql:14-27',
+          'packages/core/src/tools.ts:18',
+          'apps/notify/src/consume.ts:347-350',
+        ],
       },
       {
         text: 'Changes you make to My Stack through an AI client are recorded in the watchlist change records, with a target that starts with “stack:”, and are deleted after 30 days, like the watchlist ones.',
         refs: [
-          'apps/api/src/lib/watch-events.ts:19-22',
+          'apps/api/src/lib/watch-events.ts:19-21',
           'packages/db/migrations/users/0005_watch_events.sql:3-14',
         ],
       },
@@ -155,7 +159,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         refs: [
           'apps/notify/src/limits.ts:10-11',
           'apps/notify/src/limits.ts:40-41',
-          'apps/notify/src/consume.ts:327-342',
+          'apps/notify/src/consume.ts:331-352',
         ],
       },
       {
@@ -168,7 +172,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       },
       {
         text: 'Delivery IDs for webhooks are kept without an expiry; they hold no personal data.',
-        refs: ['packages/db/migrations/users/0001_init.sql:37', 'apps/notify/src/consume.ts:327-342'],
+        refs: ['packages/db/migrations/users/0001_init.sql:37', 'apps/notify/src/consume.ts:331-352'],
       },
       {
         text: 'Request logs go to Cloudflare Workers Logs and are kept for the period that service keeps them. Each web, API, MCP and notify request is logged as a line with a request ID, method, route, status and time. The API adds your Clerk user ID to that line when you are signed in. The MCP server never logs your user ID or the AI client’s ID, tool arguments, results, tokens or IP addresses. Email addresses are removed from log fields before they are written. Some error lines (a failed Clerk call, for example) name the Clerk user ID.',
@@ -226,8 +230,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         text: 'We email you only about what you ask for: records, packages and saved searches you have set alerts on, and, if you turn it on, a digest. We also email you a notice when your watchlist is changed through an AI client.',
         refs: [
           'packages/db/migrations/users/0005_watch_events.sql:1-2',
-          'apps/notify/src/consume.ts:318',
-          'apps/notify/src/consume.ts:407-412',
+          'apps/notify/src/consume.ts:319',
+          'apps/notify/src/consume.ts:412-417',
         ],
       },
       {

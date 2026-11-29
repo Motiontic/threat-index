@@ -1,6 +1,7 @@
 import { EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
 import { emailIdempotencyKey } from '@ti/core/email';
 import type { Ecosystem } from '@ti/core/packages';
+import { STACK_EVENT_DAYS } from '@ti/core/tools';
 import { signUnsubscribeToken, UNSUBSCRIBE_PATH, type UnsubscribeScope } from '@ti/core/unsubscribe';
 import { comparerFor } from '@ti/core/versions';
 import { type Change, type Collected, type Cursor, collect } from './collect';
@@ -342,6 +343,10 @@ async function prune(env: Env, runAt: Date): Promise<void> {
     ),
     env.DB_USERS.prepare('DELETE FROM watch_events WHERE at < ?1').bind(
       ago(WATCH_EVENT_TTL_DAYS).toISOString(),
+    ),
+    // The activity feed is kept 90 days; the privacy page says so. Uses stack_events_by_age.
+    env.DB_USERS.prepare('DELETE FROM stack_events WHERE created_at < ?1').bind(
+      ago(STACK_EVENT_DAYS).toISOString(),
     ),
   ]);
 }

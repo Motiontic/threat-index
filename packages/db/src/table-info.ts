@@ -11,6 +11,15 @@ import { databaseFor } from './tables';
 /** What the writer does when a row's key already exists. See docs in the loader-budget SPEC. */
 export type WriteRule = 'newer' | 'upsert' | 'keep-first-seen' | 'insert-ignore' | 'none';
 
+/**
+ * An extra condition on the upsert's `WHERE`, so a later write cannot replace a protected row. The SQL is fixed
+ * text here, never built from row data. `excluded` is the incoming row.
+ */
+export interface WriteGuard {
+  /** ANDed to the `newer` comparison. */
+  and: string;
+}
+
 export interface ColumnInfo {
   type: 'text' | 'integer' | 'real';
   notNull: boolean;
@@ -23,6 +32,12 @@ export interface TableInfo {
   columns: ReadonlyMap<string, ColumnInfo>;
   primaryKey: readonly string[];
   secondaryIndexes: number;
+  /**
+   * 1 for a rowid table whose primary key is not a single INTEGER column: SQLite keeps a separate automatic
+   * index for the key, so one insert writes one more b-tree. 0 for WITHOUT ROWID tables.
+   */
+  keyIndex: 0 | 1;
+  guard?: WriteGuard;
   rule: WriteRule;
   versionColumn?: 'modified' | 'updated_at';
   /**
@@ -44,6 +59,18 @@ const OTHER_RULES: Record<string, WriteRule> = {
   affected: 'upsert',
   tool_terms: 'insert-ignore',
   budget: 'none',
+};
+
+/**
+ * Tables that are NOT `WITHOUT ROWID` (every other table is). `schema.test.ts` checks this set against the
+ * migrations. A rowid table keyed by a single INTEGER column has no extra index; any other key has one.
+ */
+export const ROWID_TABLES: ReadonlySet<string> = new Set(['tool_vulns', 'watch_events']);
+
+/** Curated rows survive later writes: a learned write never replaces a curated row (`newer` plus this guard). */
+const GUARDS: Record<string, WriteGuard> = {
+  tools: { and: 'AND (tools.curated = 0 OR excluded.curated = 1)' },
+  tool_names: { and: "AND (tool_names.via <> 'curated' OR excluded.via = 'curated')" },
 };
 
 /** Per table: the flag columns a same-version copy may raise (see `TableInfo.raiseOnTie`). */
@@ -94,11 +121,21 @@ function build(): Map<string, TableInfo> {
         columns,
         primaryKey: [...pk],
         secondaryIndexes: cfg.indexes.length,
+        keyIndex:
+          ROWID_TABLES.has(cfg.name) &&
+          !(pk.size === 1 && columns.get([...pk][0] as string)?.type === 'integer')
+            ? 1
+            : 0,
         rule,
         ...(rule === 'newer' && versionColumn ? { versionColumn } : {}),
       };
       const raise = (RAISE_ON_TIE[cfg.name] ?? []).filter((c) => columns.get(c)?.type === 'integer');
       if (rule === 'newer' && raise.length > 0) info.raiseOnTie = raise;
+      const guard = GUARDS[cfg.name];
+      if (guard) {
+        if (rule !== 'newer') throw new Error(`${cfg.name}: a guard needs the newer rule`);
+        info.guard = guard;
+      }
       if (databaseFor(cfg.name) !== db) throw new Error(`${cfg.name}: database mismatch`);
       map.set(cfg.name, info);
     }

@@ -122,7 +122,7 @@ export function guardTool(value: unknown): ToolResponse {
   };
 }
 
-const MOVED_PATH = /^\/tools\/(?:p\/[a-z0-9.-]+\/[a-z0-9.-]+|pkg\/[a-z]+\/[A-Za-z0-9._~%-]+)$/;
+const MOVED_PATH = /^\/tools\/(?:p\/[a-z0-9.-]+\/[a-z0-9.-]+|pkg\/[a-z]+\/[A-Za-z0-9._~%!'()*-]+)$/;
 
 /** The page data, or `{ movedTo }` when `api.server.ts` saw a 301 (it passes the page path it mapped from `Location`). */
 export function guardToolPage(value: unknown): ToolResponse | ToolMoved {

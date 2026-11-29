@@ -69,7 +69,7 @@ function expectUntrustedOnly(data: any) {
 function validates(tool: string, data: unknown) {
   // The SDK already checks outputSchema; a failure would have come back as isError. This asserts the shape too.
   expect(data).toBeTruthy();
-  const def = enabledTools({}).find((t) => t.name === tool)!;
+  const def = enabledTools({ TOOLS_ENABLED: '1' }).find((t) => t.name === tool)!;
   expect(Object.keys((def.outputSchema as any).properties).length).toBeGreaterThan(0);
 }
 

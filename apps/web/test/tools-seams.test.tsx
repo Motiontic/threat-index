@@ -29,6 +29,7 @@ import {
   guardToolThreat,
   guardVersionCheck,
 } from '../app/data/tools-guards';
+import { AuthProvider } from '../app/lib/auth';
 import { loader as stackLoader } from '../app/routes/stack';
 import { loader as toolsLoader } from '../app/routes/tools';
 import { loader as packageLoader } from '../app/routes/tools-package';
@@ -103,24 +104,33 @@ describe('the pages say "Coming soon"', async () => {
 });
 
 describe('navigation', () => {
-  const html = (toolsEnabled: boolean, signedIn = false) =>
+  const html = (toolsEnabled: boolean, fakeUser: string | null = null) =>
     renderToString(
-      <RouterProvider
-        router={createMemoryRouter(
-          [
-            {
-              path: '*',
-              element: (
-                <Shell sample={false} sourceCount={55} toolsEnabled={toolsEnabled}>
-                  <h1>Page</h1>
-                </Shell>
-              ),
-            },
-          ],
-          { initialEntries: ['/'] },
-        )}
-      />,
-    ) + String(signedIn);
+      <AuthProvider auth={{ kind: 'fake', fakeUser }} loaderData={{}}>
+        <RouterProvider
+          router={createMemoryRouter(
+            [
+              {
+                path: '*',
+                element: (
+                  <Shell sample={false} sourceCount={55} toolsEnabled={toolsEnabled}>
+                    <h1>Page</h1>
+                  </Shell>
+                ),
+              },
+            ],
+            { initialEntries: ['/'] },
+          )}
+        />
+      </AuthProvider>,
+    );
+  it('shows My Stack in the account area only when signed in and the switch is on', () => {
+    expect(html(true, 'demo')).toContain('href="/stack"');
+    expect(html(true, 'demo')).toContain('My Stack');
+    expect(html(false, 'demo')).not.toContain('href="/stack"');
+    expect(html(true, 'demo')).toContain('href="/account"');
+    expect(html(true, null)).not.toContain('href="/stack"');
+  });
   it('shows Software only with the switch on, right after Vulnerabilities', () => {
     expect(mainLinks(false).map((l) => l.label)).not.toContain('Software');
     const labels = mainLinks(true).map((l) => l.label);
@@ -254,6 +264,13 @@ describe('the site client', () => {
     const site = createSiteData(f.api, 'api', ctx);
     expect(await site.tool('old/name')).toEqual({ movedTo: '/tools/p/new/name' });
     await expect(site.tool('evil/name')).rejects.toThrow();
+  });
+  it("accepts a moved package path whose name keeps !'()* unescaped", async () => {
+    const f = fakeApi({
+      '/v1/tools/pkg/npm/a': { status: 301, headers: { location: "/v1/tools/pkg/npm/it's-(a)!*" } },
+    });
+    const site = createSiteData(f.api, 'api', ctx);
+    expect(await site.tool('pkg:npm/a')).toEqual({ movedTo: "/tools/pkg/npm/it's-(a)!*" });
   });
   it('sends nothing without a valid ID', async () => {
     const f = fakeApi({});

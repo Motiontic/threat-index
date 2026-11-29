@@ -58,6 +58,9 @@
       "apps/loader/src/inbox-tables*",
       "apps/web/app/routes/stack*",
       "apps/web/app/lib/privacy*",
+      "apps/api/src/lib/tools-switch*",
+      "apps/web/app/lib/tools-switch*",
+      "apps/mcp/src/tools/index*",
       "apps/api/src/lib/auth*",
       "apps/web/workers/**",
       "scripts/deploy*"

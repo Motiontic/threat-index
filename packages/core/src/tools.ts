@@ -17,6 +17,10 @@ export const MAX_TOOL_SEARCH_RESULTS = 20;
 export const MAX_TOOL_THREATS_PAGE = 50;
 export const STACK_EVENT_DAYS = 90;
 
+/** The `via` values of `tool_vulns` (its CHECK list) and the `version_check` values of `stack_events`. */
+export const TOOL_VULN_VIA = ['cna', 'adp', 'cpe', 'kev', 'csaf'] as const;
+export const STACK_VERSION_CHECKS = ['any', 'hit', 'unknown'] as const;
+
 const MAX_TEXT = 120;
 const MAX_SLUG = 64;
 const MAX_VERSION_TEXT = 64;
@@ -91,23 +95,28 @@ const VENDOR_SUFFIXES: readonly string[] = [
 ].sort((a, b) => b.length - a.length);
 
 function stripVendorSuffixes(vendor: string): string {
-  let v = vendor.replace(/[.,]+$/, '').trim();
+  // Compared token by token with dots and commas removed, so "S.A." matches "sa" and "S. A." matches "s a".
+  let tokens = vendor.split(' ').filter((t) => t !== '');
+  const bare = (t: string): string => t.replace(/[.,]/g, '');
   for (;;) {
-    let next: string | null = null;
+    let next: string[] | null = null;
     for (const sfx of VENDOR_SUFFIXES) {
-      if (v.endsWith(` ${sfx}`)) {
-        const rest = v
-          .slice(0, -(sfx.length + 1))
-          .replace(/[.,\s]+$/, '')
-          .trim();
-        if (rest !== '') {
+      const words = sfx.split(' ');
+      if (tokens.length <= words.length) continue;
+      const tail = tokens.slice(tokens.length - words.length);
+      if (tail.every((t, i) => bare(t) === words[i])) {
+        const rest = tokens.slice(0, tokens.length - words.length);
+        const last = rest.length - 1;
+        rest[last] = (rest[last] as string).replace(/[.,]+$/, '');
+        if (rest[last] === '') rest.pop();
+        if (rest.length > 0) {
           next = rest;
           break;
         }
       }
     }
-    if (next === null) return v;
-    v = next;
+    if (next === null) return tokens.join(' ');
+    tokens = next;
   }
 }
 
@@ -121,8 +130,13 @@ export function productKey(vendor: string, product: string): string | null {
   let pSlug = slugPart(p0);
   if (vSlug === null || pSlug === null) return null;
   if (JUNK_NAMES.has(vSlug) || JUNK_NAMES.has(pSlug)) return null;
-  if (pSlug.startsWith(`${vSlug}-`) && pSlug.length > vSlug.length + 1) pSlug = pSlug.slice(vSlug.length + 1);
-  return `${vSlug === 'pkg' ? 'pkg-' : vSlug}/${pSlug}`;
+  if (pSlug.startsWith(`${vSlug}-`)) {
+    const rest = trimDashDot(pSlug.slice(vSlug.length + 1));
+    if (rest !== '') pSlug = rest;
+  }
+  if (pSlug === '' || JUNK_NAMES.has(pSlug)) return null;
+  const key = `${vSlug === 'pkg' ? 'pkg-' : vSlug}/${pSlug}`;
+  return parseToolId(key) === null ? null : key;
 }
 
 // --- CPE names -----------------------------------------------------------------------------------
@@ -240,17 +254,20 @@ const ECOSYSTEM_BY_TYPE: ReadonlyMap<string, Ecosystem> = new Map(
 );
 
 /** `pkg:<type>/<name>`: not a package URL. The name is `normaliseName` output as one encoded segment. */
-export function packageToolId(ecosystem: Ecosystem, name: string): string {
-  const type = TYPE_BY_ECOSYSTEM[baseEcosystem(ecosystem) as Ecosystem] ?? String(ecosystem).toLowerCase();
-  return `pkg:${type}/${encodeURIComponent(normaliseName(ecosystem, name) ?? name)}`;
+export function packageToolId(ecosystem: Ecosystem, name: string): string | null {
+  const type = TYPE_BY_ECOSYSTEM[baseEcosystem(ecosystem) as Ecosystem];
+  const normal = type === undefined ? null : normaliseName(ecosystem, name);
+  if (type === undefined || normal === null) return null;
+  const id = `pkg:${type}/${encodeURIComponent(normal)}`;
+  return parseToolId(id) === null ? null : id;
 }
 
 export type ParsedToolId =
   | { kind: 'product'; key: string; vendor: string; product: string }
   | { kind: 'package'; ecosystem: Ecosystem; name: string };
 
-const SLUG_FORM = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
-const slugForm = (s: string): boolean => s.length <= MAX_SLUG && SLUG_FORM.test(s);
+// A part is valid only when `slugPart` would make it, so there is one spelling per product.
+const slugForm = (s: string): boolean => slugPart(s) === s;
 
 /** Null for anything that is not the one canonical spelling of a tool ID. */
 export function parseToolId(id: string): ParsedToolId | null {
@@ -270,7 +287,8 @@ export function parseToolId(id: string): ParsedToolId | null {
     if (decoded === '.' || decoded === '..') return null;
     const name = normaliseName(ecosystem, decoded);
     if (name === null) return null;
-    return packageToolId(ecosystem, name) === id ? { kind: 'package', ecosystem, name } : null;
+    const type = TYPE_BY_ECOSYSTEM[ecosystem];
+    return `pkg:${type}/${encodeURIComponent(name)}` === id ? { kind: 'package', ecosystem, name } : null;
   }
   const parts = id.split('/');
   if (parts.length !== 2) return null;
@@ -359,7 +377,11 @@ const FROM_START = new Set(['0', '*', 'unspecified', 'n/a', '']);
 /** True or false when the statement can be evaluated for this version, null when a comparison is impossible. */
 function covers(version: string, s: ProductVersion): boolean | null {
   const ranged = s.lessThan !== undefined || s.lessThanOrEqual !== undefined;
-  if (!ranged) return s.version === undefined ? false : s.version === version;
+  if (!ranged) {
+    // No upper bound and no real version ("n/a", "*", "0", nothing): "affected, versions not given". Not evidence.
+    if (s.version === undefined || FROM_START.has(s.version.toLowerCase())) return null;
+    return s.version === version;
+  }
   const c = comparerForType(s.versionType);
   if (!c.valid(version)) return null;
   const lower = s.version;

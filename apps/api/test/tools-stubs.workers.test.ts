@@ -50,10 +50,31 @@ describe('software registry and My Stack stubs', () => {
   it.each(ROUTES)('$method $path: 404 with the switch off, even signed in', async (r) => {
     for (const user of [undefined, 'u1']) {
       const res = await call(r, off, user);
-      expect([res.status, await res.json()]).toEqual([404, { error: 'not_found' }]);
+      expect(res.status).toBe(404);
+      const body = (await res.json()) as { error: string; requestId?: string };
+      expect(body.error).toBe('not_found');
+      expect(typeof body.requestId).toBe('string');
     }
     const unset = await call(r, { ...env, TOOLS_ENABLED: undefined });
     expect(unset.status).toBe(404);
+  });
+  it.each(ROUTES)('$method $path: with the switch off the 404 equals an unknown path 404', async (r) => {
+    // Same body and headers, ignoring the request ID's value.
+    const shape = async (res: Response) => {
+      const body = (await res.json()) as Record<string, unknown>;
+      const headers = [...res.headers.entries()].map(([k, v]) => [k, /request-?id/i.test(k) ? '<id>' : v]);
+      return {
+        status: res.status,
+        body: { ...body, requestId: body.requestId ? '<id>' : undefined },
+        headers,
+      };
+    };
+    const unknown = await call(
+      { method: r.method, path: '/v1/no-such-route', stack: false, body: r.body },
+      off,
+    );
+    const offRoute = await call(r, off);
+    expect(await shape(offRoute)).toEqual(await shape(unknown));
   });
   it.each(ROUTES)('$method $path: 401 signed out (stack) or 501 with the switch on', async (r) => {
     const res = await call(r, on);

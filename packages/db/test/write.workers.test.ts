@@ -393,3 +393,60 @@ describe('writeRows: budget', () => {
     expect(await meter()).toBeUndefined();
   });
 });
+
+describe('writeRows: curated rows survive later writes', () => {
+  const tool = (extra: Record<string, unknown>): InboxRow => ({
+    table: 'tools',
+    op: 'upsert',
+    row: { key: 'apache/log4j', name: 'Log4j', vendor: 'Apache', curated: 0, modified: T1, ...extra },
+  });
+  const name = (extra: Record<string, unknown>): InboxRow => ({
+    table: 'tool_names',
+    op: 'upsert',
+    row: { name_key: 'cna:apache/log4j2', tool_key: 'apache/log4j', via: 'learned', modified: T1, ...extra },
+  });
+  const write = (rows: InboxRow[]) => writeRows(base, rows, { priority: 'steady', now: NOW });
+  const toolRow = () =>
+    one<{ name: string; curated: number; company_key: string | null }>(
+      env.DB_ADVISORIES,
+      "SELECT name, curated, company_key FROM tools WHERE key = 'apache/log4j'",
+    );
+  const nameRow = () =>
+    one<{ tool_key: string; via: string }>(
+      env.DB_ADVISORIES,
+      "SELECT tool_key, via FROM tool_names WHERE name_key = 'cna:apache/log4j2'",
+    );
+
+  beforeEach(async () => {
+    for (const t of ['tools', 'tool_names']) await env.DB_ADVISORIES.prepare(`DELETE FROM ${t}`).run();
+  });
+
+  it('a learned tool write with a later modified does not replace a curated tool', async () => {
+    await write([tool({ curated: 1, company_key: 'co', name: 'Curated', modified: T1 })]);
+    await write([tool({ curated: 0, name: 'Learned', modified: T3 })]);
+    expect(await toolRow()).toEqual({ name: 'Curated', curated: 1, company_key: 'co' });
+  });
+  it('a curated tool write replaces a curated or a learned tool', async () => {
+    await write([tool({ curated: 0, name: 'Learned', modified: T1 })]);
+    await write([tool({ curated: 1, name: 'Curated', company_key: 'co', modified: T2 })]);
+    expect(await toolRow()).toEqual({ name: 'Curated', curated: 1, company_key: 'co' });
+    await write([tool({ curated: 1, name: 'Curated 2', company_key: 'co', modified: T3 })]);
+    expect((await toolRow()).name).toBe('Curated 2');
+  });
+  it('a learned tool write replaces a learned tool when newer', async () => {
+    await write([tool({ name: 'One', modified: T1 })]);
+    await write([tool({ name: 'Two', modified: T2 })]);
+    expect((await toolRow()).name).toBe('Two');
+  });
+  it('a learned name write does not replace a curated name; a curated one does; learned replaces learned', async () => {
+    await write([name({ via: 'curated', tool_key: 'apache/log4j' })]);
+    await write([name({ via: 'learned', tool_key: 'evil/other', modified: T3 })]);
+    expect(await nameRow()).toEqual({ tool_key: 'apache/log4j', via: 'curated' });
+    await write([name({ via: 'curated', tool_key: 'apache/log4j-2', modified: T3 })]);
+    expect(await nameRow()).toEqual({ tool_key: 'apache/log4j-2', via: 'curated' });
+    await env.DB_ADVISORIES.prepare('DELETE FROM tool_names').run();
+    await write([name({ via: 'learned', tool_key: 'a/b' })]);
+    await write([name({ via: 'learned', tool_key: 'c/d', modified: T2 })]);
+    expect(await nameRow()).toEqual({ tool_key: 'c/d', via: 'learned' });
+  });
+});

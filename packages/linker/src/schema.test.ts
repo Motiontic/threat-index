@@ -1,3 +1,4 @@
+import { STACK_VERSION_CHECKS, TOOL_VULN_VIA } from '@ti/core/tools';
 import { expect, it } from 'vitest';
 import { AFFECTED_COLUMNS, AFFECTED_KEY, PACKAGE_ADVISORY_COLUMNS } from './affected';
 import {
@@ -94,6 +95,14 @@ function parseTables(text: string): Map<string, Table> {
     ].join('|'),
     'g',
   );
+  // Refuse what the reader cannot apply, so a future migration cannot slip past the schema check.
+  if (/CREATE TABLE IF NOT EXISTS/i.test(clean))
+    throw new Error('CREATE TABLE IF NOT EXISTS is not supported');
+  for (const m of clean.matchAll(/ALTER TABLE\s+\w+\s+(\w+(?:\s+\w+)?)/gi)) {
+    const form = (m[1] as string).toUpperCase();
+    if (!form.startsWith('RENAME TO') && !form.startsWith('ADD COLUMN'))
+      throw new Error(`unsupported ALTER TABLE form: ${m[0]}`);
+  }
   for (const m of clean.matchAll(statement)) {
     const [, create, body, drop, from, to, addTo, col, rest] = m as unknown as (string | undefined)[];
     if (create !== undefined) {
@@ -147,4 +156,28 @@ it('the package-table columns and keys equal the CREATE TABLEs in migration 0002
   expect([...AFFECTED_COLUMNS]).toEqual(tables.get('affected')?.cols.map((c) => c.name));
   expect([...AFFECTED_KEY]).toEqual(tables.get('affected')?.pk);
   expect([...PACKAGE_ADVISORY_COLUMNS]).toEqual(tables.get('package_advisories')?.cols.map((c) => c.name));
+});
+
+it('tool_vulns.via and stack_events.version_check equal the CHECK lists, and the new tables parse', () => {
+  expect([...TOOL_VULN_VIA]).toEqual(tables.get('tool_vulns')?.checks.get('via'));
+  expect([...STACK_VERSION_CHECKS]).toEqual(tables.get('stack_events')?.checks.get('version_check'));
+  expect(tables.get('changes')?.cols.map((c) => c.name)).toEqual([
+    'id',
+    'entity_key',
+    'kind',
+    'old',
+    'new',
+    'at',
+    'source',
+    'event_at',
+    'quiet',
+  ]);
+});
+
+it('parseTables refuses forms it cannot read', () => {
+  const ok = 'CREATE TABLE t (a TEXT PRIMARY KEY);';
+  expect(() => parseTables(`${ok}\nALTER TABLE t DROP COLUMN a;`)).toThrow(/unsupported ALTER TABLE/);
+  expect(() => parseTables(`${ok}\nALTER TABLE t RENAME COLUMN a TO b;`)).toThrow(/unsupported ALTER TABLE/);
+  expect(() => parseTables('CREATE TABLE IF NOT EXISTS u (a TEXT PRIMARY KEY);')).toThrow(/IF NOT EXISTS/);
+  expect(parseTables(`${ok}\nALTER TABLE t ADD COLUMN b TEXT;`).get('t')?.cols).toHaveLength(2);
 });

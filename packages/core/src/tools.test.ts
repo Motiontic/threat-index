@@ -13,7 +13,9 @@ import {
   priorityOf,
   productKey,
   rankOf,
+  STACK_VERSION_CHECKS,
   slugPart,
+  TOOL_VULN_VIA,
   toolApiPath,
   toolPagePath,
   toolTerms,
@@ -128,7 +130,8 @@ describe('tool IDs', () => {
     expect(new Set(samples.map(([e]) => e))).toEqual(new Set(ECOSYSTEMS));
   });
   it.each(samples)('round-trips %s %s', (eco, name) => {
-    const id = packageToolId(eco as never, name);
+    const id = packageToolId(eco as never, name) as string;
+    expect(id).not.toBeNull();
     const p = parseToolId(id);
     expect(p?.kind).toBe('package');
     if (p?.kind !== 'package') return;
@@ -337,5 +340,126 @@ describe('curated list', () => {
       }
     }
     expect(CURATED_TOOLS.map((t) => t.key)).toContain('apache/log4j');
+  });
+});
+
+describe('round 3: productKey', () => {
+  const pairs: [string, string][] = [
+    ['Microsoft', 'Microsoft .NET Framework 4.8'],
+    ['Apache', 'Apache .htaccess'],
+    ['Microsoft', '.NET'],
+    ['Foo', '...'],
+    ['Foo', 'Foo'],
+    ['Foo Inc.', 'Foo Inc. Foo'],
+    ['Notepad++', 'Notepad++'],
+    ['AT&T', 'AT&T Router'],
+    ['C++ Co', 'C++'],
+    ['a', 'a-.b'],
+    ['a', 'a.-b'],
+    ['a', 'a--b'],
+    ['a..b', 'c..d'],
+    ['.x', '.y'],
+    ['x.', 'y.'],
+    ['Apache Software Foundation', 'Apache.'],
+    ['Apache', 'Apache -'],
+    ['Apache', 'Apache N/A'],
+    ['Foo', 'Foo unknown'],
+    ['pkg', 'pkg'],
+    ['pkg', 'pkg-x'],
+    ['pkg', 'x'],
+    ['PKG Inc', 'y'],
+    ['Foo', 'foo-.'],
+    ['Foo', 'foo-.-bar'],
+    ['Foo', 'foo--bar'],
+    ['Foo', 'foo-bar-'],
+    ['Foo', '.foo'],
+    ['Foo S.A.', 'Bar 1.0'],
+    ['Foo B.V.', 'Bar'],
+    ['Foo S.R.L.', 'Bar'],
+    ['Foo Inc.', 'Bar'],
+    ['Foo, Inc.', 'Bar'],
+    ['Zoë Ünïcode', 'Prödükt'],
+    ['日本', 'ソフト'],
+    ['x', 'x-x'],
+    ['x', 'x.x'],
+    ['1', '1'],
+    ['1.0', '1.0.1'],
+    ['A_B', 'C_D'],
+    ['Foo  Bar', '  Baz  Qux '],
+    ["O'Reilly", 'Book (2nd ed.)'],
+    ['Foo', 'Foo/Bar'],
+    ['Foo/Bar', 'Baz'],
+    ['a'.repeat(100), 'b'.repeat(100)],
+  ];
+  it('has at least 40 pairs', () => {
+    expect(pairs.length).toBeGreaterThanOrEqual(40);
+  });
+  it.each(pairs)('%s / %s gives a key parseToolId accepts, or null', (v, p) => {
+    const key = productKey(v, p);
+    if (key === null) return;
+    expect(parseToolId(key)?.kind).toBe('product');
+    expect(toolPagePath(key)).not.toBeNull();
+    expect(toolApiPath(key)).not.toBeNull();
+  });
+  it('trims after dropping the vendor prefix', () => {
+    expect(productKey('Microsoft', 'Microsoft .NET Framework 4.8')).toBe('microsoft/net-framework-4.8');
+    expect(productKey('Apache', 'Apache .htaccess')).toBe('apache/htaccess');
+  });
+  it('strips vendor suffixes written with dots', () => {
+    for (const v of ['Foo S.A.', 'Foo B.V.', 'Foo S.R.L.', 'Foo Inc.', 'Foo S. A.', 'Foo, Inc.']) {
+      expect(productKey(v, 'Bar')).toBe('foo/bar');
+    }
+    expect(productKey('S.A.', 'Bar')).toBe('s.a/bar');
+  });
+});
+
+describe('round 3: packageToolId, slug form', () => {
+  it('is null when the name does not normalise', () => {
+    expect(packageToolId('npm', 'a b')).toBeNull();
+  });
+  it('refuses product IDs slugPart would not make', () => {
+    for (const id of ['a--b/x', 'x/a--b', 'x/-a', 'a-/x', 'A/x']) expect(parseToolId(id)).toBeNull();
+    expect(parseToolId('pkg-/x')).not.toBeNull();
+  });
+});
+
+describe('round 3: every version affected is not evidence', () => {
+  const none = ['n/a', 'unspecified', '*', '0', ''];
+  it.each(none)('affected %j alone is unknown', (v) => {
+    for (const asked of ['1.0.0', '0', 'n/a']) {
+      expect(checkProductVersion(asked, { statements: [{ status: 'affected', version: v }] })).toBe(
+        'unknown',
+      );
+    }
+  });
+  it('affected with no version alone is unknown', () => {
+    expect(checkProductVersion('1.0.0', { statements: [{ status: 'affected' }] })).toBe('unknown');
+  });
+  it('next to a comparable statement that covers it, hit', () => {
+    expect(
+      checkProductVersion('1.5.0', {
+        statements: [
+          { status: 'affected', version: 'n/a' },
+          { status: 'affected', version: '1.0.0', lessThan: '2.0.0', versionType: 'semver' },
+        ],
+      }),
+    ).toBe('hit');
+  });
+  it('next to a comparable range that does not cover it, still unknown', () => {
+    expect(
+      checkProductVersion('3.0.0', {
+        statements: [
+          { status: 'affected', version: 'n/a' },
+          { status: 'affected', version: '1.0.0', lessThan: '2.0.0', versionType: 'semver' },
+        ],
+      }),
+    ).toBe('unknown');
+  });
+});
+
+describe('round 3: CHECK constants', () => {
+  it('are declared', () => {
+    expect([...TOOL_VULN_VIA]).toEqual(['cna', 'adp', 'cpe', 'kev', 'csaf']);
+    expect([...STACK_VERSION_CHECKS]).toEqual(['any', 'hit', 'unknown']);
   });
 });
