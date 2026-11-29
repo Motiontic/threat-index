@@ -8,6 +8,8 @@ declare namespace Cloudflare {
     MCP_ENABLED?: string;
     /** MTI's public OAuth client ID for coding agents that need one (/docs/mcp/agents). A var; public. */
     MCP_CLIENT_ID?: string;
+    /** "1" turns on the software registry and My Stack pages and links; anything else answers 404 there. A var. */
+    TOOLS_ENABLED?: string;
     /** Per-IP page limit; a missing binding fails open. */
     RL_PAGES?: { limit(options: { key: string }): Promise<{ success: boolean }> };
     /** Worker secret shared with ti-api: signs the client IP forwarded to it. */

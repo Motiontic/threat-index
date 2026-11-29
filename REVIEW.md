@@ -34,6 +34,24 @@ boundary in both directions.
 - A new API route used by MCP needs an entry in `MCP_ROUTES` (`apps/api/src/lib/mcp-routes.ts`) with its
   scope. Routes not listed there are refused for MCP, and an MCP identity never has admin rights.
 
+## Software registry and My Stack
+
+The registry (one page per product or package) and My Stack (the software a user runs, with alerts) join
+what MTI knows to what a person runs, so they carry more than most features.
+
+- A user's stack is a list of what they run. It is never logged, never sent to analytics, never shown to
+  another user, and is deleted with the account (`deleteUserData`).
+- A version a user enters is never put in a URL. Pages and API answers that show stack state are private and
+  `no-store`.
+- Every product name, vendor and title comes from outside sources and is cleaned before it reaches a page, an
+  email or an agent.
+- "No record" never means "safe", and a version result of `clear` never means "safe". Text says "no known
+  records as of <date>" or "no known record covers this version".
+- A product match comes from names in source records and can miss or mismatch. Text never claims to list
+  every threat for a product.
+- Learned spellings never overwrite curated ones.
+- In text an agent reads, the feature is called *software*, never *tool*.
+
 ## Do not nitpick
 
 - Formatting and naming that Biome already enforces.

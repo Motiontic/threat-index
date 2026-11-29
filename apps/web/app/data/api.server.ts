@@ -4,6 +4,7 @@
 import type { MePatch, SavedSearchCreate } from '@ti/core/account';
 import { CLIENT_IP_HEADER, CLIENT_SIG_HEADER, CLIENT_TS_HEADER, signClientIp } from '@ti/core/edge';
 import { REQUEST_ID_HEADER } from '@ti/core/log';
+import { toolApiPath } from '@ti/core/tools';
 import {
   GuardError,
   guardApiError,
@@ -21,6 +22,14 @@ import {
 } from './guards';
 import type { DataMode } from './mode.server';
 import { guardOps } from './ops-guard';
+import {
+  guardStackActivity,
+  guardStackItem,
+  guardStackList,
+  guardToolPage,
+  guardToolSearch,
+  guardVersionCheck,
+} from './tools-guards';
 import type { AccountClient, SearchParams, SiteData, WorldQuery } from './types';
 import {
   guardBreachDetail,
@@ -167,18 +176,48 @@ async function readCapped(res: Response): Promise<string> {
   return new TextDecoder().decode(all);
 }
 
+interface CallInit {
+  /** A JSON body: the request becomes a POST. */
+  body?: unknown;
+  manualRedirect?: boolean;
+}
+
+/** The page path for the API path a 301 points at (`/v1/tools/...` → `/tools/...`), or null when it is anything else. */
+function movedPage(location: string | null): string | null {
+  if (!location) return null;
+  try {
+    const u = new URL(location, API_ORIGIN);
+    if (u.origin !== API_ORIGIN || !u.pathname.startsWith('/v1/tools/')) return null;
+    return u.pathname.slice('/v1'.length);
+  } catch {
+    return null;
+  }
+}
+
+function cursorQuery(cursor: string | undefined): string {
+  return cursor ? `?${new URLSearchParams({ cursor })}` : '';
+}
+
 export function createSiteData(
   api: Pick<Fetcher, 'fetch'>,
   mode: DataMode,
   client: ClientContext,
   edgeSecret?: string,
 ): SiteData {
-  async function call(path: string, accept = 'application/json'): Promise<Response> {
+  async function call(path: string, accept = 'application/json', init: CallInit = {}): Promise<Response> {
     try {
+      const headers: Record<string, string> = {
+        Accept: accept,
+        ...(await clientHeaders(client, edgeSecret)),
+      };
+      if (init.body !== undefined) headers['Content-Type'] = 'application/json';
       return await api.fetch(
         new Request(`${API_ORIGIN}${path}`, {
-          method: 'GET',
-          headers: { Accept: accept, ...(await clientHeaders(client, edgeSecret)) },
+          method: init.body === undefined ? 'GET' : 'POST',
+          headers,
+          ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+          // A merged tool answers 301; the caller maps `Location` to a page path itself.
+          ...(init.manualRedirect ? { redirect: 'manual' as const } : {}),
           signal: AbortSignal.timeout(TIMEOUT_MS),
         }),
       );
@@ -188,9 +227,14 @@ export function createSiteData(
   }
 
   /** 200 → parsed and guarded; 404 → null; 400 → ApiBadRequest; anything else → ApiUnavailable. */
-  async function getJson<T>(path: string, guard: (v: unknown) => T): Promise<T | null> {
-    const res = await call(path);
+  async function getJson<T>(path: string, guard: (v: unknown) => T, init: CallInit = {}): Promise<T | null> {
+    const res = await call(path, 'application/json', init);
     try {
+      if (init.manualRedirect && (res.status === 301 || res.status === 308)) {
+        const location = res.headers.get('location');
+        await res.body?.cancel();
+        return guard({ movedTo: movedPage(location) });
+      }
       if (res.status === 404) {
         await res.body?.cancel();
         return null;
@@ -246,6 +290,21 @@ export function createSiteData(
       getJson(`/v1/incidents/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, guardIncidentDetail),
     techniques: (query) => required(`/v1/techniques${worldQuery(query)}`, guardTechniqueList),
     technique: (id) => getJson(`/v1/techniques/${encodeURIComponent(id)}`, guardTechniqueDetail),
+    tools: (q, kind, cursor) => {
+      const qs = new URLSearchParams();
+      if (q) qs.set('q', q);
+      if (kind) qs.set('kind', kind);
+      if (cursor) qs.set('cursor', cursor);
+      const s = qs.toString();
+      return required(`/v1/tools${s ? `?${s}` : ''}`, guardToolSearch);
+    },
+    tool: async (id, cursor) => {
+      const path = toolApiPath(id);
+      return path === null
+        ? null
+        : getJson(`${path}${cursorQuery(cursor)}`, guardToolPage, { manualRedirect: true });
+    },
+    versionCheck: (body) => getJson('/v1/tools/version-check', guardVersionCheck, { body }),
     async sitemap() {
       const res = await call('/v1/sitemap.xml', 'application/xml');
       const type = res.headers.get('content-type') ?? '';
@@ -381,6 +440,21 @@ export function createAccountClient(
       await run('DELETE', '/v1/me', guardOk, mutate);
     },
     entryFull: (id) => run('GET', `/v1/entries/${encodeURIComponent(id)}`, guardEntryFull),
+    stackList: async () => need(await run('GET', '/v1/me/stack', guardStackList)),
+    stackAdd: async (body) =>
+      need(await run('PUT', '/v1/me/stack/items', guardStackItem, { body, ok: [200, 201], ...mutate })),
+    stackPatch: async (id, body) =>
+      need(
+        await run('PATCH', `/v1/me/stack/items/${encodeURIComponent(id)}`, guardStackItem, {
+          body,
+          ...mutate,
+        }),
+      ),
+    async stackRemove(id) {
+      await run('DELETE', `/v1/me/stack/items/${encodeURIComponent(id)}`, guardOk, mutate);
+    },
+    stackActivity: async (cursor) =>
+      need(await run('GET', `/v1/me/stack/activity${cursorQuery(cursor)}`, guardStackActivity)),
     adminOps: () => run('GET', '/v1/admin/ops', guardOps, { forbidden: 'null' }),
   };
 }

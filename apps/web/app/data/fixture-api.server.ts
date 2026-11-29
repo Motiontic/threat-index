@@ -26,6 +26,7 @@ import type {
 } from '@ti/core/world-api';
 import { SOURCE_BY_ID, SOURCES } from '@ti/sources/registry';
 import { fakeUserOf, fixtureAccountApi, fixtureFullEntry } from './fixture-account.server';
+import { fixtureToolsApi } from './fixture-tools.server';
 import world from './fixtures/world.json';
 import { FIXTURE_ENTRIES, type FixtureEntry } from './fixtures.server';
 
@@ -513,6 +514,8 @@ export async function fixtureApi(request: Request): Promise<Response> {
   const path = url.pathname;
   if (path === '/v1/me' || path.startsWith('/v1/me/') || path === '/v1/admin/ops')
     return fixtureAccountApi(request, path);
+  const toolsResponse = await fixtureToolsApi(request, url);
+  if (toolsResponse) return toolsResponse;
   if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
   if (path === '/v1/search') return search(url);
   if (path === '/v1/sources') return sources();

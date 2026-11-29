@@ -59,6 +59,7 @@ const CHANGE_LABELS: Record<string, string> = {
   cvss_change: 'Score changed',
   breach_notice: 'New breach notice',
   new_advisory: 'New advisory',
+  new_vuln: 'New vulnerability',
 };
 
 function itemTo(i: HomeItem): string {

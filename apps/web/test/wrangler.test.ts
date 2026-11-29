@@ -45,6 +45,7 @@ describe('apps/web/wrangler.jsonc', () => {
       DATA_SOURCE: 'api',
       MCP_ENABLED: '1',
       MCP_CLIENT_ID: 'Ba3UDF2UwF2sEk4p',
+      TOOLS_ENABLED: '0',
     });
     expect(web.services).toEqual([
       { binding: 'API', service: 'ti-api' },
@@ -64,6 +65,7 @@ describe('apps/web/wrangler.jsonc', () => {
       DATA_SOURCE: 'api',
       MCP_ENABLED: '1',
       MCP_CLIENT_ID: 'PKhdhF3CDeEqYqan',
+      TOOLS_ENABLED: '1',
     });
     expect(web.env.staging.services).toEqual([
       { binding: 'API', service: 'ti-api-staging' },

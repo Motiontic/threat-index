@@ -3,7 +3,7 @@
 // every ref points at a real line. Refs are never shown on the page. If the code and a statement disagree,
 // the statement changes. `[[OWNER: …]]` marks a decision only the owner can make; see privacy.ts.
 
-export const LAST_UPDATED = '2026-11-27';
+export const LAST_UPDATED = '2026-11-29';
 
 export interface Statement {
   text: string;
@@ -59,6 +59,10 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
           'packages/db/migrations/users/0004_mcp.sql:1-6',
           'packages/db/migrations/users/0002_account_settings.sql:9-10',
         ],
+      },
+      {
+        text: 'If you use My Stack, we keep the software you list in it: the product or package, the version if you typed one, whether alerts are on for it, and when you added it. Your stack is private to you, and is never shown to another user.',
+        refs: ['packages/db/migrations/users/0006_stack.sql:1-9', 'apps/api/src/lib/delete-user.ts:16-30'],
       },
       {
         text: 'To send alerts we keep a short queue of changes waiting to be emailed to you, a record of which changes we have already emailed, a per-day count of instant emails, and one row for each email attempt (a hashed key, the kind, the number of changes, the status and the mail provider’s message ID). The send rows hold no address and no user ID.',
@@ -133,7 +137,18 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     statements: [
       {
         text: 'Your account row, watchlist, watched packages, saved searches and daily package-check counts are kept until you delete your account.',
-        refs: ['apps/api/src/lib/delete-user.ts:15-27', 'apps/notify/src/consume.ts:327-342'],
+        refs: ['apps/api/src/lib/delete-user.ts:16-30', 'apps/notify/src/consume.ts:327-342'],
+      },
+      {
+        text: 'The My Stack activity feed (the changes that matched software in your stack, with the software, the kind of change and the version result) is kept for 90 days and then deleted. It is deleted with your account sooner.',
+        refs: ['packages/db/migrations/users/0006_stack.sql:11-21', 'packages/core/src/tools.ts:18'],
+      },
+      {
+        text: 'Changes you make to My Stack through an AI client are recorded in the watchlist change records, with a target that starts with “stack:”, and are deleted after 30 days, like the watchlist ones.',
+        refs: [
+          'apps/api/src/lib/watch-events.ts:19-22',
+          'packages/db/migrations/users/0005_watch_events.sql:3-14',
+        ],
       },
       {
         text: 'Emails waiting to go out are dropped after 14 days. Records of sent alerts, email attempt rows and daily email counts are deleted after 30 days. Instant-email counts are deleted after 2 days. Watchlist change records from AI clients are deleted after 30 days. A daily job does this.',
@@ -149,7 +164,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       },
       {
         text: 'Deep-query job rows and the query and result files in object storage have no automatic deletion date today, and account deletion does not remove them. The job row identifies you only by a keyed hash. We will set a deletion period and update this page when we do.',
-        refs: ['apps/api/src/lib/delete-user.ts:15-27', 'apps/api/src/lib/deep-query.ts:46-49'],
+        refs: ['apps/api/src/lib/delete-user.ts:16-30', 'apps/api/src/lib/deep-query.ts:46-49'],
       },
       {
         text: 'Delivery IDs for webhooks are kept without an expiry; they hold no personal data.',
@@ -256,9 +271,9 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     title: 'Deleting your account, and what remains',
     statements: [
       {
-        text: 'You can delete your account on the account page. Deleting removes your account row, watchlist, watched packages, saved searches, queued and sent alert records, package-check counts, watchlist change records and instant-email counts in one step, and then deletes your Clerk account (your sign-in).',
+        text: 'You can delete your account on the account page. Deleting removes your account row, watchlist, watched packages, My Stack items and activity feed, saved searches, queued and sent alert records, package-check counts, watchlist change records and instant-email counts in one step, and then deletes your Clerk account (your sign-in).',
         refs: [
-          'apps/api/src/lib/delete-user.ts:15-27',
+          'apps/api/src/lib/delete-user.ts:16-30',
           'apps/api/src/routes/me.ts:110-121',
           'apps/web/app/routes/account.tsx:289-292',
         ],
@@ -271,14 +286,14 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
         text: 'What remains: for 30 days we keep a block entry holding only your Clerk user ID, so a sign-in token issued before deletion stops working on the MCP server at once. Open MCP Tasks are deleted within 90 minutes of their creation. Deep-query job rows (keyed-hash owner only) and their files remain, as described above. Request logs remain for as long as Cloudflare keeps them. Records sent to AI clients or by email cannot be taken back.',
         refs: [
           'apps/api/src/lib/delete-user.ts:1',
-          'apps/api/src/lib/delete-user.ts:29-40',
+          'apps/api/src/lib/delete-user.ts:32-43',
           'apps/mcp/src/tasks/mcp-task.ts:28-34',
           'apps/api/src/lib/deep-query.ts:46-49',
         ],
       },
       {
         text: 'Backups of account data are kept for [[OWNER: how long account data stays in backups after deletion, or “not kept”]].',
-        refs: ['apps/api/src/lib/delete-user.ts:15-27', 'owner-decision'],
+        refs: ['apps/api/src/lib/delete-user.ts:16-30', 'owner-decision'],
       },
     ],
   },

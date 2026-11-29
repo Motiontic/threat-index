@@ -26,6 +26,8 @@ export interface NavItem {
   /** Matches the current location when true. */
   current: (path: string, search: URLSearchParams) => boolean;
   count?: number;
+  /** Shown only when this feature's switch is on (`TOOLS_ENABLED`). */
+  feature?: 'tools';
 }
 
 const filter =
@@ -42,6 +44,12 @@ export const MAIN_LINKS: NavItem[] = [
     current: (p, s) => p === '/search' && s.get('sig') === 'kev',
   },
   { label: 'Vulnerabilities', to: '/search?type=vuln', current: filter('vuln') },
+  {
+    label: 'Software',
+    to: '/tools',
+    current: (p) => p === '/tools' || p.startsWith('/tools/'),
+    feature: 'tools',
+  },
   { label: 'Breaches', to: '/breaches', current: (p) => p === '/breaches' || p.startsWith('/breach/') },
   {
     label: 'AI incidents',
@@ -49,6 +57,10 @@ export const MAIN_LINKS: NavItem[] = [
     current: (p, s) => p === '/incidents' && s.get('kind') === 'ai',
   },
 ];
+
+/** The pills shown for this deploy: those behind the software switch only when it is on. */
+export const mainLinks = (toolsEnabled: boolean): NavItem[] =>
+  MAIN_LINKS.filter((l) => l.feature !== 'tools' || toolsEnabled);
 
 /** The items under "More". */
 export function moreLinks(sourceCount: number | null): NavItem[] {
@@ -308,11 +320,16 @@ export function NavProgress() {
   );
 }
 
-function AccountArea() {
+function AccountArea({ toolsEnabled }: { toolsEnabled: boolean }) {
   const { isSignedIn, available } = useAuthState();
   if (isSignedIn)
     return (
       <div className="authwrap">
+        {toolsEnabled ? (
+          <Link to="/stack" className="ibtn">
+            My Stack
+          </Link>
+        ) : null}
         <Link to="/account" className="ibtn">
           Account
         </Link>
@@ -385,6 +402,7 @@ export function Shell({
   sourceCount,
   query,
   theme = null,
+  toolsEnabled = false,
   persistent,
   children,
 }: {
@@ -392,6 +410,8 @@ export function Shell({
   sourceCount: number | null;
   query?: string;
   theme?: Theme | null;
+  /** The software registry and My Stack are on: shows the Software and My Stack links. */
+  toolsEnabled?: boolean;
   /** Rendered in `main` outside the route-keyed wrapper, so it keeps its state across navigations. */
   persistent?: ReactNode;
   children: ReactNode;
@@ -441,7 +461,7 @@ export function Shell({
             <small>by Motiontic</small>
           </Link>
           <nav className="nav" id="site-nav" aria-label="Main">
-            {MAIN_LINKS.map((item) => (
+            {mainLinks(toolsEnabled).map((item) => (
               <Link
                 key={item.label}
                 to={item.to}
@@ -460,7 +480,7 @@ export function Shell({
           </nav>
           <SearchForm defaultValue={query} onOpenPalette={() => setPaletteOpen(true)} />
           <ThemeToggle initial={theme} />
-          <AccountArea />
+          <AccountArea toolsEnabled={toolsEnabled} />
           <button
             ref={menuButton}
             type="button"
