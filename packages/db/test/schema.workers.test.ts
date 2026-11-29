@@ -17,6 +17,16 @@ const DBS = [
   ['DB_USERS', users],
 ] as const;
 
+const INDEXED = new Set([
+  'changes',
+  'tools',
+  'tool_names',
+  'tool_vulns',
+  'tool_terms',
+  'stack_items',
+  'stack_events',
+]);
+
 interface PragmaRow {
   name: string;
   type: string;
@@ -55,6 +65,15 @@ describe('Drizzle schema matches the SQL migrations', () => {
           c.primary || t.primaryKeys.some((pk) => pk.columns.includes(c)),
         ]);
         expect(expected, t.name).toEqual(actual);
+        // New tables declare every index (write cost is 1 + indexes, table-info.ts counts them). Older mirrors
+        // predate this rule and are not checked.
+        if (!INDEXED.has(t.name)) continue;
+        const { results: idx } = await db
+          .prepare(`SELECT name FROM pragma_index_list('${t.name}') WHERE origin = 'c'`)
+          .all<{ name: string }>();
+        expect(t.indexes.map((i) => i.config.name).sort(), `${t.name} indexes`).toEqual(
+          idx.map((i) => i.name).sort(),
+        );
       }
     });
   }
