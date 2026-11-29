@@ -189,7 +189,7 @@ export function planWrites(rows: readonly InboxRow[]): WritePlan {
       bytes += size + 1;
     }
     flush();
-    cost += grouped.length * (1 + info.secondaryIndexes);
+    cost += grouped.length * (1 + info.secondaryIndexes + info.keyIndex);
   }
   if (statements.length > MAX_STATEMENTS_PER_INVOCATION)
     throw new WriteLimitError(

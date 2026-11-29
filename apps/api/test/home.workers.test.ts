@@ -143,6 +143,19 @@ describe('GET /v1/home', () => {
     }
   });
 
+  it('leaves new_vuln changes out of the feed', async () => {
+    await E.DB_SIGNALS.prepare(
+      "INSERT INTO changes (id, entity_key, kind, old, new, at, source) VALUES ('nv', 'CVE-2025-1012', 'new_vuln', NULL, 'cve-list:x', '2030-01-01T00:00:00Z', 'cve-list')",
+    ).run();
+    try {
+      const { changes } = await json(await get());
+      expect(changes.map((c: { kind: string }) => c.kind)).not.toContain('new_vuln');
+      expect(changes[0]).toMatchObject({ key: 'CVE-2025-1012', kind: 'newly_exploited' });
+    } finally {
+      await E.DB_SIGNALS.prepare("DELETE FROM changes WHERE id = 'nv'").run();
+    }
+  });
+
   it('lists only visible, ungated incidents and breaches', async () => {
     const { lists } = await json(await get());
     expect(lists.aiIncidents.map((i: { key: string }) => i.key)).toEqual(['AVID-1', 'AIAAIC-1']);

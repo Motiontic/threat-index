@@ -26,4 +26,6 @@ export interface Env {
   /** Seals the `requestState` of an elicitation (AES-GCM). Not the HMAC secret. Missing: elicitation is off. */
   MCP_STATE_KEY?: string;
   MCP_STATE_KEY_NEXT?: string;
+  /** "1" lists the software registry and My Stack tools (a var). Anything else: they are left out. */
+  TOOLS_ENABLED?: string;
 }

@@ -60,7 +60,8 @@ export function jsonUpsertSql(t: TableInfo, cols: readonly string[]): string {
               .map((c) => `excluded.${c} > ${t.name}.${c}`)
               .join(' OR ')}))`
           : '';
-        guard = ` WHERE excluded.${v} > ${t.name}.${v}${tie}`;
+        const newer = `excluded.${v} > ${t.name}.${v}${tie}`;
+        guard = t.guard ? ` WHERE (${newer}) ${t.guard.and}` : ` WHERE ${newer}`;
       }
       conflict = `DO UPDATE SET ${updates.join(', ')}${guard}`;
     }

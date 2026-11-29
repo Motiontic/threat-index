@@ -70,6 +70,12 @@ export function canonicalEcosystem(raw: string): Ecosystem | null {
   return Object.hasOwn(ALIASES, key) ? (ALIASES[key] as Ecosystem) : null;
 }
 
+/** "Debian:12" → "Debian". Every other ecosystem is its own base. */
+export function baseEcosystem(key: string): string {
+  const i = key.indexOf(':');
+  return i > 0 ? key.slice(0, i) : key;
+}
+
 const MAX_NAME = 300;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
 const BAD_NAME_CHARS = /[\u0000-\u0020\u007f-\u009f\u2028\u2029]/;

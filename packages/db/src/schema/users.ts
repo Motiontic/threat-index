@@ -1,8 +1,8 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_users: single-user accounts (Clerk user ID is the key; no organisations)
- * Mirrors migrations/users/0001_init.sql, 0002_account_settings.sql, 0003_notify.sql, 0004_mcp.sql and 0005_watch_events.sql. The SQL is the source of truth; every table there is
+ * Mirrors migrations/users/0001_init.sql, 0002_account_settings.sql, 0003_notify.sql, 0004_mcp.sql, 0005_watch_events.sql and 0006_stack.sql. The SQL is the source of truth; every table there is
  * WITHOUT ROWID, and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
@@ -165,4 +165,42 @@ export const instantCounts = sqliteTable(
     n: integer('n').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+/** migrations/users/0006_stack.sql: My Stack, the software a user runs. version '' means any version. */
+export const stackItems = sqliteTable(
+  'stack_items',
+  {
+    userId: text('user_id').notNull(),
+    toolKey: text('tool_key').notNull(),
+    version: text('version').notNull().default(''),
+    id: text('id').notNull(),
+    createdAt: text('created_at').notNull(),
+    alertsOn: integer('alerts_on').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.toolKey, t.version] }),
+    index('stack_items_by_tool').on(t.toolKey),
+    uniqueIndex('stack_items_by_id').on(t.userId, t.id),
+  ],
+);
+
+/** migrations/users/0006_stack.sql: the in-app activity feed, written by notify. Kept 90 days. */
+export const stackEvents = sqliteTable(
+  'stack_events',
+  {
+    userId: text('user_id').notNull(),
+    changeId: text('change_id').notNull(),
+    toolKey: text('tool_key').notNull(),
+    kind: text('kind').notNull(),
+    entityKey: text('entity_key').notNull(),
+    at: text('at').notNull(),
+    versionCheck: text('version_check').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.changeId, t.toolKey] }),
+    index('stack_events_by_user').on(t.userId, t.at),
+    index('stack_events_by_age').on(t.createdAt),
+  ],
 );

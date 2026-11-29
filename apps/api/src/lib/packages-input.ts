@@ -5,6 +5,7 @@
  * `{ index, reason }`: the value is dropped at once and never logged, echoed or stored.
  */
 import {
+  baseEcosystem,
   CheckRequestSchema,
   canonicalEcosystem,
   type Ecosystem,
@@ -14,6 +15,8 @@ import {
   parsePurl,
   type RejectedEntry,
 } from '@ti/core/packages';
+
+export { baseEcosystem };
 
 export interface CheckEntry {
   index: number;
@@ -176,12 +179,6 @@ const OS_BASES: Record<string, 'Debian' | 'Ubuntu' | 'Alpine'> = {
   alpine: 'Alpine',
 };
 const RELEASE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,29}$/;
-
-/** "Debian:12" → "Debian". Every other ecosystem is its own base. */
-export function baseEcosystem(key: string): string {
-  const i = key.indexOf(':');
-  return i > 0 ? key.slice(0, i) : key;
-}
 
 /** The release-keyed form OSV writes: Debian:12, Ubuntu:22.04:LTS, Alpine:v3.20. Null when malformed. */
 function osKey(base: 'Debian' | 'Ubuntu' | 'Alpine', release: string): string | null {

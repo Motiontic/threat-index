@@ -42,11 +42,20 @@ export const MCP_ROUTES: readonly McpRoute[] = [
   read('GET', '/v1/me/watch'),
   read('GET', '/v1/me/watch/packages'),
   read('GET', '/v1/me/changes'),
+  read('GET', '/v1/tools'),
+  read('GET', '/v1/tools/p/:vendor/:product'),
+  read('GET', '/v1/tools/pkg/:type/:name'),
+  read('POST', '/v1/tools/version-check'),
+  read('GET', '/v1/me/stack'),
+  read('GET', '/v1/me/stack/activity'),
   watch('PATCH', '/v1/me'),
   watch('PUT', '/v1/me/watch/:id'),
   watch('DELETE', '/v1/me/watch/:id'),
   watch('PUT', '/v1/me/watch/packages/:ecosystem/:name'),
   watch('DELETE', '/v1/me/watch/packages/:ecosystem/:name'),
+  watch('PUT', '/v1/me/stack/items'),
+  watch('PATCH', '/v1/me/stack/items/:id'),
+  watch('DELETE', '/v1/me/stack/items/:id'),
 ];
 
 function matches(pattern: string, pathname: string): boolean {

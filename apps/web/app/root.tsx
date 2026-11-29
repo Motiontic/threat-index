@@ -45,6 +45,7 @@ export async function loader(args: Route.LoaderArgs) {
   const fields = () => ({
     sourceCount: SOURCES.length,
     sample: mode === 'fixtures',
+    toolsEnabled: env.TOOLS_ENABLED === '1',
     theme: parseTheme(args.request.headers.get('Cookie')),
     noindex: shouldNoindex({ mode, tiEnv: env.TI_ENV, status: 200 }),
     auth: {
@@ -86,7 +87,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const data = useLoaderData<typeof loader>();
-  const { sourceCount, sample, auth, theme } = data;
+  const { sourceCount, sample, auth, theme, toolsEnabled } = data;
   return (
     <AuthProvider auth={auth} loaderData={data}>
       <Shell
@@ -94,6 +95,7 @@ export default function App() {
         sourceCount={sourceCount}
         query={useQuery()}
         theme={theme}
+        toolsEnabled={toolsEnabled}
         persistent={<IntentRunner />}
       >
         <Outlet />
@@ -118,7 +120,12 @@ export function ErrorBoundary() {
   const searchTo = entryId ? `/search?q=${encodeURIComponent(entryId.slice(0, 200))}` : '/search';
 
   const page = (
-    <Shell sample={root?.sample ?? true} sourceCount={root?.sourceCount ?? null} theme={root?.theme ?? null}>
+    <Shell
+      sample={root?.sample ?? true}
+      sourceCount={root?.sourceCount ?? null}
+      theme={root?.theme ?? null}
+      toolsEnabled={root?.toolsEnabled ?? false}
+    >
       <title>{`${status === 404 ? 'Not found' : title} · ${PRODUCT_SHORT}`}</title>
       {root?.noindex === false ? <meta name="robots" content="noindex" /> : null}
       <div className="page-head">

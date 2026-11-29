@@ -121,6 +121,8 @@ export function describeChange(c: Change): string {
       return 'New breach notice';
     case 'new_advisory':
       return 'New advisory';
+    case 'new_vuln':
+      return 'New vulnerability';
     default:
       return 'Updated';
   }
@@ -142,6 +144,8 @@ function shortChange(c: Change): string {
       return 'has a new breach notice';
     case 'new_advisory':
       return 'has a new advisory';
+    case 'new_vuln':
+      return 'is a new vulnerability';
     default:
       return 'was updated';
   }

@@ -3,17 +3,14 @@
  * so tests can pass a toy comparer.
  */
 
-import type { Ecosystem, Priority } from '@ti/core/packages';
-import { type Comparer, comparerFor, inRange, type RangeRow } from '@ti/core/versions';
+import { baseEcosystem, type Ecosystem, type Priority } from '@ti/core/packages';
+import { type Comparer, DEFAULT_RULES, rowCovers, type VersionRules } from '@ti/core/versions';
 import { SOURCE_BY_ID } from '@ti/sources/registry';
-import { baseEcosystem, validVersion } from './packages-input';
+import { validVersion } from './packages-input';
 import type { AffectedRecordRow } from './packages-lookup';
 
-export interface VersionRules {
-  inRange: typeof inRange;
-  comparerFor: typeof comparerFor;
-}
-export const DEFAULT_RULES: VersionRules = { inRange, comparerFor };
+// Moved to @ti/core; re-exported so this module's callers and tests are unchanged.
+export { baseEcosystem, DEFAULT_RULES, rowCovers, type VersionRules };
 
 export const MAX_MATCHES_PER_PACKAGE = 50;
 export const PRIORITY_ORDER: readonly Priority[] = ['fix_now', 'fix_soon', 'plan', 'note'];
@@ -26,27 +23,6 @@ const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const comparerOf = (rules: VersionRules, ecosystem: string): Comparer | null =>
   rules.comparerFor(baseEcosystem(ecosystem) as Ecosystem);
-
-/**
- * Whether one `affected` row covers a version. A range row that starts at 0 and has no end covers every
- * version without a comparer (malicious-package records usually look like this).
- */
-export function rowCovers(
-  ecosystem: string,
-  version: string,
-  row: RangeRow,
-  rules: VersionRules = DEFAULT_RULES,
-): boolean | 'unsupported' {
-  if (
-    row.range_type !== 'EXACT' &&
-    row.introduced === '0' &&
-    row.fixed === null &&
-    row.last_affected === null
-  ) {
-    return true;
-  }
-  return rules.inRange(baseEcosystem(ecosystem) as Ecosystem, version, row, comparerOf(rules, ecosystem));
-}
 
 export const isMaliciousRow = (r: AffectedRecordRow, vulnKind: string | null | undefined): boolean =>
   r.source === MALICIOUS_SOURCE || r.vuln_key.startsWith('MAL-') || vulnKind === 'mal' || r.malicious === 1;

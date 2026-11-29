@@ -1,9 +1,11 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_advisories: every source record; doubles as the alias map (any ID -> vuln_key)
- * Mirrors migrations/advisories/0001_init.sql. The SQL is the source of truth; every table there is
- * WITHOUT ROWID, and CHECK constraints are not modelled. A Workers test compares these columns to
+ * Mirrors migrations/advisories/0001_init.sql, 0002_package_data.sql, 0003_affected_by_name.sql,
+ * 0004_package_malicious.sql and 0005_tools.sql. The SQL is the source of truth; every table there is
+ * WITHOUT ROWID except tool_vulns (see ROWID_TABLES in table-info.ts), and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
 export const advisories = sqliteTable(
@@ -63,4 +65,65 @@ export const affected = sqliteTable(
     index('affected_by_vuln').on(t.vulnKey),
     index('affected_by_name').on(t.name, t.ecosystem),
   ],
+);
+
+/** migrations/advisories/0005_tools.sql: one row per vendor product. Packages are read from `affected`. */
+export const tools = sqliteTable(
+  'tools',
+  {
+    key: text('key').primaryKey(),
+    name: text('name').notNull(),
+    vendor: text('vendor').notNull(),
+    companyKey: text('company_key'),
+    curated: integer('curated').notNull().default(0),
+    mergedInto: text('merged_into'),
+    modified: text('modified').notNull(),
+  },
+  (t) => [
+    index('tools_by_company').on(t.companyKey).where(sql`${t.companyKey} IS NOT NULL`),
+    index('tools_by_merge').on(t.mergedInto).where(sql`${t.mergedInto} IS NOT NULL`),
+  ],
+);
+
+/** migrations/advisories/0005_tools.sql: spellings that resolve to a tool other than their own key. */
+export const toolNames = sqliteTable(
+  'tool_names',
+  {
+    nameKey: text('name_key').primaryKey(),
+    toolKey: text('tool_key').notNull(),
+    via: text('via').notNull(),
+    modified: text('modified').notNull(),
+  },
+  (t) => [index('tool_names_by_tool').on(t.toolKey)],
+);
+
+/** migrations/advisories/0005_tools.sql: one row per (product, vulnerability, source kind). Not WITHOUT ROWID. */
+export const toolVulns = sqliteTable(
+  'tool_vulns',
+  {
+    toolKey: text('tool_key').notNull(),
+    vulnKey: text('vuln_key').notNull(),
+    via: text('via').notNull(),
+    rank: integer('rank').notNull(),
+    title: text('title'),
+    published: text('published'),
+    cvss: real('cvss'),
+    versions: text('versions'),
+    modified: text('modified').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.toolKey, t.vulnKey, t.via] }),
+    index('tool_vulns_by_vuln').on(t.vulnKey),
+    index('tool_vulns_by_rank').on(t.toolKey, t.rank, t.published),
+  ],
+);
+
+/** migrations/advisories/0005_tools.sql: search terms for product tools. */
+export const toolTerms = sqliteTable(
+  'tool_terms',
+  {
+    term: text('term').notNull(),
+    toolKey: text('tool_key').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.term, t.toolKey] })],
 );

@@ -69,7 +69,7 @@ function expectUntrustedOnly(data: any) {
 function validates(tool: string, data: unknown) {
   // The SDK already checks outputSchema; a failure would have come back as isError. This asserts the shape too.
   expect(data).toBeTruthy();
-  const def = enabledTools().find((t) => t.name === tool)!;
+  const def = enabledTools({ TOOLS_ENABLED: '1' }).find((t) => t.name === tool)!;
   expect(Object.keys((def.outputSchema as any).properties).length).toBeGreaterThan(0);
 }
 
@@ -500,6 +500,20 @@ describe('through the service binding', () => {
 });
 
 describe('links', () => {
+  it('mtiLink builds software and stack links from tool IDs, and refuses a bad one', () => {
+    expect(mtiLink(BASE_ENV, 'tool', 'apache/log4j')).toBe('https://mti.test/tools/p/apache/log4j');
+    expect(mtiLink(BASE_ENV, 'tool', 'pkg:npm/%40babel%2Fcore')).toBe(
+      'https://mti.test/tools/pkg/npm/%40babel%2Fcore',
+    );
+    expect(mtiLink(BASE_ENV, 'tool', 'pkg:maven/org.apache.logging.log4j%3Alog4j-core')).toBe(
+      'https://mti.test/tools/pkg/maven/org.apache.logging.log4j%3Alog4j-core',
+    );
+    for (const bad of ['', '../x', 'Apache/Log4j', 'pkg:npm/@babel/core', 'a/b/c', 'pkg:nope/x'])
+      expect(mtiLink(BASE_ENV, 'tool', bad), bad).toBeNull();
+    expect(mtiLink(BASE_ENV, 'tool')).toBeNull();
+    expect(mtiLink(BASE_ENV, 'stack')).toBe('https://mti.test/stack');
+    expect(mtiLink(BASE_ENV, 'stack', 'x')).toBeNull();
+  });
   it('mtiLink refuses bad parts and encodes good ones', () => {
     expect(mtiLink(BASE_ENV, 'entry', 'CVE-2026-0001')).toBe('https://mti.test/e/CVE-2026-0001');
     expect(mtiLink(BASE_ENV, 'entry', '../x')).toBeNull();

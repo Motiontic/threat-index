@@ -21,7 +21,9 @@ import packages from './routes/packages';
 import savedSearches from './routes/saved-searches';
 import search from './routes/search';
 import sources from './routes/sources';
+import stack from './routes/stack';
 import techniques from './routes/techniques';
+import tools from './routes/tools';
 import unsubscribe from './routes/unsubscribe';
 import watch from './routes/watch';
 import watchPackages from './routes/watch-packages';
@@ -62,6 +64,7 @@ export function createApp(clerk: MiddlewareHandler<AppEnv> = clerkMiddleware()) 
   for (const route of [
     home,
     search,
+    tools,
     entries,
     indexLetter,
     sources,
@@ -72,6 +75,7 @@ export function createApp(clerk: MiddlewareHandler<AppEnv> = clerkMiddleware()) 
     meChanges,
     watch,
     watchPackages,
+    stack,
     packages,
     savedSearches,
     deepQuery,

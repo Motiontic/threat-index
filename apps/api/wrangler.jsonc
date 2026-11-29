@@ -68,7 +68,9 @@
     "E2B_TEMPLATE": "threat-index-jobs",
     "R2_BUCKET_NAME": "threat-index",
     "TI_ENV": "production",
-    "SITE_ORIGIN": "${TI_APP_URL?}"
+    "SITE_ORIGIN": "${TI_APP_URL?}",
+    // TOOLS_ENABLED: "1" turns on the software registry and My Stack routes; anything else answers 404.
+    "TOOLS_ENABLED": "0"
   },
   // Secrets: CLERK_SECRET_KEY, CLERK_WEBHOOK_SIGNING_SECRET, RESEND_WEBHOOK_SECRET,
   // UNSUBSCRIBE_SECRET, JOB_HMAC_SECRET, EDGE_HMAC_SECRET (same value as ti-web's), R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, E2B_API_KEY
@@ -130,7 +132,8 @@
         "E2B_TEMPLATE": "threat-index-jobs-staging",
         "R2_BUCKET_NAME": "threat-index-staging",
         "TI_ENV": "staging",
-        "SITE_ORIGIN": "${TI_APP_URL_STAGING?}"
+        "SITE_ORIGIN": "${TI_APP_URL_STAGING?}",
+        "TOOLS_ENABLED": "1"
       }
     }
   }

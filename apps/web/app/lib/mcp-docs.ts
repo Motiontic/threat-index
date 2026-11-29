@@ -1,7 +1,13 @@
 // Content of /docs/mcp: how to use MTI from a coding agent. Static text; the facts come from apps/mcp and
 // apps/api (test/docs-mcp.test.tsx checks the tool list against the tools apps/mcp switches on).
 
-export type McpToolDoc = { name: string; does: string; scope: 'mti:read' | 'mti:watch' };
+export type McpToolDoc = {
+  name: string;
+  does: string;
+  scope: 'mti:read' | 'mti:watch';
+  /** Set for a tool whose file says `feature: 'tools'`: listed only when the web `TOOLS_ENABLED` is "1". */
+  feature?: 'tools';
+};
 
 /** The tools the MCP server serves, in its own order (apps/mcp/src/tools/index.ts). */
 export const MCP_TOOLS: readonly McpToolDoc[] = [
@@ -30,6 +36,11 @@ export const MCP_TOOLS: readonly McpToolDoc[] = [
     scope: 'mti:read',
   },
 ];
+
+/** The tools the docs page lists: those behind the software switch only when it is on. */
+export function docTools(tools: readonly McpToolDoc[], toolsEnabled: boolean): McpToolDoc[] {
+  return tools.filter((t) => t.feature !== 'tools' || toolsEnabled);
+}
 
 export const PRIORITIES: readonly { name: string; means: string }[] = [
   { name: 'fix_now', means: 'Exploited in the wild, used by ransomware, or a malicious package.' },

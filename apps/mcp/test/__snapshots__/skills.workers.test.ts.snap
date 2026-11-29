@@ -30,6 +30,12 @@ Tools:
 - mti_watch_add: watch a package or product for new problems.
 - mti_watch_remove: stop watching one.
 - mti_watch_list: what is being watched.
+- mti_search_software: find software (a vendor product or a package) by name.
+- mti_get_software: the known vulnerabilities, exploitation signals and breaches for one piece of software, and whether a version is named.
+- mti_stack_add: add software, with a version if known, to My Stack.
+- mti_stack_remove: remove software from My Stack.
+- mti_stack_list: the software in My Stack.
+- mti_stack_activity: recent changes that touch software in My Stack.
 - mti_deep_query: a long history query (CVE history, package advisories, EPSS history, company breaches, KEV additions); runs only as a task.
 
 Skills: mti:are-we-affected (check a project's lockfiles) and mti:safe-install (check a package before adding it).

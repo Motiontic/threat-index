@@ -1,12 +1,14 @@
-import { enabledTools } from './tools';
+import { enabledTools, type ToolSwitches, toolsOn } from './tools';
 import { HINTS } from './tools/shared';
 
-let toolsHashMemo: string | undefined;
+const toolsHashMemo = new Map<boolean, string>();
 
-/** First 12 hex characters of SHA-256 over the tool definitions. Constant data, computed once per isolate. */
-export async function toolsHash(): Promise<string> {
-  if (toolsHashMemo) return toolsHashMemo;
-  const defs = enabledTools().map((t) => ({
+/** First 12 hex characters of SHA-256 over the tool definitions. Computed once per isolate and switch value. */
+export async function toolsHash(env: ToolSwitches): Promise<string> {
+  const on = toolsOn(env);
+  const memo = toolsHashMemo.get(on);
+  if (memo) return memo;
+  const defs = enabledTools(env).map((t) => ({
     name: t.name,
     title: t.title,
     description: t.description,
@@ -16,9 +18,10 @@ export async function toolsHash(): Promise<string> {
     scope: t.scope ?? 'mti:read',
   }));
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(defs)));
-  toolsHashMemo = [...new Uint8Array(d)]
+  const hash = [...new Uint8Array(d)]
     .slice(0, 6)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
-  return toolsHashMemo;
+  toolsHashMemo.set(on, hash);
+  return hash;
 }

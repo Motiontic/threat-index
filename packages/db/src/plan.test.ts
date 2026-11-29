@@ -202,15 +202,28 @@ describe('planWrites grouping, order and duplicates', () => {
 });
 
 describe('planWrites cost', () => {
-  it('counts index writes: an advisories row costs 2, a vulns row 1, a changes row 2', () => {
+  it('counts index writes: an advisories row costs 2, a vulns row 1, a changes row 3 (changes_by_time and changes_alerts)', () => {
     expect(planWrites([adv('1')]).cost).toBe(2);
     expect(planWrites([vuln('1')]).cost).toBe(1);
     expect(
       planWrites([
         { table: 'changes', op: 'upsert', row: { id: 'u', entity_key: 'k', kind: 'epss_band', at: 't' } },
       ]).cost,
-    ).toBe(2);
+    ).toBe(3);
     expect(planWrites([adv('1'), adv('2'), vuln('1')]).cost).toBe(5);
+  });
+  it('a rowid table with a TEXT key writes one more b-tree: tool_vulns costs 4 (key index + two indexes + the row)', () => {
+    const row = (table: string, r: Record<string, unknown>) => ({ table, op: 'upsert' as const, row: r });
+    expect(TABLES.get('tool_vulns')?.keyIndex).toBe(1);
+    expect(TABLES.get('tool_vulns')?.secondaryIndexes).toBe(2);
+    expect(
+      planWrites([
+        row('tool_vulns', { tool_key: 'a/b', vuln_key: 'CVE-1', via: 'cna', rank: 1, modified: 't' }),
+      ]).cost,
+    ).toBe(4);
+    // WITHOUT ROWID tables keep their cost: tools has two indexes, tool_terms none.
+    expect(planWrites([row('tools', { key: 'a/b', name: 'B', vendor: 'A', modified: 't' })]).cost).toBe(3);
+    expect(planWrites([row('tool_terms', { term: 'b', tool_key: 'a/b' })]).cost).toBe(1);
   });
   it('is zero for no rows', () => {
     expect(planWrites([])).toEqual({ statements: [], rows: 0, cost: 0 });
@@ -243,6 +256,15 @@ describe('SQL for each rule', () => {
       / WHERE excluded\.modified > package_advisories\.modified$/,
     );
     expect(t('vulns').raiseOnTie).toBeUndefined();
+  });
+  it('curated guard: tools and tool_names add a WHERE the newer comparison cannot skip', () => {
+    expect(jsonUpsertSql(t('tools'), ['key', 'name', 'vendor', 'curated', 'modified'])).toMatch(
+      / WHERE \(excluded\.modified > tools\.modified\) AND \(tools\.curated = 0 OR excluded\.curated = 1\)$/,
+    );
+    expect(jsonUpsertSql(t('tool_names'), ['name_key', 'tool_key', 'via', 'modified'])).toMatch(
+      / WHERE \(excluded\.modified > tool_names\.modified\) AND \(tool_names\.via <> 'curated' OR excluded\.via = 'curated'\)$/,
+    );
+    expect(t('tool_vulns').guard).toBeUndefined();
   });
   it('upsert, with and without non-key columns', () => {
     expect(jsonUpsertSql(t('companies'), ['key', 'name'])).toContain(

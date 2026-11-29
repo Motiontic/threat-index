@@ -24,6 +24,8 @@ export async function reset(): Promise<void> {
       'watch_packages',
       'watch_events',
       'instant_counts',
+      'stack_events',
+      'stack_items',
     ].map((t) => E.DB_USERS.prepare(`DELETE FROM ${t}`)),
   );
   await E.DB_SIGNALS.prepare('DELETE FROM changes').run();

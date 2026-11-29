@@ -391,6 +391,8 @@ describe('DELETE /v1/me', () => {
     ['saved_searches', 'user_id'],
     ['alert_queue', 'user_id'],
     ['alerts_sent', 'user_id'],
+    ['stack_items', 'user_id'],
+    ['stack_events', 'user_id'],
   ];
   async function seed(id: string) {
     await user(id);
@@ -407,6 +409,12 @@ describe('DELETE /v1/me', () => {
       E.DB_USERS.prepare("INSERT INTO alerts_sent (user_id, change_id, sent_at) VALUES (?1, 'c1', 'x')").bind(
         id,
       ),
+      E.DB_USERS.prepare(
+        "INSERT OR REPLACE INTO stack_items (user_id, tool_key, version, id, created_at) VALUES (?1, 'apache/log4j', '', 'AAAAAAAAAAAAAAAAAAAAAA', 'x')",
+      ).bind(id),
+      E.DB_USERS.prepare(
+        "INSERT OR REPLACE INTO stack_events (user_id, change_id, tool_key, kind, entity_key, at, version_check, created_at) VALUES (?1, 'c1', 'apache/log4j', 'new_vuln', 'CVE-2099-0001', 'x', 'any', 'x')",
+      ).bind(id),
     ]);
   }
   beforeEach(async () => {

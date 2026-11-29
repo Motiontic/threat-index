@@ -1,3 +1,4 @@
+import { toolPagePath } from '@ti/core/tools';
 import { siteOrigin } from './config';
 import type { Env } from './env';
 
@@ -6,9 +7,14 @@ const PART = /^[A-Za-z0-9._:@+-]{1,128}$/;
 /** A link to an MTI page, built from checked parts. Null when a part fails its pattern. */
 export function mtiLink(
   env: Pick<Env, 'MCP_RESOURCE_URL'>,
-  page: 'entry' | 'search' | 'breach' | 'incident' | 'technique' | 'sources' | 'account',
+  page: 'entry' | 'search' | 'breach' | 'incident' | 'technique' | 'sources' | 'account' | 'tool' | 'stack',
   ...parts: string[]
 ): string | null {
+  // A tool ID holds `/` and `%` by design; `toolPagePath` checks it and builds the one encoded path.
+  if (page === 'tool') {
+    const path = parts.length === 1 ? toolPagePath(parts[0] as string) : null;
+    return path === null ? null : `${siteOrigin(env)}${path}`;
+  }
   if (parts.some((p) => !PART.test(p) || p.includes('..') || p === '.')) return null;
   const base = siteOrigin(env);
   const enc = parts.map(encodeURIComponent);
@@ -27,6 +33,8 @@ export function mtiLink(
       return enc.length === 0 ? `${base}/sources` : null;
     case 'account':
       return enc.length === 0 ? `${base}/account` : null;
+    case 'stack':
+      return enc.length === 0 ? `${base}/stack` : null;
   }
 }
 

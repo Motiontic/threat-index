@@ -21,6 +21,7 @@ import type {
   SourcesResponse,
 } from '@ti/core/api';
 import type { OpsReport } from '@ti/core/ops';
+import type { AccountStackData, SiteToolsData } from './tools-types';
 
 export type {
   ApiError,
@@ -88,7 +89,7 @@ export interface SearchParams {
 }
 
 /** What every loader calls. Each method is async and may throw `ApiUnavailable` or `ApiBadRequest`. */
-export interface SiteData {
+export interface SiteData extends SiteToolsData {
   mode: 'api' | 'fixtures';
   entry: (id: string) => Promise<EntryPreview | null>;
   search: (params: SearchParams) => Promise<SearchResponse>;
@@ -115,7 +116,7 @@ export interface EntryFullView extends EntryPreview {
 export type { DeleteAccountResponse, Me, SavedSearch, SavedSearchListResponse, WatchItem, WatchListResponse };
 
 /** The signed-in calls. Each sends `Authorization: Bearer` and nothing else about the visitor. */
-export interface AccountClient {
+export interface AccountClient extends AccountStackData {
   me: () => Promise<Me>;
   patchMe: (patch: MePatch) => Promise<Me>;
   watchList: () => Promise<WatchListResponse>;

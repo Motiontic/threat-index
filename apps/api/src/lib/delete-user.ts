@@ -5,9 +5,10 @@ export const DELETED_BLOCK_DAYS = 30;
  * Removes every row that belongs to one user, in one batch, and blocks the user on MCP. Used by
  * `DELETE /v1/me` and the Clerk `user.deleted` webhook.
  *
- * Covers every ti_users table that holds the user: `watch`, `watch_packages`, `package_usage`,
- * `saved_searches`, `alert_queue`, `alerts_sent`, `watch_events`, `instant_counts` (all by `user_id`) and `users` (by `id`). `email_log`
- * (daily counters) and `webhook_events` (svix ids) hold no user data. A new per-user table must be added here.
+ * Covers every ti_users table that holds the user: `watch`, `watch_packages`, `package_usage`, `saved_searches`,
+ * `alert_queue`, `alerts_sent`, `watch_events`, `instant_counts`, `stack_items`, `stack_events` (all by `user_id`)
+ * and `users` (by `id`). `email_log` (daily counters) and `webhook_events` (svix ids) hold no user data. A new
+ * per-user table must be added here.
  *
  * The same batch inserts an `mcp_blocks` row (kind 'user', reason 'deleted', 30 days), so an unexpired OAuth
  * token of the deleted user stops working on MCP at once. That row holds only the Clerk user id. An existing block is never shortened.
@@ -24,6 +25,8 @@ export async function deleteUserData(db: D1Database, userId: string, now: Date =
       'alerts_sent',
       'watch_events',
       'instant_counts',
+      'stack_items',
+      'stack_events',
     ]
       .map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(userId))
       .concat(db.prepare('DELETE FROM users WHERE id = ?1').bind(userId))

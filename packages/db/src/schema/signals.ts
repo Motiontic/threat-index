@@ -1,8 +1,10 @@
+import { sql } from 'drizzle-orm';
 import { index, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_signals: exploit evidence (kept as separate kinds) and the change log that powers alerts
- * Mirrors migrations/signals/0001_init.sql. The SQL is the source of truth; every table there is
+ * Mirrors migrations/signals/0001_init.sql, 0003_change_kinds.sql, 0004_change_quiet.sql and 0005_new_vuln.sql.
+ * The SQL is the source of truth; every table there is
  * WITHOUT ROWID, and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
@@ -33,5 +35,8 @@ export const changes = sqliteTable(
     eventAt: text('event_at'),
     quiet: text('quiet'),
   },
-  (t) => [index('changes_by_time').on(t.at)],
+  (t) => [
+    index('changes_by_time').on(t.at),
+    index('changes_alerts').on(t.at, t.id).where(sql`${t.quiet} IS NULL`),
+  ],
 );

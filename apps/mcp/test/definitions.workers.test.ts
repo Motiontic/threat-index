@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasBadText } from '../src/input';
-import { INSTRUCTIONS } from '../src/instructions';
+import { instructions } from '../src/instructions';
 import { enabledTools } from '../src/tools';
 
 const MODEL_WORDS = [
@@ -83,7 +83,7 @@ export function strict(schema: any, path = '$'): string | null {
 }
 
 describe('tool definitions', () => {
-  const tools = enabledTools();
+  const tools = enabledTools({ TOOLS_ENABLED: '1' });
   it('enables exactly the twelve tools', () => expect(tools.map((t) => t.name)).toHaveLength(12));
   it.each(tools.map((t) => [t.name, t] as const))('%s: strict schemas', (_n, t) => {
     expect(strict(t.inputSchema)).toBeNull();
@@ -154,12 +154,14 @@ describe('tool definitions', () => {
 
 describe('instructions', () => {
   it('are under 4,096 characters and name every enabled tool', () => {
-    expect(INSTRUCTIONS.length).toBeLessThan(4096);
-    for (const t of enabledTools()) expect(INSTRUCTIONS).toContain(t.name);
+    expect(instructions({}).length).toBeLessThan(4096);
+    expect(instructions({ TOOLS_ENABLED: '1' }).length).toBeLessThan(4096);
+    for (const t of enabledTools({ TOOLS_ENABLED: '1' }))
+      expect(instructions({ TOOLS_ENABLED: '1' })).toContain(t.name);
   });
   it('pass the hidden-character, URL and HTML rules', () => {
-    expect(hasBadText(INSTRUCTIONS.replace(/\n/g, ' '))).toBe(false);
-    expect(INSTRUCTIONS).not.toMatch(/:\/\/|www\./);
-    expect(INSTRUCTIONS).not.toMatch(/[<>]|&[a-z#0-9]+;|<!--/i);
+    expect(hasBadText(instructions({}).replace(/\n/g, ' '))).toBe(false);
+    expect(instructions({})).not.toMatch(/:\/\/|www\./);
+    expect(instructions({})).not.toMatch(/[<>]|&[a-z#0-9]+;|<!--/i);
   });
 });

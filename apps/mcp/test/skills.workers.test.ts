@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { resetJwksCacheForTests } from '../src/auth/jwks';
-import { INSTRUCTIONS, instructionsFor } from '../src/instructions';
+import { instructions, instructionsFor } from '../src/instructions';
 import { SKILL_DIGESTS, SKILL_FILES } from '../src/skills.generated';
 import { TOOL_ORDER } from '../src/tools';
 import { fakeApi, withApi } from './support/fake-api';
@@ -154,11 +154,13 @@ describe('instructions', () => {
     expect(instructionsFor(['mti_search', 'mti_check_packages'])).not.toContain('mti_deep_query');
     expect(instructionsFor([])).not.toContain('- mti_');
     expect(instructionsFor(TOOL_ORDER)).toMatchSnapshot();
-    expect(INSTRUCTIONS).toBe(instructionsFor(TOOL_ORDER.filter((n) => INSTRUCTIONS.includes(`- ${n}:`))));
+    expect(instructions({})).toBe(
+      instructionsFor(TOOL_ORDER.filter((n) => instructions({}).includes(`- ${n}:`))),
+    );
   });
   it('has no link of any kind and names the skills', () => {
     expect(instructionsFor(TOOL_ORDER)).not.toMatch(/:\/\/|www\.|http/i);
-    expect(INSTRUCTIONS).toContain('mti:are-we-affected');
-    expect(INSTRUCTIONS).toContain('mti:safe-install');
+    expect(instructions({})).toContain('mti:are-we-affected');
+    expect(instructions({})).toContain('mti:safe-install');
   });
 });

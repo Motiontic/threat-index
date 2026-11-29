@@ -68,3 +68,9 @@ it('the malicious column is written by the package_advisories upsert', () => {
   const sql = JSON.stringify(plan);
   expect(sql).toContain('malicious');
 });
+
+it('the loader allows the four software-registry tables and neither stack table', () => {
+  for (const t of ['tools', 'tool_names', 'tool_vulns', 'tool_terms'])
+    expect(INBOX_TABLES.has(t), t).toBe(true);
+  for (const t of ['stack_items', 'stack_events']) expect(INBOX_TABLES.has(t), t).toBe(false);
+});

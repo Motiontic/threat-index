@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { AGENT_RULE, addCommand, ECOSYSTEMS, MCP_TOOLS, PRIORITIES } from '../lib/mcp-docs';
+import { AGENT_RULE, addCommand, docTools, ECOSYSTEMS, MCP_TOOLS, PRIORITIES } from '../lib/mcp-docs';
 import { DocsNav } from './docs-nav';
 import { Table } from './ui';
 
@@ -16,7 +16,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 /** /docs/mcp: how a developer connects a coding agent to MTI. `origin` is this site, so staging shows its own address. */
-export function McpDocsPage({ origin }: { origin: string }) {
+export function McpDocsPage({ origin, toolsEnabled = false }: { origin: string; toolsEnabled?: boolean }) {
   return (
     <div className="prose-page">
       <div className="page-head">
@@ -85,7 +85,7 @@ export function McpDocsPage({ origin }: { origin: string }) {
 
       <Section id="tools" title="Tools">
         <Table caption="MTI MCP tools" head={['Tool', 'What it does', 'Scope']}>
-          {MCP_TOOLS.map((t) => (
+          {docTools(MCP_TOOLS, toolsEnabled).map((t) => (
             <tr key={t.name}>
               <td>
                 <code>{t.name}</code>

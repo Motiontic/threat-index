@@ -66,7 +66,7 @@ const api =
 
 describe('definitions', () => {
   it('the three tools: scopes and hints', () => {
-    const by = Object.fromEntries(enabledTools().map((t) => [t.name, t]));
+    const by = Object.fromEntries(enabledTools({}).map((t) => [t.name, t]));
     expect(by.mti_watch_add?.scope).toBe('mti:watch');
     expect(by.mti_watch_remove?.scope).toBe('mti:watch');
     expect(by.mti_watch_list?.scope).toBeUndefined();
@@ -80,7 +80,7 @@ describe('definitions', () => {
     expect(by.mti_watch_list?.hints).toBeUndefined();
   });
   it('input is one of three shapes, one item: a list is not accepted', async () => {
-    const t = enabledTools().find((x) => x.name === 'mti_watch_add');
+    const t = enabledTools({}).find((x) => x.name === 'mti_watch_add');
     expect(((t?.inputSchema ?? {}) as any).oneOf).toHaveLength(3);
     expect(JSON.stringify(t?.inputSchema)).not.toContain('"array"');
     for (const bad of [

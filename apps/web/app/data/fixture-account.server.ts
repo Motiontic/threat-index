@@ -16,6 +16,7 @@ import type { EntryFull } from '@ti/core/api';
 import { normaliseId } from '@ti/core/ids';
 import type { OpsReport } from '@ti/core/ops';
 import { FAKE_TOKEN_PREFIX, FAKE_USER } from '../lib/fake-auth.server';
+import { fixtureStackApi, resetFixtureStacks } from './fixture-tools.server';
 import { FIXTURE_ENTRIES, type FixtureEntry } from './fixtures.server';
 
 interface UserState {
@@ -29,6 +30,7 @@ const users = new Map<string, UserState>();
 
 export function resetFixtureAccounts(): void {
   users.clear();
+  resetFixtureStacks();
 }
 
 const json = (body: unknown, status = 200) =>
@@ -239,6 +241,8 @@ export async function fixtureAccountApi(request: Request, path: string): Promise
       return error(400, 'bad_id');
     }
   }
+  const stackResponse = await fixtureStackApi(request, path, user);
+  if (stackResponse) return stackResponse;
   if (path === '/v1/me/saved-searches') return savedRoute(request, s, null);
   const savedId = /^\/v1\/me\/saved-searches\/([^/]+)$/.exec(path)?.[1];
   if (savedId !== undefined) return savedRoute(request, s, decodeURIComponent(savedId));

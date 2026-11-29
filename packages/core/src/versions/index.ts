@@ -97,3 +97,5 @@ export function inRange(
   if (row.last_affected !== null && comparer.compare(version, row.last_affected) > 0) return false;
   return true;
 }
+
+export { DEFAULT_RULES, rowCovers, type VersionRules } from './covers';

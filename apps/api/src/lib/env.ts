@@ -36,6 +36,8 @@ export type Bindings = {
   MCP_HMAC_SECRET_NEXT?: string;
   /** The public site URL (a var). */
   SITE_ORIGIN?: string;
+  /** "1" turns on the software registry and My Stack routes (a var). Anything else: they answer 404. */
+  TOOLS_ENABLED?: string;
   // Vars (wrangler.jsonc) and secrets for the E2B bridge. Optional: a missing value turns the feature off.
   API_BASE: string | undefined;
   E2B_TEMPLATE: string | undefined;

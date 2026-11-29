@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('cloudflare:workers', () => ({ env: {} }));
 
 import { Segmented, Select, Switch } from '../app/components/controls';
-import { MAIN_LINKS, moreLinks, Shell, ThemeToggle } from '../app/components/shell';
+import { MAIN_LINKS, mainLinks, moreLinks, Shell, ThemeToggle } from '../app/components/shell';
 import { disclosure, moveIndex, trapTarget } from '../app/lib/menu-nav';
 import { parseTheme, THEME_COOKIE, themeCookie } from '../app/lib/theme';
 
@@ -58,7 +58,7 @@ describe('top bar', () => {
     expect(html).not.toContain('class="rail');
     expect(html).toContain('class="bar"');
     expect(html).toContain('by Motiontic');
-    for (const l of MAIN_LINKS) expect(html).toContain(`>${l.label}</a>`);
+    for (const l of mainLinks(false)) expect(html).toContain(`>${l.label}</a>`);
     expect(html).toContain('Search or ask anything');
     expect(html).toContain('action="/search"');
     expect(html).toContain('aria-label="Colour theme"'.replace('aria-label="Colour theme"', 'Colour theme'));
