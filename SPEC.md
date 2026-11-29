@@ -240,14 +240,15 @@ Helpers, each with unit tests:
   1. Clean each part: NFKD, strip diacritics, lower case, collapse whitespace, trim.
   2. Null when either cleaned part is in `JUNK_NAMES`: `n/a`, `na`, `n-a`, `unknown`, `unspecified`, `none`,
      `-`, `*`, `various`, `multiple`, `all`, `generic`, `other`.
-  3. Vendor: strip these trailing words (whole words, longest first, repeatedly, ignoring a trailing `.` or `,`)
-     unless nothing would be left: `software foundation`, `foundation`, `incorporated`, `inc`, `llc`, `ltd`,
+  3. Vendor: strip these trailing words (whole words, longest first, repeatedly, ignoring a trailing `.` or `,`,
+     and compared with dots removed, so `S.A.` matches `sa`) unless nothing would be left: `software foundation`, `foundation`, `incorporated`, `inc`, `llc`, `ltd`,
      `limited`, `corporation`, `corp`, `co`, `company`, `gmbh`, `ag`, `se`, `sa`, `s a`, `bv`, `b v`, `plc`,
      `oy`, `ab`, `srl`, `pty`. Do not strip other words (`software`, `systems`, `technologies`): learned and
      curated spellings merge those.
   4. `slugPart` each part. Null if either is null or now in `JUNK_NAMES`.
   5. Product: when the product slug starts with the vendor slug plus `-`, drop that prefix, unless nothing would
-     be left.
+     be left; then trim `-` and `.` from both ends again, and give null if the result is empty or in
+     `JUNK_NAMES`. Every non-null result must pass `parseToolId`.
   6. A vendor slug `pkg` becomes `pkg-`, so a product ID never starts `pkg:` or `pkg/`.
   7. Join with `/`.
 
@@ -283,7 +284,9 @@ Helpers, each with unit tests:
     - A lower bound of `0`, `*`, `unspecified`, `n/a` or an empty string means "from the start"; `lessThan: '*'`
       means no upper bound.
   - A statement **can be compared** when it has no `hasChanges`, and either it is an exact match or every bound
-    it uses compares under the chosen comparer.
+    it uses compares under the chosen comparer. A statement with no upper bound whose `version` is missing or
+    is a "from the start" value (`0`, `*`, `unspecified`, `n/a`, empty) is NOT an exact match and can't be
+    compared: it means "affected, versions not given", so on its own it gives `unknown`, never `clear`.
   - Comparer: `comparerFor` from `@ti/core/versions`, picked by `versionType` (case-insensitive): `semver` or
     `npm` → `npm`, `maven` → `Maven`, `python` or `pypi` → `PyPI`, `rpm` → `Red Hat`, `deb` or `dpkg` → `Debian`.
     Any other type compares only when both strings are dotted numbers (`^\d+(\.\d+){0,5}$`), part by part.
@@ -582,3 +585,76 @@ spec, and two nits. Fix all three on the same branch:
 3. **Privacy line refs (review r1-03).** Each statement cites the exact lines of its table, including its
    primary key and indexes (`stack_events` through the `stack_events_by_age` index). Recheck every ref after
    change 1 moves the lines.
+
+## Changes from the second build (round 3)
+
+Round 2 was green. An independent review of the branch then found the problems below. Fix all of them on the
+same branch; each needs a test that fails without the fix.
+
+**Correctness**
+
+1. **`productKey` makes IDs `parseToolId` refuses.** (`Microsoft`, `Microsoft .NET Framework 4.8`) gives
+   `microsoft/.net-framework-4.8`, and (`Apache`, `Apache .htaccess`) gives `apache/.htaccess`, because the
+   product isn't trimmed after the vendor prefix is dropped. Apply section 3 step 5 as now written. Add a test that
+   runs `productKey` over a list of at least 40 awkward pairs (leading dots, `++`, `&`, dotted suffixes, vendor
+   equal to product, junk after stripping) and checks that every non-null result passes `parseToolId` and that
+   `toolPagePath` is non-null.
+2. **"Every version affected" gave `clear`.** `{ status: 'affected', version: 'n/a' }` (also `unspecified`, `*`,
+   `0`, or no version), with no upper bound, was treated as an exact match. Apply the rule now in section 3:
+   such a statement can't be compared and is not evidence. Tests: that statement alone gives `unknown` for any
+   version; next to a comparable statement that covers the version, `hit`; next to a comparable affected range
+   that doesn't cover it, still `unknown` (an affected statement can't be compared).
+3. **Vendor suffixes written with dots.** Match the trailing suffix words with dots removed, so `Foo S.A.`,
+   `Foo B.V.`, `Foo S.R.L.` and `Foo Inc.` all give vendor `foo`. Tests for each.
+4. **Curated rows must survive later writes.** The generic `newer` rule lets a learned write with a later
+   `modified` replace `curated = 1`, `company_key` and `via = 'curated'`. Add an optional guard to `WriteRule`
+   (`table-info.ts`), applied by `sql.ts` inside the upsert's `WHERE`:
+   - `tools`: `AND (tools.curated = 0 OR excluded.curated = 1)`;
+   - `tool_names`: `AND (tool_names.via <> 'curated' OR excluded.via = 'curated')`.
+   A plan/SQL test shows a learned write does not replace a curated row, a curated write does, and a learned
+   write replaces a learned row.
+5. **Write cost of `tool_vulns`.** It is a rowid table with a TEXT primary key, so SQLite keeps a separate
+   automatic index for the key: one insert writes four b-trees, not three. Count one more for any rowid table
+   whose primary key is not a single `INTEGER` column (derive it or keep a small set in `table-info.ts`), add a
+   cost test for `tool_vulns`, and fix the header comment in `schema/advisories.ts` that says every table there is
+   `WITHOUT ROWID`.
+6. **`packageToolId` returns IDs `parseToolId` refuses** when `normaliseName` gives null (for example
+   `pkg:npm/a%20b`). Make it return `string | null`, null in that case, and update callers.
+7. **`SLUG_FORM` accepts slugs `slugPart` never makes** (`a--b`, `a.-b`). A product ID part is valid only when
+   `slugPart(part) === part` (or the vendor is `pkg-`). In `tools-guards.ts`, the moved-path check also allows
+   `!'()*` in package names, which `encodeURIComponent` leaves as they are.
+
+**Production honesty and the switch**
+
+8. **The 90-day delete must exist now.** The public privacy page says the activity feed is deleted after 90 days.
+   Add `DELETE FROM stack_events WHERE created_at < ?` (cutoff from `STACK_EVENT_DAYS`, using
+   `stack_events_by_age`) to notify's `prune()`, cite that line from the privacy statement, and add a Workers test
+   that the prune removes an old row and keeps a new one.
+9. **A switched-off route must look like any unknown route.** Use `c.notFound()` in the API's switch helper so the
+   404 body and headers match `app.notFound` exactly; the test compares a switched-off route's 404 with an unknown
+   path's 404 (ignoring the request ID's value).
+10. **Gated MCP tools must still be linted, and the docs page must follow the switch.**
+    - `definitions.workers.test.ts` and `tools.workers.test.ts` run their strict-schema and description lint over
+      `enabledTools({ TOOLS_ENABLED: '1' })`.
+    - The docs tool list (`apps/web/app/lib/mcp-docs.ts`) gains an optional `feature?: 'tools'`, and the docs page
+      leaves those out unless the web `TOOLS_ENABLED` is `"1"`.
+    - `docs-mcp.test.tsx` treats a tool file that contains `feature: 'tools'` as gated: listed with the switch on,
+      not listed with it off. Show both with a fake entry.
+
+**Tests that must test the claim**
+
+11. **The "My Stack" account link.** `tools-seams.test.tsx` only appended `signedIn` to a string. Render
+    `AccountArea` inside a signed-in auth context and assert the `/stack` link appears with the switch on and not
+    with it off.
+12. **CHECK lists tied to the code.** Export `TOOL_VULN_VIA` and `STACK_VERSION_CHECKS` consts from
+    `@ti/core/tools`, and assert them against the migrations' `CHECK` lists in `schema.test.ts`. Declare the
+    partial `WHERE` on the Drizzle mirrors of `tools_by_company` and `tools_by_merge`.
+13. **`parseTables` refuses what it can't read.** Throw on any `ALTER TABLE` form other than `RENAME TO` and
+    `ADD COLUMN`, and on `CREATE TABLE IF NOT EXISTS`, so a future migration can't slip past the schema check.
+
+**Small**
+
+14. In `apps/api/src/lib/watch-events.ts`, turn the stray doc comment about `stack:` targets into a plain `//`
+    comment and keep the privacy refs in step.
+15. `loops.json` `sensitivePaths` gains the switch files: `apps/api/src/lib/tools-switch*`,
+    `apps/web/app/lib/tools-switch*` and `apps/mcp/src/tools/index*`.
