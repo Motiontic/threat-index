@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { AGENT_RULE, addCommand, ECOSYSTEMS, MCP_TOOLS, PRIORITIES } from '../lib/mcp-docs';
+import { DocsNav } from './docs-nav';
 import { Table } from './ui';
 
 const PLUGIN_URL = 'https://github.com/Motiontic/threat-index/tree/main/plugins/mti';
@@ -21,6 +22,7 @@ export function McpDocsPage({ origin }: { origin: string }) {
       <div className="page-head">
         <h1>Use MTI from your coding agent</h1>
       </div>
+      <DocsNav mcp />
       <p>
         MTI has an MCP server. Connect it to an AI coding agent and the agent can check a package before it
         installs it, check every package in a project’s lockfiles, and watch packages for new problems. You
@@ -41,9 +43,9 @@ export function McpDocsPage({ origin }: { origin: string }) {
           <code>{addCommand(origin, 'user')}</code>
         </pre>
         <p>
-          Other MCP clients: MTI accepts clients that identify themselves with a client ID metadata document,
-          as Claude Code does. It does not accept automatic client registration, so a client that needs it
-          cannot connect yet.
+          Using Cursor, Codex, VS Code, Gemini CLI, Zed, Windsurf, JetBrains, ChatGPT or another agent? See
+          the <Link to="/docs/mcp/agents">setup for each agent</Link>. For ideas, see the{' '}
+          <Link to="/docs/mcp/use-cases">use cases</Link>.
         </p>
       </Section>
 

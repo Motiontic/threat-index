@@ -18,7 +18,14 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   // MCP_ENABLED: "1" forwards /mcp to ti-mcp; anything else answers 404 there. Set it to "0" to switch MCP off.
-  "vars": { "TI_ENV": "production", "DATA_SOURCE": "api", "MCP_ENABLED": "1" },
+  // MCP_CLIENT_ID: the public client ID of Clerk's "MTI for coding agents" OAuth app (no secret), shown on
+  // /docs/mcp/agents for agents that cannot register themselves (Cursor, Cline, Gemini CLI, Devin).
+  "vars": {
+    "TI_ENV": "production",
+    "DATA_SOURCE": "api",
+    "MCP_ENABLED": "1",
+    "MCP_CLIENT_ID": "Ba3UDF2UwF2sEk4p"
+  },
   // Production is served at https://mti.motiontic.com (Cloudflare creates the DNS record and certificate; the
   // zone must be on this account). Staging keeps its workers.dev address. The site URL itself (SITE_ORIGIN) is
   // a var set at deploy by scripts/deploy-web.mjs (`--var`, from TI_APP_URL / TI_APP_URL_STAGING).
@@ -40,7 +47,12 @@
   "env": {
     "staging": {
       "name": "ti-web-staging",
-      "vars": { "TI_ENV": "staging", "DATA_SOURCE": "api", "MCP_ENABLED": "1" },
+      "vars": {
+        "TI_ENV": "staging",
+        "DATA_SOURCE": "api",
+        "MCP_ENABLED": "1",
+        "MCP_CLIENT_ID": "PKhdhF3CDeEqYqan"
+      },
       // Staging keeps workers.dev only: no custom domain (explicit, so it can never inherit production's).
       "routes": [],
       "services": [

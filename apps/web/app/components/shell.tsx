@@ -71,6 +71,7 @@ export function moreLinks(sourceCount: number | null): NavItem[] {
       to: '/incidents?kind=cyber',
       current: (p, s) => p === '/incidents' && s.get('kind') === 'cyber',
     },
+    { label: 'Docs', to: '/docs', current: (p) => p === '/docs' || p.startsWith('/docs/') },
     {
       label: 'Sources',
       to: '/sources',
@@ -361,6 +362,7 @@ export function Footer({ sourceCount }: { sourceCount: number | null }) {
         <Link to="/index">Index A–Z</Link>
         <Link to="/search">Search everything</Link>
         <Link to="/sources">Sources</Link>
+        <Link to="/docs">Docs</Link>
         <Link to="/docs/mcp">For coding agents</Link>
         <Link to="/privacy">Privacy</Link>
         <FooterAccountLink />
