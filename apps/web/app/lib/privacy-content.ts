@@ -62,7 +62,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       },
       {
         text: 'If you use My Stack, we keep the software you list in it: the product or package, the version if you typed one, whether alerts are on for it, and when you added it. Your stack is private to you, and is never shown to another user.',
-        refs: ['packages/db/migrations/users/0006_stack.sql:1-9', 'apps/api/src/lib/delete-user.ts:16-30'],
+        refs: ['packages/db/migrations/users/0006_stack.sql:1-12', 'apps/api/src/lib/delete-user.ts:16-30'],
       },
       {
         text: 'To send alerts we keep a short queue of changes waiting to be emailed to you, a record of which changes we have already emailed, a per-day count of instant emails, and one row for each email attempt (a hashed key, the kind, the number of changes, the status and the mail provider’s message ID). The send rows hold no address and no user ID.',
@@ -141,7 +141,7 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
       },
       {
         text: 'The My Stack activity feed (the changes that matched software in your stack, with the software, the kind of change and the version result) is kept for 90 days and then deleted. It is deleted with your account sooner.',
-        refs: ['packages/db/migrations/users/0006_stack.sql:11-21', 'packages/core/src/tools.ts:18'],
+        refs: ['packages/db/migrations/users/0006_stack.sql:14-27', 'packages/core/src/tools.ts:18'],
       },
       {
         text: 'Changes you make to My Stack through an AI client are recorded in the watchlist change records, with a target that starts with “stack:”, and are deleted after 30 days, like the watchlist ones.',

@@ -395,52 +395,26 @@ export function checkProductVersion(version: string, v: ProductVersions): 'hit' 
   ) {
     return 'hit';
   }
-  if (
-    results.length > 0 &&
-    v.defaultStatus !== 'affected' &&
-    results.filter((r) => r.s.status === 'affected').every((r) => r.comparable)
-  ) {
-    return 'clear';
-  }
+  const affected = results.filter((r) => r.s.status === 'affected');
+  // `clear` needs evidence about this version: a comparable affected statement, or a comparable unaffected one
+  // that covers it. Only unaffected or unknown statements that miss the version say nothing.
+  const evidence =
+    affected.some((r) => r.comparable) ||
+    results.some((r) => r.s.status === 'unaffected' && r.comparable && r.cov === true);
+  if (evidence && v.defaultStatus !== 'affected' && affected.every((r) => r.comparable)) return 'clear';
   return 'unknown';
 }
 
 // --- stack item IDs ------------------------------------------------------------------------------
 
-const MAX_STACK_ITEM_ID = 512;
-
-function b64urlEncode(text: string): string {
+/** 16 random bytes as base64url without padding (22 characters). Carries nothing about the tool or version. */
+export function newStackItemId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
   let bin = '';
-  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function b64urlDecode(s: string): string | null {
-  try {
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4));
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(
-      Uint8Array.from(bin, (c) => c.charCodeAt(0)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-/** base64url of `toolKey + '\n' + version`: the id of a stack item in URLs. The version is '' for any version. */
-export function stackItemId(toolKey: string, version: string): string {
-  return b64urlEncode(`${toolKey}\n${version}`);
-}
-
-export function parseStackItemId(id: string): { toolKey: string; version: string } | null {
-  if (typeof id !== 'string' || id.length === 0 || id.length > MAX_STACK_ITEM_ID) return null;
-  if (!/^[A-Za-z0-9_-]+$/.test(id)) return null;
-  const text = b64urlDecode(id);
-  if (text === null || b64urlEncode(text) !== id) return null;
-  const nl = text.indexOf('\n');
-  if (nl < 0) return null;
-  const toolKey = text.slice(0, nl);
-  const version = text.slice(nl + 1);
-  if (parseToolId(toolKey) === null) return null;
-  if (version !== '' && (version.length > MAX_VERSION_TEXT || !validVersionText(version))) return null;
-  return { toolKey, version };
+export function isStackItemId(s: string): boolean {
+  return typeof s === 'string' && /^[A-Za-z0-9_-]{22}$/.test(s);
 }

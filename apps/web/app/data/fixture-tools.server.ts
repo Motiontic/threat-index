@@ -2,7 +2,7 @@
 // Three product tools, two packages, one stack with two items and three activity rows. CVE IDs are real; the
 // company is the made-up "Example Co." the world fixtures already use. Fixtures mode only.
 
-import { MAX_STACK_ITEMS, parseStackItemId, parseToolId, stackItemId, toolApiPath } from '@ti/core/tools';
+import { isStackItemId, MAX_STACK_ITEMS, newStackItemId, parseToolId, toolApiPath } from '@ti/core/tools';
 import {
   type StackActivityItem,
   type StackActivityResponse,
@@ -216,10 +216,9 @@ function stackOf(user: string): StackState {
   let s = stacks.get(user);
   if (!s) {
     s = { items: new Map() };
-    const seed = (toolKey: string, version: string) => {
+    const seed = (id: string, toolKey: string, version: string) => {
       const tool = byId(toolKey);
       if (!tool) return;
-      const id = stackItemId(toolKey, version);
       s?.items.set(id, {
         id,
         tool: tool.hit,
@@ -228,8 +227,8 @@ function stackOf(user: string): StackState {
         createdAt: '2026-01-02T00:00:00.000Z',
       });
     };
-    seed('apache/log4j', '2.14.1');
-    seed('pkg:pypi/langflow', '');
+    seed('fixtureItem00000000001', 'apache/log4j', '2.14.1');
+    seed('fixtureItem00000000002', 'pkg:pypi/langflow', '');
     stacks.set(user, s);
   }
   return s;
@@ -294,9 +293,12 @@ export async function fixtureStackApi(
     const tool = byId(body.data.tool);
     if (!tool) return error(404, 'unknown_tool');
     const version = body.data.version ?? '';
-    const id = stackItemId(tool.hit.id, version);
-    if (!s.items.has(id) && s.items.size >= MAX_STACK_ITEMS) return error(409, 'limit_reached');
-    const item: StackItem = s.items.get(id) ?? {
+    const existing = [...s.items.values()].find(
+      (i) => i.tool.id === tool.hit.id && (i.version ?? '') === version,
+    );
+    if (!existing && s.items.size >= MAX_STACK_ITEMS) return error(409, 'limit_reached');
+    const id = existing?.id ?? newStackItemId();
+    const item: StackItem = existing ?? {
       id,
       tool: tool.hit,
       version: version === '' ? null : version,
@@ -309,7 +311,7 @@ export async function fixtureStackApi(
   const itemId = /^\/v1\/me\/stack\/items\/([^/]+)$/.exec(path)?.[1];
   if (itemId === undefined) return error(404, 'not_found');
   const id = decodeURIComponent(itemId);
-  const item = parseStackItemId(id) ? s.items.get(id) : undefined;
+  const item = isStackItemId(id) ? s.items.get(id) : undefined;
   if (!item) return error(404, 'not_found');
   if (method === 'DELETE') {
     s.items.delete(id);

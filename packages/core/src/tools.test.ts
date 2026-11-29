@@ -4,16 +4,16 @@ import {
   checkProductVersion,
   cpeNameKey,
   cpeProductKey,
+  isStackItemId,
   nameKey,
+  newStackItemId,
   packageToolId,
   parseNameKey,
-  parseStackItemId,
   parseToolId,
   priorityOf,
   productKey,
   rankOf,
   slugPart,
-  stackItemId,
   toolApiPath,
   toolPagePath,
   toolTerms,
@@ -279,28 +279,38 @@ describe('checkProductVersion', () => {
   it('no statements is unknown', () => {
     expect(checkProductVersion('1.0', { statements: [] })).toBe('unknown');
   });
+  it('only unaffected or unknown statements that miss the version give unknown', () => {
+    const s = {
+      statements: [
+        { status: 'unaffected' as const, version: '1.0', lessThan: '2.0', versionType: 'semver' },
+        { status: 'unknown' as const, version: '3.0', versionType: 'semver' },
+      ],
+    };
+    expect(checkProductVersion('5.0', s)).toBe('unknown');
+  });
+  it('an unaffected range that covers the version gives clear', () => {
+    const s = {
+      statements: [{ status: 'unaffected' as const, version: '1.0', lessThan: '2.0', versionType: 'semver' }],
+    };
+    expect(checkProductVersion('1.5', s)).toBe('clear');
+  });
 });
 
 describe('stack item IDs', () => {
-  it('round-trip', () => {
-    for (const [k, ver] of [
-      ['apache/log4j', ''],
-      ['pkg:npm/%40babel%2Fcore', '7.0.0-beta.1'],
-    ] as const) {
-      const id = stackItemId(k, ver);
-      expect(id).toMatch(/^[A-Za-z0-9_-]+$/);
-      expect(parseStackItemId(id)).toEqual({ toolKey: k, version: ver });
-    }
+  it('are 22 base64url characters and differ', () => {
+    const a = newStackItemId();
+    const b = newStackItemId();
+    expect(a).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(isStackItemId(a)).toBe(true);
+    expect(a).not.toBe(b);
   });
   it('refuses', () => {
-    expect(parseStackItemId('')).toBeNull();
-    expect(parseStackItemId('!!')).toBeNull();
-    expect(parseStackItemId(stackItemId('Bad Key', ''))).toBeNull();
-    expect(parseStackItemId(stackItemId('apache/log4j', 'has space'))).toBeNull();
-    expect(parseStackItemId(stackItemId('apache/log4j', 'v'.repeat(65)))).toBeNull();
-    expect(parseStackItemId(btoa('apache/log4j'))).toBeNull();
-    expect(parseStackItemId('a'.repeat(513))).toBeNull();
-    expect(parseStackItemId(`${stackItemId('apache/log4j', '')}=`)).toBeNull();
+    expect(isStackItemId('a'.repeat(21))).toBe(false);
+    expect(isStackItemId('a'.repeat(23))).toBe(false);
+    expect(isStackItemId(`${'a'.repeat(21)}+`)).toBe(false);
+    expect(isStackItemId(`${'a'.repeat(21)}/`)).toBe(false);
+    expect(isStackItemId(`${'a'.repeat(21)}=`)).toBe(false);
+    expect(isStackItemId('')).toBe(false);
   });
 });
 

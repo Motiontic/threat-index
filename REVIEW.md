@@ -42,7 +42,7 @@ what MTI knows to what a person runs, so they carry more than most features.
 - A user's stack is a list of what they run. It is never logged, never sent to analytics, never shown to
   another user, and is deleted with the account (`deleteUserData`).
 - A version a user enters is never put in a URL. Pages and API answers that show stack state are private and
-  `no-store`.
+  `no-store`. A stack item ID is random and opaque: it never encodes the tool or the version.
 - Every product name, vendor and title comes from outside sources and is cleaned before it reaches a page, an
   email or an agent.
 - "No record" never means "safe", and a version result of `clear` never means "safe". Text says "no known

@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_users: single-user accounts (Clerk user ID is the key; no organisations)
@@ -174,12 +174,14 @@ export const stackItems = sqliteTable(
     userId: text('user_id').notNull(),
     toolKey: text('tool_key').notNull(),
     version: text('version').notNull().default(''),
+    id: text('id').notNull(),
     createdAt: text('created_at').notNull(),
     alertsOn: integer('alerts_on').notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.toolKey, t.version] }),
     index('stack_items_by_tool').on(t.toolKey),
+    uniqueIndex('stack_items_by_id').on(t.userId, t.id),
   ],
 );
 

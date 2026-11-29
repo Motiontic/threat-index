@@ -2,6 +2,7 @@
 // (a missing or wrongly typed one throws `GuardError`) and COPIES those fields into a new object.
 import { CHANGE_KINDS } from '@ti/core/changes';
 import type { MatchSignal, Priority } from '@ti/core/packages';
+import { isStackItemId } from '@ti/core/tools';
 import type {
   StackActivityItem,
   StackActivityResponse,
@@ -146,8 +147,10 @@ export function guardVersionCheck(value: unknown): ToolVersionCheckResponse {
 
 export function guardStackItem(value: unknown): StackItem {
   const o = obj(value, 'stack item');
+  const id = str(o, 'id', 'stack item');
+  if (!isStackItemId(id)) throw new GuardError('stack item.id: not a stack item id');
   return {
-    id: str(o, 'id', 'stack item'),
+    id,
     tool: guardToolHit(o.tool),
     version: nstr(o, 'version', 'stack item'),
     alertsOn: bool(o, 'alertsOn', 'stack item'),

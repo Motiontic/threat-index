@@ -3,11 +3,13 @@ CREATE TABLE stack_items (
   user_id TEXT NOT NULL,
   tool_key TEXT NOT NULL,               -- product or package tool ID, at most 256 characters
   version TEXT NOT NULL DEFAULT '',     -- as the user wrote it (validVersionText), at most 64 characters
+  id TEXT NOT NULL,                     -- random, opaque, 22 characters (newStackItemId); used in URLs
   created_at TEXT NOT NULL,
   alerts_on INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (user_id, tool_key, version)
 ) WITHOUT ROWID;
 CREATE INDEX stack_items_by_tool ON stack_items (tool_key);
+CREATE UNIQUE INDEX stack_items_by_id ON stack_items (user_id, id);
 
 -- The in-app activity feed, written by notify when a change matches a stack item. Kept 90 days.
 CREATE TABLE stack_events (

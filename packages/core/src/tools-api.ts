@@ -52,7 +52,7 @@ export interface ToolVersionCheckResponse {
   asOf: string;
 }
 export interface StackItem {
-  id: string; // stackItemId
+  id: string; // stack_items.id (opaque, random)
   tool: ToolHit;
   version: string | null;
   alertsOn: boolean;

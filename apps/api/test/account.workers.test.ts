@@ -410,7 +410,7 @@ describe('DELETE /v1/me', () => {
         id,
       ),
       E.DB_USERS.prepare(
-        "INSERT OR REPLACE INTO stack_items (user_id, tool_key, version, created_at) VALUES (?1, 'apache/log4j', '', 'x')",
+        "INSERT OR REPLACE INTO stack_items (user_id, tool_key, version, id, created_at) VALUES (?1, 'apache/log4j', '', 'AAAAAAAAAAAAAAAAAAAAAA', 'x')",
       ).bind(id),
       E.DB_USERS.prepare(
         "INSERT OR REPLACE INTO stack_events (user_id, change_id, tool_key, kind, entity_key, at, version_check, created_at) VALUES (?1, 'c1', 'apache/log4j', 'new_vuln', 'CVE-2099-0001', 'x', 'any', 'x')",
