@@ -1,10 +1,12 @@
 import { PRODUCT_INTRO } from '@ti/core/brand';
 import { SOURCES } from '@ti/sources/registry';
 import { Link } from 'react-router';
+import { McpBand } from '../components/mcp-band';
 import { SearchForm } from '../components/shell';
 import { Panel, Tile } from '../components/ui';
 import { getData } from '../data/data.server';
 import type { HomeChange, HomeCounts, HomeItem, HomeResponse } from '../data/types';
+import { mcpOn } from '../lib/docs.server';
 import { formatDate, TYPE_PLURALS } from '../lib/format';
 import { buildMeta, HOME_TITLE, pageTitle } from '../lib/seo';
 import { siteOrigin } from '../lib/site.server';
@@ -17,7 +19,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   } catch {
     // The count tiles and panels are left out; the page is still 200.
   }
-  return { origin: siteOrigin(request), home, sourceCount: SOURCES.length };
+  return { origin: siteOrigin(request), home, sourceCount: SOURCES.length, mcp: mcpOn() };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -108,7 +110,7 @@ function ChangeRows({ changes }: { changes: HomeChange[] }) {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { home, sourceCount } = loaderData;
+  const { home, sourceCount, mcp, origin } = loaderData;
   const panels = home
     ? [
         {
@@ -181,6 +183,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
           ))}
         </div>
       </section>
+
+      {mcp ? <McpBand origin={origin} /> : null}
 
       {home ? (
         <section aria-labelledby="types-title">

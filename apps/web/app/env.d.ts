@@ -6,6 +6,8 @@ declare namespace Cloudflare {
     MCP: Fetcher;
     /** "1" forwards /mcp to ti-mcp; anything else answers 404 there. A var. */
     MCP_ENABLED?: string;
+    /** MTI's public OAuth client ID for coding agents that need one (/docs/mcp/agents). A var; public. */
+    MCP_CLIENT_ID?: string;
     /** Per-IP page limit; a missing binding fails open. */
     RL_PAGES?: { limit(options: { key: string }): Promise<{ success: boolean }> };
     /** Worker secret shared with ti-api: signs the client IP forwarded to it. */

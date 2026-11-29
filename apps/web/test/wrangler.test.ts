@@ -40,7 +40,12 @@ describe('apps/web/wrangler.jsonc', () => {
     expect(web.main).toBe('./workers/app.ts');
     expect(web.compatibility_flags).toContain('nodejs_compat');
     expect(web.observability).toEqual({ enabled: true });
-    expect(web.vars).toEqual({ TI_ENV: 'production', DATA_SOURCE: 'api', MCP_ENABLED: '1' });
+    expect(web.vars).toEqual({
+      TI_ENV: 'production',
+      DATA_SOURCE: 'api',
+      MCP_ENABLED: '1',
+      MCP_CLIENT_ID: 'Ba3UDF2UwF2sEk4p',
+    });
     expect(web.services).toEqual([
       { binding: 'API', service: 'ti-api' },
       { binding: 'MCP', service: 'ti-mcp' },
@@ -54,7 +59,12 @@ describe('apps/web/wrangler.jsonc', () => {
 
   it('is the staging worker under env.staging', () => {
     expect(web.env.staging.name).toBe('ti-web-staging');
-    expect(web.env.staging.vars).toEqual({ TI_ENV: 'staging', DATA_SOURCE: 'api', MCP_ENABLED: '1' });
+    expect(web.env.staging.vars).toEqual({
+      TI_ENV: 'staging',
+      DATA_SOURCE: 'api',
+      MCP_ENABLED: '1',
+      MCP_CLIENT_ID: 'PKhdhF3CDeEqYqan',
+    });
     expect(web.env.staging.services).toEqual([
       { binding: 'API', service: 'ti-api-staging' },
       { binding: 'MCP', service: 'ti-mcp-staging' },

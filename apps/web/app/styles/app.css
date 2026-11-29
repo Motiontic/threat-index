@@ -1920,6 +1920,80 @@ input.switch:checked:active::after {
   text-underline-offset: 2px;
 }
 
+/* Docs pages: the row of docs links, numbered steps, cards on the docs home, sign-in labels, agent sections. */
+.prose-page ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.75em 0;
+}
+.prose-page h3 {
+  margin-top: 1.5rem;
+}
+.docs-nav {
+  margin: var(--space-3) 0 var(--space-6);
+}
+.docs-nav .pill[aria-current="page"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+.prose-page .docs-cards {
+  list-style: none;
+  padding-left: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.docs-cards li {
+  background: var(--surface);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.prose-page .docs-cards li + li {
+  margin-top: 0;
+}
+.prose-page .docs-cards a {
+  display: block;
+  font-weight: 600;
+  text-decoration: none;
+}
+.docs-cards span {
+  color: var(--ink-3);
+}
+.signin {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  font-size: var(--text-muted);
+  white-space: nowrap;
+}
+.signin-own {
+  color: var(--ok);
+}
+.signin-client-id,
+.signin-bridge {
+  color: var(--ink-2);
+}
+.signin-unknown {
+  color: var(--warn);
+}
+.signin-none {
+  color: var(--bad);
+}
+.agent,
+.use-case {
+  margin-bottom: var(--space-6);
+}
+.agent > .signin {
+  margin-top: 2px;
+}
+.mcp-band p {
+  margin: var(--space-3) 0;
+  max-width: 46rem;
+}
+.mcp-band .chips {
+  margin-top: var(--space-3);
+}
+
 /* Owner decisions still open: visible on staging and locally; production refuses the page. */
 .owner-placeholder {
   background: transparent;
