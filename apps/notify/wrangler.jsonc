@@ -13,7 +13,7 @@
     { "binding": "DB_SIGNALS", "database_name": "ti_signals" },
     { "binding": "DB_USERS", "database_name": "ti_users" },
     { "binding": "DB_VULNS", "database_name": "ti_vulns" },
-    // Bound for package-advisory matching, which lands later. Nothing reads it yet.
+    // Read for package-advisory matching.
     { "binding": "DB_ADVISORIES", "database_name": "ti_advisories" },
     { "binding": "DB_WORLD", "database_name": "ti_world" }
   ],
@@ -23,7 +23,9 @@
   "vars": {
     "EMAIL_FROM": "${TI_EMAIL_FROM}",
     "APP_BASE": "${TI_APP_URL}",
-    "API_BASE": "${TI_API_URL}"
+    "API_BASE": "${TI_API_URL}",
+    // TOOLS_ENABLED: "1" turns on the software registry and My Stack. Nothing reads it yet.
+    "TOOLS_ENABLED": "0"
   },
   // Secrets: RESEND_API_KEY, UNSUBSCRIBE_SECRET
 
@@ -44,7 +46,8 @@
       "vars": {
         "EMAIL_FROM": "${TI_EMAIL_FROM_STAGING}",
         "APP_BASE": "${TI_APP_URL_STAGING}",
-        "API_BASE": "${TI_API_URL_STAGING}"
+        "API_BASE": "${TI_API_URL_STAGING}",
+        "TOOLS_ENABLED": "1"
       }
     }
   }

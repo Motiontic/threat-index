@@ -77,7 +77,11 @@ describe('software registry and My Stack stubs', () => {
     }
   });
   it('a signed MCP call with mti:read alone on a stack write gets 403 insufficient_scope', async () => {
-    const id: McpIdentity = { sub: 'user_abcdefghij1', scopes: ['mti:read'], clientId: 'https://client.example/mcp' };
+    const id: McpIdentity = {
+      sub: 'user_abcdefghij1',
+      scopes: ['mti:read'],
+      clientId: 'https://client.example/mcp',
+    };
     for (const r of ROUTES.filter((x) => ['PUT', 'PATCH', 'DELETE'].includes(x.method) && x.stack)) {
       const requestId = crypto.randomUUID();
       const body =
