@@ -2,6 +2,28 @@
 
 export type VulnKind = 'cve' | 'ghsa' | 'osv' | 'mal' | 'euvd' | 'other';
 
+/** A vendor product named by a source record. Text as the source wrote it, cleaned and cut. */
+export interface ProductRef {
+  vendor: string; // at most 120 characters
+  product: string; // at most 120 characters
+  via: 'cna' | 'adp' | 'cpe' | 'kev' | 'csaf';
+  cpe?: string; // the first five CPE 2.3 fields only: 'cpe:2.3:<part>:<vendor>:<product>'
+  versions?: ProductVersions;
+}
+export interface ProductVersions {
+  defaultStatus?: 'affected' | 'unaffected' | 'unknown';
+  statements: ProductVersion[]; // at most 50
+}
+export interface ProductVersion {
+  status: 'affected' | 'unaffected' | 'unknown';
+  version?: string; // an exact version, or the lower bound when an upper bound is set; at most 64 chars
+  lowerExcluded?: boolean; // `version` is an excluded lower bound (NVD versionStartExcluding)
+  lessThan?: string; // at most 64 chars; '*' means no upper bound
+  lessThanOrEqual?: string; // at most 64 chars
+  versionType?: string; // as the source wrote it: semver, custom, rpm, maven, ...
+  hasChanges?: boolean; // the source lists status changes inside this range
+}
+
 export interface VulnRecord {
   key: string; // CVE ID, or the source ID when there is no CVE
   kind: VulnKind;
@@ -15,6 +37,8 @@ export interface VulnRecord {
   cwe: string[];
   aliases: string[];
   source: string;
+  /** Vendor products the record names, at most MAX_PRODUCTS_PER_RECORD (tools.ts). No parser fills it yet. */
+  products?: ProductRef[];
 }
 
 export type RangeType = 'SEMVER' | 'ECOSYSTEM' | 'EXACT';
@@ -50,6 +74,8 @@ export interface AdvisoryRecord {
   reviewed?: boolean;
   /** True when the record marks the package as malicious: CWE-506, a MAL- id, or the OpenSSF source. */
   malicious?: boolean;
+  /** Vendor products the record names, at most MAX_PRODUCTS_PER_RECORD (tools.ts). No parser fills it yet. */
+  products?: ProductRef[];
 }
 
 /** Kept separate on purpose: never merge these into one "exploited" flag. */
@@ -63,6 +89,8 @@ export interface SignalRecord {
   firstSeen: string;
   evidenceDate?: string;
   url?: string;
+  /** Vendor products the record names, at most MAX_PRODUCTS_PER_RECORD (tools.ts). No parser fills it yet. */
+  products?: ProductRef[];
 }
 
 export type CountUnit = 'state_residents' | 'individuals' | 'accounts' | 'not_stated' | 'claim';
