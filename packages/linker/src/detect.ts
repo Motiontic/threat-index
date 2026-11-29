@@ -2,6 +2,8 @@
  * Hot-set rule and change detection. D1 holds only the hot set; the full history lives
  * as Parquet in R2 `lake/`. A cold flaw is promoted the moment it becomes hot.
  */
+import type { ChangeKind } from '@ti/core/changes';
+
 export const HOT_SINCE = '2024-01-01';
 export const EPSS_HOT = 0.1;
 
@@ -29,14 +31,7 @@ export function epssBand(score: number): 0 | 1 | 2 | 3 {
   return 3;
 }
 
-export type ChangeKind =
-  | 'newly_exploited'
-  | 'public_exploit'
-  | 'epss_band'
-  | 'fix_released'
-  | 'cvss_change'
-  | 'breach_notice'
-  | 'new_advisory';
+export type { ChangeKind };
 
 export interface Change {
   kind: ChangeKind;

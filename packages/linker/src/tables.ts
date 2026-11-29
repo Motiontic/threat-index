@@ -1,5 +1,5 @@
+import { CHANGE_KINDS } from '@ti/core/changes';
 import type { SignalKind } from '@ti/core/types';
-import type { ChangeKind } from './detect';
 
 /** Every table and column name the linker writes comes from this file, never from record data. */
 export type Row = Record<string, unknown>;
@@ -109,16 +109,8 @@ export const ALIAS_SOURCE = 'alias';
 export const KEV_SOURCE = 'cisa-kev';
 export const CVE_HOME_SOURCE = 'cve-list';
 
-/** The CHECK lists in the migrations (schema.test.ts keeps these equal to them). */
-export const CHANGE_KINDS: readonly ChangeKind[] = [
-  'newly_exploited',
-  'public_exploit',
-  'epss_band',
-  'fix_released',
-  'cvss_change',
-  'breach_notice',
-  'new_advisory',
-];
+/** The CHECK list in the migrations (schema.test.ts keeps it equal to them). Defined in @ti/core/changes. */
+export { CHANGE_KINDS };
 export const SIGNAL_KINDS: readonly SignalKind[] = [
   'exploited_wild',
   'public_exploit',

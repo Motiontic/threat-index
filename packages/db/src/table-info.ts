@@ -42,6 +42,7 @@ const OTHER_RULES: Record<string, WriteRule> = {
   signals: 'keep-first-seen',
   changes: 'insert-ignore',
   affected: 'upsert',
+  tool_terms: 'insert-ignore',
   budget: 'none',
 };
 
@@ -125,6 +126,10 @@ export const WRITE_ORDER: readonly string[] = [
   'advisories',
   'package_advisories',
   'affected',
+  'tools',
+  'tool_names',
+  'tool_vulns',
+  'tool_terms',
 ];
 
 /** The order a call's databases are written in. */

@@ -202,14 +202,14 @@ describe('planWrites grouping, order and duplicates', () => {
 });
 
 describe('planWrites cost', () => {
-  it('counts index writes: an advisories row costs 2, a vulns row 1, a changes row 2', () => {
+  it('counts index writes: an advisories row costs 2, a vulns row 1, a changes row 3 (changes_by_time and changes_alerts)', () => {
     expect(planWrites([adv('1')]).cost).toBe(2);
     expect(planWrites([vuln('1')]).cost).toBe(1);
     expect(
       planWrites([
         { table: 'changes', op: 'upsert', row: { id: 'u', entity_key: 'k', kind: 'epss_band', at: 't' } },
       ]).cost,
-    ).toBe(2);
+    ).toBe(3);
     expect(planWrites([adv('1'), adv('2'), vuln('1')]).cost).toBe(5);
   });
   it('is zero for no rows', () => {

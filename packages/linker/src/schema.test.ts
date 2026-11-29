@@ -18,7 +18,11 @@ const files = (import.meta as unknown as GlobImportMeta).glob('../../db/migratio
   import: 'default',
   eager: true,
 });
-const sql = Object.values(files).join('\n');
+// Sorted by path: each database's migrations run in file order (databases never share a table name).
+const sql = Object.keys(files)
+  .sort()
+  .map((k) => files[k])
+  .join('\n');
 
 interface Col {
   name: string;
@@ -47,49 +51,68 @@ function splitTop(body: string): string[] {
   return parts;
 }
 
-function parseTables(
-  text: string,
-): Map<string, { cols: Col[]; pk: string[]; checks: Map<string, string[]> }> {
-  const out = new Map<string, { cols: Col[]; pk: string[]; checks: Map<string, string[]> }>();
-  const clean = text.replace(/--[^\n]*/g, '');
-  for (const m of clean.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\)\s*(?:WITHOUT ROWID)?\s*;/g)) {
-    const [, name, body] = m as unknown as [string, string, string];
-    const cols: Col[] = [];
-    let pk: string[] = [];
-    const checks = new Map<string, string[]>();
-    for (const part of splitTop(body)) {
-      const tablePk = /^PRIMARY KEY \(([^)]*)\)/.exec(part);
-      if (tablePk) {
-        pk = (tablePk[1] as string).split(',').map((s) => s.trim());
-        continue;
-      }
-      const colName = (/^(\w+)/.exec(part) as RegExpExecArray)[1] as string;
-      const inlinePk = /PRIMARY KEY/.test(part);
-      if (inlinePk) pk = [colName];
-      cols.push({ name: colName, required: (/NOT NULL/.test(part) || inlinePk) && !/DEFAULT/.test(part) });
-      const check = /CHECK \(\w+ IN \(([^)]*)\)\)/.exec(part);
-      if (check)
-        checks.set(
-          colName,
-          [...(check[1] as string).matchAll(/'([^']*)'/g)].map((x) => x[1] as string),
-        );
+type Table = { cols: Col[]; pk: string[]; checks: Map<string, string[]> };
+
+function parseCreate(body: string): Table {
+  const cols: Col[] = [];
+  let pk: string[] = [];
+  const checks = new Map<string, string[]>();
+  for (const part of splitTop(body)) {
+    const tablePk = /^PRIMARY KEY \(([^)]*)\)/.exec(part);
+    if (tablePk) {
+      pk = (tablePk[1] as string).split(',').map((s) => s.trim());
+      continue;
     }
-    out.set(name, { cols, pk, checks });
+    const colName = (/^(\w+)/.exec(part) as RegExpExecArray)[1] as string;
+    const inlinePk = /PRIMARY KEY/.test(part);
+    if (inlinePk) pk = [colName];
+    cols.push({ name: colName, required: (/NOT NULL/.test(part) || inlinePk) && !/DEFAULT/.test(part) });
+    const check = /CHECK \(\w+ IN \(([^)]*)\)\)/.exec(part);
+    if (check)
+      checks.set(
+        colName,
+        [...(check[1] as string).matchAll(/'([^']*)'/g)].map((x) => x[1] as string),
+      );
   }
-  // A rebuilt table (CREATE TABLE x_new ... ALTER TABLE x_new RENAME TO x) replaces the old definition.
-  for (const m of clean.matchAll(/ALTER TABLE (\w+) RENAME TO (\w+)\s*;/g)) {
-    const [, from, to] = m as unknown as [string, string, string];
-    const t = out.get(from);
-    if (!t) throw new Error(`RENAME of unknown table ${from}`);
-    out.set(to, t);
-    out.delete(from);
-  }
-  // Later migrations add columns with ALTER TABLE ... ADD COLUMN, in file order.
-  for (const m of clean.matchAll(/ALTER TABLE (\w+) ADD COLUMN (\w+)([^;]*);/g)) {
-    const [, name, col, rest] = m as unknown as [string, string, string, string];
-    const t = out.get(name);
-    if (!t) throw new Error(`ALTER TABLE on unknown table ${name}`);
-    t.cols.push({ name: col, required: /NOT NULL/.test(rest) && !/DEFAULT/.test(rest) });
+  return { cols, pk, checks };
+}
+
+/**
+ * Applies CREATE TABLE, DROP TABLE, ALTER TABLE ... RENAME TO and ALTER TABLE ... ADD COLUMN in one pass, in
+ * the order they appear, so a table rebuilt through a temporary table (and rebuilt again later) ends as its
+ * final definition.
+ */
+function parseTables(text: string): Map<string, Table> {
+  const out = new Map<string, Table>();
+  const clean = text.replace(/--[^\n]*/g, '');
+  const statement = new RegExp(
+    [
+      'CREATE TABLE (\\w+) \\(([\\s\\S]*?)\\)\\s*(?:WITHOUT ROWID)?\\s*;',
+      'DROP TABLE (?:IF EXISTS )?(\\w+)\\s*;',
+      'ALTER TABLE (\\w+) RENAME TO (\\w+)\\s*;',
+      'ALTER TABLE (\\w+) ADD COLUMN (\\w+)([^;]*);',
+    ].join('|'),
+    'g',
+  );
+  for (const m of clean.matchAll(statement)) {
+    const [, create, body, drop, from, to, addTo, col, rest] = m as unknown as (string | undefined)[];
+    if (create !== undefined) {
+      out.set(create, parseCreate(body as string));
+    } else if (drop !== undefined) {
+      if (!out.delete(drop)) throw new Error(`DROP of unknown table ${drop}`);
+    } else if (from !== undefined) {
+      const t = out.get(from);
+      if (!t) throw new Error(`RENAME of unknown table ${from}`);
+      out.set(to as string, t);
+      out.delete(from);
+    } else {
+      const t = out.get(addTo as string);
+      if (!t) throw new Error(`ALTER TABLE on unknown table ${addTo}`);
+      t.cols.push({
+        name: col as string,
+        required: /NOT NULL/.test(rest as string) && !/DEFAULT/.test(rest as string),
+      });
+    }
   }
   return out;
 }
