@@ -50,7 +50,7 @@ what MTI knows to what a person runs, so they carry more than most features.
 - A product match comes from names in source records and can miss or mismatch. Text never claims to list
   every threat for a product.
 - Learned spellings never overwrite curated ones.
-- In text an agent reads, the feature is called *software*, never *tool*.
+- In text an agent reads, the feature is called _software_, never _tool_.
 
 ## Do not nitpick
 

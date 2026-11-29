@@ -147,6 +147,7 @@ function cpeFields(cpe: string): string[] | null {
   return fields;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
 const CPE_BAD = /[\u0000-\u0020\u007f-\u009f\u2028\u2029:]/;
 
 function cpeParts(cpe: string): { part: string; vendor: string; product: string } | null {
