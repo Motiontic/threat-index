@@ -159,11 +159,13 @@ CREATE TABLE stack_items (
   user_id TEXT NOT NULL,
   tool_key TEXT NOT NULL,               -- product or package tool ID, at most 256 characters
   version TEXT NOT NULL DEFAULT '',     -- as the user wrote it (validVersionText), at most 64 characters
+  id TEXT NOT NULL,                     -- random, opaque, 22 characters (newStackItemId); used in URLs
   created_at TEXT NOT NULL,
   alerts_on INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (user_id, tool_key, version)
 ) WITHOUT ROWID;
 CREATE INDEX stack_items_by_tool ON stack_items (tool_key);
+CREATE UNIQUE INDEX stack_items_by_id ON stack_items (user_id, id);
 
 -- The in-app activity feed, written by notify when a change matches a stack item. Kept 90 days.
 CREATE TABLE stack_events (
@@ -288,15 +290,17 @@ Helpers, each with unit tests:
   - Result:
     - **`hit`** when an `affected` statement covers the version, or `defaultStatus` is `affected` and no
       comparable `unaffected` statement covers it.
-    - **`clear`** only when there is at least one statement, every `affected` statement can be compared and none
-      covers the version, and `defaultStatus` is not `affected`.
+    - **`clear`** only when every `affected` statement can be compared and none covers the version,
+      `defaultStatus` is not `affected`, AND there is evidence about this version: at least one comparable
+      `affected` statement, or a comparable `unaffected` statement that covers the version. A list that holds
+      only `unaffected` or `unknown` statements, none covering the version, gives `unknown`.
     - **`unknown`** otherwise.
   - Tests cover each branch: default affected with an unaffected range; a `custom` type with dotted numbers; a
     `custom` type with text versions; `lessThan: '*'`; an excluded lower bound; `hasChanges`; an affected
     statement that can't be compared next to one that can.
-- **`stackItemId(toolKey, version)`** and **`parseStackItemId(id)`**: base64url of `toolKey + '\n' + version`,
-  at most 512 characters. Parse refuses anything that does not round-trip through `parseToolId` and
-  `validVersionText` (or `''`).
+- **`newStackItemId()`**: 16 random bytes from `crypto.getRandomValues`, base64url without padding
+  (22 characters). **`isStackItemId(s)`**: `^[A-Za-z0-9_-]{22}$`. The ID carries nothing about the tool or
+  version; the API finds the row by `(user_id, id)`.
 - **Limits:** `MAX_TOOL_ID = 256`, `MAX_STACK_ITEMS = 200`, `MAX_TOOL_SEARCH_RESULTS = 20`,
   `MAX_TOOL_THREATS_PAGE = 50`, `STACK_EVENT_DAYS = 90`.
 
@@ -399,7 +403,7 @@ export interface ToolVersionCheckResponse {
   asOf: string;
 }
 export interface StackItem {
-  id: string;                       // stackItemId
+  id: string;                       // stack_items.id (opaque, random)
   tool: ToolHit;
   version: string | null;
   alertsOn: boolean;
@@ -556,3 +560,25 @@ Error codes the later changes must use (so web and MCP can be written against th
 8. `INBOX_TABLES` contains the four advisories tables and neither stack table, shown in a loader test.
 9. No dependency changes, and `pnpm install --frozen-lockfile` passes.
 10. No secret or account ID is added. Wrangler configs use only `${VAR}` placeholders for account values.
+
+## Changes from the first build (round 2)
+
+The first build passed `pnpm build` and the Workers tests. Review found one important problem, caused by this
+spec, and two nits. Fix all three on the same branch:
+
+1. **Stack item IDs are opaque (review r1-01).** The first version made the item ID base64url of the tool ID and
+   version, so the version a user typed travelled in `PATCH` and `DELETE` URLs, against the rule in section 9.
+   - `0006_stack.sql` is not applied anywhere yet, so change it in place: `stack_items` gains
+     `id TEXT NOT NULL` and `CREATE UNIQUE INDEX stack_items_by_id ON stack_items (user_id, id)` (section 2).
+   - Remove `stackItemId` and `parseStackItemId`; add `newStackItemId()` and `isStackItemId()` (section 3), with
+     tests (length, alphabet, two calls differ, refuses a 21- or 23-character string and any `+`, `/` or `=`).
+   - Update the Drizzle mirror (with the new index), `StackItem.id`'s comment, the web guards, the fixture fakes
+     (fixed fake IDs that pass `isStackItemId`), `stackPatch` and `stackRemove` in `api.server.ts`, the schema
+     and privacy tests, and the privacy line refs.
+   - Add to REVIEW.md's new section: an item ID never encodes the tool or the version.
+2. **`clear` needs evidence (review r1-02).** Apply the stricter rule now in section 3: a list with only
+   `unaffected` or `unknown` statements, none covering the version, gives `unknown`. Add tests for that list,
+   for an `unaffected` range that covers the version (gives `clear`), and keep the existing branch tests.
+3. **Privacy line refs (review r1-03).** Each statement cites the exact lines of its table, including its
+   primary key and indexes (`stack_events` through the `stack_events_by_age` index). Recheck every ref after
+   change 1 moves the lines.
