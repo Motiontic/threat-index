@@ -27,7 +27,7 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
       {
         id: 'before-install',
         title: 'Check a package before installing it',
-        why: 'Catch a malicious or exploited version before it reaches your machine, your lockfile or CI.',
+        why: 'Catch a known malicious or exploited version before it reaches your machine, your lockfile or CI.',
         ask: 'Add a library to parse dates. Before installing it, check the exact version with MTI and tell me what you found.',
         tools: ['mti_check_packages'],
         note: 'In Claude Code, /mti:safe-install does this step by step.',
@@ -86,8 +86,8 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
       {
         id: 'briefing',
         title: 'A short threat briefing',
-        why: 'Start the day or a standup with what is newly exploited, without reading feeds.',
-        ask: 'Using MTI, what vulnerabilities were newly exploited in the wild this week? Keep it to the ten that matter most.',
+        why: 'Start the day or a standup with what was most recently reported as exploited, without reading feeds.',
+        ask: 'Using MTI, list the latest vulnerabilities newly reported as exploited in the wild, with the date and source of each.',
         tools: ['mti_latest_threats', 'mti_get_entry'],
       },
     ],
@@ -99,7 +99,7 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
       {
         id: 'watch-deps',
         title: 'Watch your critical dependencies',
-        why: 'Get an email when a package you rely on gets a new problem, instead of finding out from a scan.',
+        why: 'Get an email when a package you rely on, and that MTI already tracks, gets a new problem, instead of finding out from a scan.',
         ask: 'Watch the five most important packages in this project with MTI.',
         tools: ['mti_watch_add', 'mti_watch_list'],
         note: 'MTI can watch a package once it has records for it. Alerts go to your account email if alerts are on (a daily digest by default); change that on your account page.',
@@ -107,7 +107,7 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
       {
         id: 'watch-cve',
         title: 'Follow one issue until it is fixed',
-        why: 'Watch a single CVE or advisory and hear when a fix, an exploit or a score change appears.',
+        why: 'Watch a single CVE or advisory and hear when it is exploited, an exploit or a fix appears, or its exploit prediction jumps.',
         ask: 'Watch CVE-2025-3248 with MTI and tell me what it says today.',
         tools: ['mti_watch_add', 'mti_get_entry'],
       },
@@ -123,6 +123,7 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
         why: 'See a company’s public breach history while you review a supplier or a new tool.',
         ask: 'Has Okta had any data breaches? Use MTI and list them with dates and sources.',
         tools: ['mti_search_breaches'],
+        note: 'MTI lists the breach notices its sources report; no result does not mean no breach.',
       },
       {
         id: 'ai-incidents',
@@ -144,13 +145,13 @@ export const USE_CASE_GROUPS: readonly UseCaseGroup[] = [
         why: 'Pull a long history for a review or a report: a CVE’s timeline, a package’s advisories, recent additions to the exploited list.',
         ask: 'Using MTI’s deep query, list the CVEs added to the known-exploited list in the last 30 days.',
         tools: ['mti_deep_query'],
-        note: 'Deep queries run as MCP tasks, which Claude Code supports; not every agent does.',
+        note: 'This covers CISA’s KEV list. Deep queries run only as MCP tasks: interactive Claude Code supports them, and an agent without task support gets an error.',
       },
       {
         id: 'sources',
         title: 'Show where the data comes from',
         why: 'When you report a finding to a team or an auditor, name its sources and how fresh they are.',
-        ask: 'Which sources does MTI use, and when was each one last updated?',
+        ask: 'Which sources does MTI use, and when did MTI last collect each one?',
         tools: ['mti_list_sources'],
       },
     ],

@@ -11,7 +11,7 @@ export function McpBand({ origin }: { origin: string }) {
       <p>
         MTI has an MCP server. Connect Claude Code, Cursor, Codex, VS Code or another coding agent, and it can
         check a package before installing it, check every package in a project’s lockfiles, and watch packages
-        for new problems.
+        MTI tracks for new problems.
       </p>
       <pre className="code-block">
         <code>{addCommand(origin)}</code>

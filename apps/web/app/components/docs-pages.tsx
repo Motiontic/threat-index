@@ -46,9 +46,9 @@ export function DocsHubPage({ mcp }: { mcp: boolean }) {
       </div>
       <DocsNav mcp={mcp} />
       <p>
-        MTI (Motiontic Threat Index) keeps one record for each public security issue: vulnerabilities,
-        exploits, malicious packages, breaches and AI incidents, with a credit for every source. You can use
-        it on this website or from your coding agent.
+        MTI (Motiontic Threat Index) keeps one record for each security issue its public sources report:
+        vulnerabilities, exploits, malicious packages, breaches and AI incidents, with a credit for every
+        source. You can use it on this website or from your coding agent.
       </p>
       <ul className="docs-cards">
         <li>
@@ -89,10 +89,10 @@ export function PlatformDocsPage({ mcp, sourceCount }: { mcp: boolean; sourceCou
       </div>
       <DocsNav mcp={mcp} />
       <p>
-        MTI collects public security data from {sourceCount} sources every 3 hours and keeps one record for
-        each issue. Each record says whether the issue is exploited in the wild, whether exploit code is
-        public, how severe it is, which package versions it affects and which version fixes it, and credits
-        every source that reported it.
+        MTI collects public security data from up to {sourceCount} sources, each on its own schedule (the
+        busiest every 3 hours), and keeps one record for each issue they report. A record shows what the
+        sources say: whether the issue is exploited in the wild, whether exploit code is public, how severe it
+        is, which package versions it affects and which version fixes it, with a credit for every source.
       </p>
 
       <Section id="search" title="Search">
@@ -114,28 +114,28 @@ export function PlatformDocsPage({ mcp, sourceCount }: { mcp: boolean; sourceCou
       </Section>
 
       <Section id="record" title="Read a record">
-        <p>Each record page has the same parts:</p>
+        <p>
+          A record page opens with a summary and <strong>At a glance</strong>: its severity score (CVSS),
+          whether it is on CISA’s list of known exploited vulnerabilities (KEV), its exploit prediction (EPSS)
+          and when it was published. Signed in, three tabs add more:
+        </p>
         <ul>
-          <li>
-            <strong>At a glance:</strong> its severity score (CVSS), whether it is on CISA’s list of known
-            exploited vulnerabilities (KEV), its exploit prediction (EPSS) and when it was published.
-          </li>
           <li>
             <strong>Evidence:</strong> exploitation in the wild, public exploit code and detections, kept
             apart, each with its source and when it was first seen.
           </li>
           <li>
             <strong>Advisories:</strong> each source’s advisory, with the affected package versions and the
-            fixed version where one is known.
+            fixed version where the source’s licence lets MTI show them; otherwise a link to the source.
           </li>
           <li>
-            <strong>What changed:</strong> when it became exploited, got a public exploit, a fix or a new
-            score.
+            <strong>Changes:</strong> when it became exploited, got a public exploit, a fix or a new score.
           </li>
         </ul>
         <p>
           CVSS measures severity and EPSS is a prediction; neither proves that anyone is exploiting a flaw.
-          The “exploited in the wild” flag does.
+          The “exploited in the wild” flag means a source such as CISA’s KEV list reported real attacks. No
+          flag does not mean no one is exploiting it.
         </p>
       </Section>
 
@@ -153,8 +153,9 @@ export function PlatformDocsPage({ mcp, sourceCount }: { mcp: boolean; sourceCou
           <li>
             Under <strong>More</strong>: the <Link to="/index">A–Z index</Link>,{' '}
             <Link to="/search?type=mal">malicious packages</Link>, attack{' '}
-            <Link to="/techniques">techniques</Link> (ATT&CK, ATLAS, CAPEC), weakness terms (CWE) and the{' '}
-            <Link to="/sources">sources</Link>.
+            <Link to="/techniques?framework=attack&framework=atlas&framework=capec">techniques</Link> (ATT&CK,
+            ATLAS, CAPEC), weakness <Link to="/techniques?framework=cwe">terms</Link> (CWE), these docs and
+            the <Link to="/sources">sources</Link>.
           </li>
         </ul>
       </Section>
@@ -165,7 +166,8 @@ export function PlatformDocsPage({ mcp, sourceCount }: { mcp: boolean; sourceCou
             <Link to="/sign-in">Sign in</Link>.
           </li>
           <li>
-            On a record, choose <strong>Watch</strong>. From a coding agent you can also watch a package.
+            On a record, choose <strong>Watch</strong>. From a coding agent you can also watch a package MTI
+            tracks.
           </li>
           <li>
             On your <Link to="/account">account page</Link>, choose how alerts reach you: instant alerts when
@@ -258,8 +260,8 @@ export function AgentsDocsPage({ ctx }: { ctx: DocsCtx }) {
         ))}
       </dl>
       <p>
-        “Tested” means MTI signed in with that agent and ran a check. The other setups follow each vendor’s
-        documentation; tell us if one does not work.
+        “Tested” means MTI signed in to this server with that agent on 29 November 2026. The other setups
+        follow each vendor’s documentation, which can lag behind its releases.
       </p>
 
       <Table caption="Agents and how they sign in" head={['Agent', 'Sign-in']}>
@@ -299,14 +301,14 @@ export function AgentsDocsPage({ ctx }: { ctx: DocsCtx }) {
         <ul>
           <li>
             mcp-remote is an open-source project that MTI does not maintain. Keep the version pinned (
-            <code>{BRIDGE_VERSION}</code>), as above, so an update cannot change what runs without you
-            choosing it.
+            <code>{BRIDGE_VERSION}</code>), as above, so mcp-remote itself cannot change without you choosing
+            it; npm still resolves its dependencies when it installs.
           </li>
           <li>
-            It signs in with the sign-in file MTI publishes at <code>{ctx.bridgeDoc}</code>, which allows only
-            port {BRIDGE_PORT} on your own machine. Keep that port free.
+            It signs in with the sign-in file MTI publishes at <code>{ctx.bridgeDoc}</code>, which names port{' '}
+            {BRIDGE_PORT} on your own machine as its return address. Keep that port free.
           </li>
-          <li>It stores your sign-in in ~/.mcp-auth.</li>
+          <li>It stores your sign-in tokens, unencrypted, in ~/.mcp-auth.</li>
         </ul>
       </Section>
 
@@ -324,7 +326,6 @@ export function AgentsDocsPage({ ctx }: { ctx: DocsCtx }) {
 // ─── /docs/mcp/use-cases ────────────────────────────────────────────────────────────────────────────────
 
 export function UseCasesPage() {
-  const total = USE_CASE_COUNT;
   return (
     <div className="prose-page">
       <div className="page-head">
@@ -332,8 +333,8 @@ export function UseCasesPage() {
       </div>
       <DocsNav mcp />
       <p>
-        {total} ways to use MTI’s MCP server, each with a prompt to paste into your agent and the tools it
-        uses. Not connected yet? <Link to="/docs/mcp/agents">Set up your agent</Link>.
+        {USE_CASE_COUNT} ways to use MTI’s MCP server, each with a prompt to paste into your agent and the
+        tools it uses. Not connected yet? <Link to="/docs/mcp/agents">Set up your agent</Link>.
       </p>
       <nav className="chips" aria-label="Use case groups">
         {USE_CASE_GROUPS.map((g) => (
