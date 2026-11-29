@@ -144,7 +144,7 @@ describe('callApi', () => {
 });
 
 describe('skeleton', () => {
-  it('lists the 13 tools in the fixed order', () => {
+  it('lists the 19 tools in the fixed order', () => {
     expect([...TOOL_ORDER]).toEqual([
       'mti_check_packages',
       'mti_check_sbom',
@@ -158,6 +158,12 @@ describe('skeleton', () => {
       'mti_watch_add',
       'mti_watch_remove',
       'mti_watch_list',
+      'mti_search_software',
+      'mti_get_software',
+      'mti_stack_add',
+      'mti_stack_remove',
+      'mti_stack_list',
+      'mti_stack_activity',
       'mti_deep_query',
     ]);
   });

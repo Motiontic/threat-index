@@ -63,6 +63,8 @@ export type ToolAnswer =
 export interface ToolDef<A> {
   name: ToolName;
   enabled: true;
+  /** Listed and callable only when this feature's switch is on (`TOOLS_ENABLED` for 'tools'). */
+  feature?: 'tools';
   title: string;
   description: string;
   inputSchema: JsonSchema;

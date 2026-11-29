@@ -30,6 +30,8 @@
   ],
   "vars": {
     "TI_ENV": "production",
+    // TOOLS_ENABLED: "1" lists the software registry and My Stack tools; anything else leaves them out.
+    "TOOLS_ENABLED": "0",
     "MCP_RESOURCE_URL": "https://mti.motiontic.com/mcp",
     "CLERK_ISSUER": "${TI_CLERK_ISSUER}",
     "MCP_ALLOWED_ORIGINS": "",
@@ -53,6 +55,7 @@
       ],
       "vars": {
         "TI_ENV": "staging",
+        "TOOLS_ENABLED": "1",
         "MCP_RESOURCE_URL": "${TI_APP_URL_STAGING}/mcp",
         "CLERK_ISSUER": "${TI_CLERK_ISSUER_STAGING}",
         "MCP_ALLOWED_ORIGINS": "",

@@ -1,4 +1,4 @@
-import { enabledTools, TOOL_ORDER, type ToolName } from './tools';
+import { enabledTools, TOOL_ORDER, type ToolName, type ToolSwitches, toolsOn } from './tools';
 
 /** One fixed line per tool. A line appears only when its tool is enabled in this deploy. */
 const TOOL_LINES: Record<ToolName, string> = {
@@ -15,6 +15,13 @@ const TOOL_LINES: Record<ToolName, string> = {
   mti_watch_add: 'watch a package or product for new problems.',
   mti_watch_remove: 'stop watching one.',
   mti_watch_list: 'what is being watched.',
+  mti_search_software: 'find software (a vendor product or a package) by name.',
+  mti_get_software:
+    'the known vulnerabilities, exploitation signals and breaches for one piece of software, and whether a version is named.',
+  mti_stack_add: 'add software, with a version if known, to My Stack.',
+  mti_stack_remove: 'remove software from My Stack.',
+  mti_stack_list: 'the software in My Stack.',
+  mti_stack_activity: 'recent changes that touch software in My Stack.',
   mti_deep_query:
     'a long history query (CVE history, package advisories, EPSS history, company breaches, KEV additions); runs only as a task.',
 };
@@ -47,5 +54,15 @@ export function instructionsFor(names: readonly string[]): string {
   return `${HEAD}${lines.join('\n')}\n\n${SKILLS}\n`;
 }
 
-/** Built once at module load. Under 4,096 characters with every tool enabled. */
-export const INSTRUCTIONS = instructionsFor(enabledTools().map((t) => t.name));
+const memo = new Map<boolean, string>();
+
+/** The instructions for this deploy's switches. Computed once per switch value. Under 4,096 characters with every tool enabled. */
+export function instructions(env: ToolSwitches): string {
+  const on = toolsOn(env);
+  let text = memo.get(on);
+  if (text === undefined) {
+    text = instructionsFor(enabledTools(env).map((t) => t.name));
+    memo.set(on, text);
+  }
+  return text;
+}

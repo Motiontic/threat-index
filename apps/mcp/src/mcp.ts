@@ -305,7 +305,7 @@ export async function handleMcp(request: Request, env: Env, ctx: ExecutionContex
     const hdr = request.headers.get('mcp-name');
     if (hdr !== null && decodeMcpName(hdr) !== params.name) return refuse(400, -32020);
   }
-  log.toolsHash = await toolsHash();
+  log.toolsHash = await toolsHash(env);
 
   // Requests the SDK cannot answer (MCP Tasks) are answered here; everything else goes on to the SDK.
   const nameHeader = request.headers.get('mcp-name');
