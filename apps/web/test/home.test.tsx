@@ -49,12 +49,12 @@ const EMPTY: HomeResponse = {
   },
   changes: [],
 };
-const homeHtml = (home: HomeResponse | null) =>
+const homeHtml = (home: HomeResponse | null, mcp = false) =>
   render(
     <Home
-      {...({ loaderData: { origin: 'https://x.test', home, sourceCount: 55 } } as unknown as ComponentProps<
-        typeof Home
-      >)}
+      {...({
+        loaderData: { origin: 'https://x.test', home, sourceCount: 55, mcp },
+      } as unknown as ComponentProps<typeof Home>)}
     />,
   );
 
@@ -105,6 +105,18 @@ describe('home page', () => {
       expect(html).not.toContain(gone);
     expect(html).toContain('tile-count">0');
     expect(html).toContain('Coming soon');
+  });
+
+  it('names the MCP server in the hero, links its docs and shows the add command, while MCP is on', () => {
+    const html = homeHtml(null, true);
+    const hero = html.slice(html.indexOf('class="hero"'), html.indexOf('</section>'));
+    expect(hero).toContain('class="hero-mcp" href="/docs/mcp"');
+    expect(hero).toContain('Through its MCP server');
+    expect(html).toContain('claude mcp add --transport http mti https://x.test/mcp');
+  });
+
+  it('says nothing about MCP while it is off', () => {
+    expect(homeHtml(null, false)).not.toContain('MCP');
   });
 
   it('still renders the hero and search when the API is down', () => {

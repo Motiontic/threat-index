@@ -27,7 +27,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
   return buildMeta({
     title: HOME_TITLE,
     description:
-      'Search one record of public vulnerabilities, exploited-in-the-wild flags, breaches and AI incidents, with every source credited.',
+      'Search one record of public vulnerabilities, exploits, malicious packages and breaches, with every source credited. Coding agents can check packages through its MCP server.',
     path: '/',
     origin: loaderData.origin,
   });
@@ -162,18 +162,28 @@ export default function Home({ loaderData }: Route.ComponentProps) {
   return (
     <div className="stack">
       <section className="hero">
-        <p className="live">
-          <i aria-hidden="true" />
-          {sourceCount
-            ? `Updated every 3 hours from ${sourceCount} public sources`
-            : 'Updated every 3 hours from public sources'}
-        </p>
+        <div className="hero-pills">
+          <p className="live">
+            <i aria-hidden="true" />
+            {sourceCount
+              ? `Updated every 3 hours from ${sourceCount} public sources`
+              : 'Updated every 3 hours from public sources'}
+          </p>
+          {mcp ? (
+            <Link className="hero-mcp" to="/docs/mcp">
+              <b>New</b> MTI’s MCP server for coding agents <span aria-hidden="true">→</span>
+            </Link>
+          ) : null}
+        </div>
         <h1>
           Every vulnerability, exploit and breach, <em>as it happens.</em>
         </h1>
         <p className="lede">
           {PRODUCT_INTRO}, keeps one record for each public security issue, with the exploited-in-the-wild
           flag and a credit for every source that reported it.
+          {mcp
+            ? ' Through its MCP server, Claude Code, Cursor, Codex and other coding agents can check a package against it before installing it.'
+            : ''}
         </p>
         <SearchForm large />
         <div className="chips sugg">
