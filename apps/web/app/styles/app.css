@@ -800,6 +800,33 @@ a.pill,
   font-size: 13px;
   color: var(--ink-2);
 }
+.hero-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.hero-mcp {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 30px;
+  padding: 0 12px 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 13px;
+  transition: background-color 0.15s var(--e-out);
+}
+.hero-mcp b {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-ink);
+  color: var(--on-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
 .live i {
   width: 7px;
   height: 7px;
