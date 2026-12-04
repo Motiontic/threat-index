@@ -26,6 +26,7 @@ const watch = (method: McpRoute['method'], pattern: string): McpRoute => ({
 export const MCP_ROUTES: readonly McpRoute[] = [
   read('GET', '/v1/search'),
   read('GET', '/v1/entries/:id'),
+  read('GET', '/v1/fixes'),
   read('GET', '/v1/home'),
   read('GET', '/v1/breaches'),
   read('GET', '/v1/breaches/:key'),

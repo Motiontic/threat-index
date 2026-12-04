@@ -35,6 +35,11 @@ export const MCP_TOOLS: readonly McpToolDoc[] = [
     does: 'A long history query: CVE history, package advisories, EPSS history, company breaches, KEV additions. Runs only as an MCP task.',
     scope: 'mti:read',
   },
+  {
+    name: 'mti_find_fixes',
+    does: 'The commits that fixed known vulnerabilities, from OSV and GitHub Advisory records, by date, ecosystem, confidence or ID.',
+    scope: 'mti:read',
+  },
 ];
 
 /** The tools the docs page lists: those behind the software switch only when it is on. */

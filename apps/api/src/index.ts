@@ -10,6 +10,7 @@ import adminOps from './routes/admin-ops';
 import breaches from './routes/breaches';
 import deepQuery from './routes/deep-query';
 import entries from './routes/entries';
+import fixes from './routes/fixes';
 import health from './routes/health';
 import home from './routes/home';
 import incidents from './routes/incidents';
@@ -66,6 +67,7 @@ export function createApp(clerk: MiddlewareHandler<AppEnv> = clerkMiddleware()) 
     search,
     tools,
     entries,
+    fixes,
     indexLetter,
     sources,
     breaches,

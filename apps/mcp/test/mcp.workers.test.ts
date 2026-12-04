@@ -144,7 +144,7 @@ describe('callApi', () => {
 });
 
 describe('skeleton', () => {
-  it('lists the 19 tools in the fixed order', () => {
+  it('lists the 20 tools in the fixed order', () => {
     expect([...TOOL_ORDER]).toEqual([
       'mti_check_packages',
       'mti_check_sbom',
@@ -165,9 +165,10 @@ describe('skeleton', () => {
       'mti_stack_list',
       'mti_stack_activity',
       'mti_deep_query',
+      'mti_find_fixes',
     ]);
   });
-  it('keeps a stub for each tool that is not built here, and enables the twelve that are', async () => {
+  it('keeps a stub for each tool that is not built here, and enables the thirteen that are', async () => {
     const built = [
       'mti_check_packages',
       'mti_get_entry',
@@ -181,6 +182,7 @@ describe('skeleton', () => {
       'mti_watch_add',
       'mti_watch_remove',
       'mti_watch_list',
+      'mti_find_fixes',
     ];
     for (const name of TOOL_ORDER) {
       const mod = (await import(`../src/tools/${name}.ts`)) as { tool: { name: string; enabled: boolean } };

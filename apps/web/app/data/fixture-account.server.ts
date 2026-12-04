@@ -321,6 +321,7 @@ export function fixtureFullEntry(e: FixtureEntry, preview: EntryFull): EntryFull
         ? [{ kind: 'kev_added', new: e.kev_added, at: `${e.kev_added}T06:00:00Z`, source: 'cisa-kev' }]
         : []),
     ],
+    fixCommits: [],
   };
 }
 

@@ -13,8 +13,8 @@ const SOFTWARE = [
 ] as const;
 
 describe('the TOOLS_ENABLED switch', () => {
-  it('has 19 names, and the six new ones are disabled stubs', () => {
-    expect(TOOL_ORDER).toHaveLength(19);
+  it('has 20 names, and the six new ones are disabled stubs', () => {
+    expect(TOOL_ORDER).toHaveLength(20);
     expect(TOOL_ORDER.slice(12, 18)).toEqual([...SOFTWARE]);
     for (const n of SOFTWARE) expect(TOOLS[n]).toEqual({ name: n, enabled: false });
   });
@@ -22,7 +22,7 @@ describe('the TOOLS_ENABLED switch', () => {
     for (const env of [{}, { TOOLS_ENABLED: '0' }, { TOOLS_ENABLED: '1' }]) {
       const names = enabledTools(env).map((t) => t.name);
       for (const n of SOFTWARE) expect(names).not.toContain(n);
-      expect(names).toHaveLength(12);
+      expect(names).toHaveLength(13);
     }
   });
   it('a tool with feature "tools" is listed only when the switch is "1", and instructions and hash follow', async () => {
