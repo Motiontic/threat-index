@@ -215,13 +215,19 @@ describe('derive fix_commits (AC8)', () => {
     expect(after.map((x) => x.confidence)).toEqual(['high']);
   });
 
-  // protects=R3 (review): first_seen is taken just before the write, not when the message started;
-  // fails_when=first_seen predates the derive; no_claim=D1 commit latency after the write.
+  // protects=R3 (review): first_seen and changed_at come from the clock read just before the write, not from
+  // when the message started; fails_when=a derive stamps any other time; no_claim=D1 commit latency.
   it('stamps first_seen from the clock read at write time', async () => {
-    const before = new Date().toISOString();
-    await load([ref({ vuln_key: 'CVE-2026-7' })]);
+    await env.DB_ADVISORIES.prepare(
+      "INSERT INTO fix_refs (source, source_id, repo, ref, vuln_key, kind, record_modified) VALUES ('osv', 'PYSEC-7', ?1, ?2, 'CVE-2026-7', 'ref_fix', 'm')",
+    )
+      .bind(REPO, sha('c'))
+      .run();
+    const dbs = databasesFromEnv(env as unknown as Record<string, unknown>);
+    const at = new Date('2030-01-02T03:04:05.000Z');
+    await deriveFixCommitsFor(dbs, ['CVE-2026-7'], () => at);
     const row = (await commits()).find((x) => x.vuln_key === 'CVE-2026-7');
-    expect(String(row?.first_seen) >= before).toBe(true);
-    expect(row?.changed_at).toBe(row?.first_seen);
+    expect(row?.first_seen).toBe(at.toISOString());
+    expect(row?.changed_at).toBe(at.toISOString());
   });
 });

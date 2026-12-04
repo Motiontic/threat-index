@@ -115,7 +115,11 @@ export function githubStopFor(status: number, headers: Headers, now: Date, body?
   return { until: new Date(until).toISOString(), reason: last.reason };
 }
 
-/** Rows a reservation can write: the hour row (first request of the hour) and its count. */
+/**
+ * Rows a reservation can write: the hour row (first request of the hour) and its count. Counted even when the
+ * reservation is refused (a slight overcount, at most two units per refused call): http.ts stops asking once
+ * a request is refused, since the step fails with `github-budget`.
+ */
 const RESERVE_WRITES = 2;
 
 /**

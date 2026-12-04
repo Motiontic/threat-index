@@ -82,10 +82,16 @@ export async function deriveFixCommitsFor(
   if (!db) throw new Error('fix commits: ti_advisories is missing');
   let pending: readonly string[] = vulnKeys;
   while (pending.length > 0) {
-    if (result.rounds >= MAX_DERIVE_ROUNDS)
-      throw new Error(`fix commits: ${pending.length} keys still changing after ${MAX_DERIVE_ROUNDS} rounds`);
+    if (result.rounds >= MAX_DERIVE_ROUNDS) {
+      // One last read-only round: the last write may already have settled the rows.
+      const check = await deriveRound(db, dbs, pending, clock, false);
+      if (check.written.length === 0) break;
+      throw new Error(
+        `fix commits: ${check.written.length} keys still changing after ${MAX_DERIVE_ROUNDS} rounds`,
+      );
+    }
     result.rounds++;
-    const round = await deriveRound(db, dbs, pending, clock);
+    const round = await deriveRound(db, dbs, pending, clock, true);
     result.upserts += round.upserts;
     result.deletes += round.deletes;
     // Only keys that were written can have been raced; the others already match the stored fix_refs.
@@ -99,6 +105,7 @@ async function deriveRound(
   dbs: DatabaseMap,
   vulnKeys: readonly string[],
   clock: () => Date,
+  write: boolean,
 ): Promise<{ upserts: number; deletes: number; written: string[] }> {
   const out = { upserts: 0, deletes: 0, written: [] as string[] };
   const plans: Array<{ key: string; upserts: FixCommitRow[]; deletes: object[] }> = [];
@@ -123,6 +130,7 @@ async function deriveRound(
     }
   }
   if (plans.length === 0) return out;
+  if (!write) return { ...out, written: plans.map((p) => p.key) };
   const now = clock();
   const at = now.toISOString();
   const writes: InboxRow[] = [];
