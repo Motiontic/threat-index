@@ -49,7 +49,7 @@ export function isGithubUrl(url: string): boolean {
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    const host = u.hostname.toLowerCase().replace(/\.$/, '');
+    const host = u.hostname.toLowerCase().replace(/\.+$/, '');
     return GITHUB_HOSTS.has(host) || GITHUB_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
   } catch {
     return false;

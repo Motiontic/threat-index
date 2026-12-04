@@ -13,7 +13,7 @@ const CASELESS_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org']);
 
 /** Names that resolve only inside a network (S1, security review): never a public repo, never shown. */
 const INTERNAL_HOST =
-  /(^|\.)(internal|local|localhost|localdomain|lan|home|corp|intranet|test|invalid|example|onion)$/;
+  /(^|\.)(internal|local|localhost|localdomain|lan|home|corp|intranet|test|invalid|example|onion|arpa|alt)$/;
 
 /**
  * The canonical form of a repository URL: https, lower-case host without `www.`, no `.git`, trailing `/`, query or

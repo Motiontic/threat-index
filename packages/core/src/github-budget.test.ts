@@ -137,6 +137,7 @@ describe('constants and hosts', () => {
       'https://codeload.github.com/a/b/tar.gz/x',
       'https://API.GitHub.com/x',
       'https://github.com./a/b',
+      'https://github.com../a/b',
       'https://gist.github.com/x',
       'https://objects.githubusercontent.com/x',
       'https://gist.githubusercontent.com/x',
