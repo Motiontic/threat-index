@@ -6,13 +6,13 @@ from advisory records MTI already ingests: OSV.dev (`osv`) and the GitHub Adviso
 
 ## Where the rows come from
 
-| Kind | Taken from | Notes |
-|---|---|---|
-| `git_range` | a `GIT` range's `fixed` event | 40-hex SHAs only |
-| `ref_fix` | a `FIX` reference that is a commit link | GitHub, GitLab (any host), Bitbucket |
-| `ref_web` | a `WEB` reference that is a commit link | |
-| `ref_other` | any other reference type that is a commit link | `INTRODUCED` links are skipped |
-| `pr` | a GitHub pull request or GitLab merge request link | |
+| Kind        | Taken from                                         | Notes                                |
+| ----------- | -------------------------------------------------- | ------------------------------------ |
+| `git_range` | a `GIT` range's `fixed` event                      | 40-hex SHAs only                     |
+| `ref_fix`   | a `FIX` reference that is a commit link            | GitHub, GitLab (any host), Bitbucket |
+| `ref_web`   | a `WEB` reference that is a commit link            |                                      |
+| `ref_other` | any other reference type that is a commit link     | `INTRODUCED` links are skipped       |
+| `pr`        | a GitHub pull request or GitLab merge request link |                                      |
 
 Each record's links are kept in `fix_refs` (one row per record, repo and ref). The loader derives
 `fix_commits` (one row per vulnerability, repo and ref) from every record that names the same commit.
@@ -21,11 +21,11 @@ bitbucket.org), so the same commit named by two sources joins.
 
 ## Confidence
 
-| Confidence | When |
-|---|---|
-| `high` | named by a `GIT` range, or by two or more distinct records |
-| `medium` | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them |
-| `low` | everything else, and every pull request |
+| Confidence | When                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `high`     | named by a `GIT` range, or by two or more distinct records                               |
+| `medium`   | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them |
+| `low`      | everything else, and every pull request                                                  |
 
 `GET /v1/fixes` returns `medium` and above by default. Treat `low` as a lead to check, not a fix.
 
