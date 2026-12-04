@@ -90,7 +90,7 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
       return;
     }
     // fix_commits follows the chunk's fix_refs. A failure here retries the chunk; every write is idempotent.
-    const fixes = fixKeys.length > 0 ? await deriveFixCommitsFor(dbs, fixKeys, now) : null;
+    const fixes = fixKeys.length > 0 ? await deriveFixCommitsFor(dbs, fixKeys) : null;
     await env.BUCKET.delete(chunkKey);
     log('load_ok', {
       jobId,
@@ -98,7 +98,14 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
       rows: rows.length,
       written: result.written,
       statements: result.statements,
-      ...(fixes ? { fixKeys: fixes.keys, fixUpserts: fixes.upserts, fixDeletes: fixes.deletes } : {}),
+      ...(fixes
+        ? {
+            fixKeys: fixes.keys,
+            fixUpserts: fixes.upserts,
+            fixDeletes: fixes.deletes,
+            fixRounds: fixes.rounds,
+          }
+        : {}),
     });
     msg.ack();
   } catch (err) {

@@ -85,6 +85,7 @@ async function vuln(key: string) {
 beforeEach(async () => {
   await E.DB_ADVISORIES.batch([
     E.DB_ADVISORIES.prepare('DELETE FROM fix_commits'),
+    E.DB_ADVISORIES.prepare('DELETE FROM fix_refs'),
     E.DB_ADVISORIES.prepare("DELETE FROM package_advisories WHERE vuln_key LIKE '%-2098-%'"),
     E.DB_ADVISORIES.prepare("DELETE FROM advisories WHERE vuln_key LIKE '%-2098-%'"),
   ]);
@@ -214,7 +215,7 @@ describe('GET /v1/fixes', () => {
   });
 
   // protects=seenSince filters and sorts by first_seen; kind=pr and kind=any; vuln resolves an alias to its key
-  // and a cold id is looked up as itself; fails_when=any of these returns the wrong rows or order;
+  // a cold id is looked up as itself, and a cold GHSA id through fix_refs; fails_when=any of these returns the wrong rows or order;
   // no_claim=AC9's published ordering (the first test).
   it('seenSince, kind and vuln', async () => {
     await fix({ key: 'CVE-2098-0001', sha: hex(1), firstSeen: '2026-12-03T00:00:00.000Z' });
@@ -238,6 +239,14 @@ describe('GET /v1/fixes', () => {
     const cold = await json(await get('/v1/fixes?vuln=cve-2098-0003'));
     expect(cold.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0003']);
     expect((await json(await get('/v1/fixes?vuln=CVE-2098-9999'))).items).toEqual([]);
+    // A cold GHSA record keyed by its CVE alias is found by its own id (R8, review).
+    await E.DB_ADVISORIES.prepare(
+      "INSERT INTO fix_refs (source, source_id, repo, ref, vuln_key, kind, record_modified) VALUES ('github-advisory-db', 'GHSA-2222-3333-4444', 'https://github.com/acme/lib', ?1, 'CVE-2098-0003', 'ref_fix', 'm')",
+    )
+      .bind(hex(3))
+      .run();
+    const byGhsa = await json(await get('/v1/fixes?vuln=GHSA-2222-3333-4444'));
+    expect(byGhsa.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0003']);
   });
 
   // protects=rows with no published date are paged too (they sort first); fails_when=a NULL-dated row is

@@ -115,6 +115,21 @@ export function githubStopFor(status: number, headers: Headers, now: Date, body?
   return { until: new Date(until).toISOString(), reason: last.reason };
 }
 
+/** Rows a reservation can write: the hour row (first request of the hour) and its count. */
+const RESERVE_WRITES = 2;
+
+/**
+ * The guard's own ti_control writes go through the daily D1 write meter (`budget`, steady priority: counted,
+ * never blocked), in the same batch as the writes they count. The SQL is reserveWrites' steady statement.
+ */
+function meterGuardWrites(db: D1Database, n: number, now: Date): D1PreparedStatement {
+  return db
+    .prepare(
+      'INSERT INTO budget (day, d1_writes) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET d1_writes = d1_writes + excluded.d1_writes',
+    )
+    .bind(utcDay(now), n);
+}
+
 /**
  * Reserves one GitHub request for this UTC hour. False, and nothing counted, while a stop is active or when
  * the hour already has GITHUB_HOURLY_CAP. The check and the count are one UPDATE, so two Workers can never
@@ -131,6 +146,7 @@ export async function reserveGithub(db: D1Database, now: Date = new Date()): Pro
            AND NOT EXISTS (SELECT 1 FROM github_stop WHERE id = 1 AND until > ?3)`,
       )
       .bind(hour, GITHUB_HOURLY_CAP, now.toISOString()),
+    meterGuardWrites(db, RESERVE_WRITES, now),
   ]);
   return (res?.meta.changes ?? 0) > 0;
 }
@@ -173,7 +189,7 @@ export async function recordGithubResponse(
         .bind(stop.until, stop.reason.slice(0, 200), now.toISOString()),
     );
   }
-  if (stmts.length > 0) await db.batch(stmts);
+  if (stmts.length > 0) await db.batch([...stmts, meterGuardWrites(db, stmts.length, now)]);
   return stop;
 }
 

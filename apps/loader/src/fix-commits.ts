@@ -51,23 +51,61 @@ export interface DeriveResult {
   keys: number;
   upserts: number;
   deletes: number;
+  /** Read-derive-write rounds run; more than one means another loader changed the same keys meanwhile. */
+  rounds: number;
 }
 
-/** Recomputes `fix_commits` for these vulnerability keys and writes the difference. */
+/**
+ * Rounds before giving up. Each round reads the current `fix_refs` and `fix_commits`, derives and writes the
+ * difference; the next round checks that nothing changed in between. A round that finds nothing to write ends
+ * the loop, so with no concurrent loader this is one round, or two when there were writes.
+ */
+export const MAX_DERIVE_ROUNDS = 4;
+
+/**
+ * Recomputes `fix_commits` for these vulnerability keys and writes the difference, until a re-read finds
+ * nothing left to write. Loaders run several chunks at once, so another chunk's derive can write a plan read
+ * before this chunk's `fix_refs` landed (or the reverse); checking again after every write means the last
+ * loader to write also re-reads after its own write, so the rows converge on the stored `fix_refs`.
+ * `clock` is read just before each write, so `first_seen` is never earlier than the moment the row can become
+ * visible to a reader (pollers still overlap their `seenSince`; see docs/fix-commits.md).
+ * Throws when the rows have not settled after MAX_DERIVE_ROUNDS; the chunk is then retried.
+ */
 export async function deriveFixCommitsFor(
   dbs: DatabaseMap,
   vulnKeys: readonly string[],
-  now: Date,
+  clock: () => Date = () => new Date(),
 ): Promise<DeriveResult> {
-  const result: DeriveResult = { keys: vulnKeys.length, upserts: 0, deletes: 0 };
+  const result: DeriveResult = { keys: vulnKeys.length, upserts: 0, deletes: 0, rounds: 0 };
   if (vulnKeys.length === 0) return result;
   const db = dbs.ti_advisories;
   if (!db) throw new Error('fix commits: ti_advisories is missing');
-  const at = now.toISOString();
-  const writes: InboxRow[] = [];
+  let pending: readonly string[] = vulnKeys;
+  while (pending.length > 0) {
+    if (result.rounds >= MAX_DERIVE_ROUNDS)
+      throw new Error(`fix commits: ${pending.length} keys still changing after ${MAX_DERIVE_ROUNDS} rounds`);
+    result.rounds++;
+    const round = await deriveRound(db, dbs, pending, clock);
+    result.upserts += round.upserts;
+    result.deletes += round.deletes;
+    // Only keys that were written can have been raced; the others already match the stored fix_refs.
+    pending = round.written;
+  }
+  return result;
+}
+
+async function deriveRound(
+  db: D1Database,
+  dbs: DatabaseMap,
+  vulnKeys: readonly string[],
+  clock: () => Date,
+): Promise<{ upserts: number; deletes: number; written: string[] }> {
+  const out = { upserts: 0, deletes: 0, written: [] as string[] };
+  const plans: Array<{ key: string; upserts: FixCommitRow[]; deletes: object[] }> = [];
   for (let i = 0; i < vulnKeys.length; i += KEYS_PER_QUERY) {
     const part = vulnKeys.slice(i, i + KEYS_PER_QUERY);
     const marks = part.map((_, j) => `?${j + 1}`).join(', ');
+    // One batch is one transaction, so the two reads see the same moment.
     const [refs, stored] = await db.batch<Record<string, unknown>>([
       db.prepare(`SELECT * FROM fix_refs WHERE vuln_key IN (${marks})`).bind(...part),
       db.prepare(`SELECT * FROM fix_commits WHERE vuln_key IN (${marks})`).bind(...part),
@@ -79,19 +117,34 @@ export async function deriveFixCommitsFor(
         key,
         (refsBy.get(key) ?? []) as unknown as FixRefRow[],
         (storedBy.get(key) ?? []) as unknown as FixCommitRow[],
-        at,
+        STAMP,
       );
-      for (const row of plan.upserts) writes.push({ table: 'fix_commits', op: 'upsert', row: { ...row } });
-      for (const row of plan.deletes) writes.push({ table: 'fix_commits', op: 'delete', row: { ...row } });
-      result.upserts += plan.upserts.length;
-      result.deletes += plan.deletes.length;
+      if (plan.upserts.length + plan.deletes.length > 0) plans.push({ key, ...plan });
     }
+  }
+  if (plans.length === 0) return out;
+  const now = clock();
+  const at = now.toISOString();
+  const writes: InboxRow[] = [];
+  for (const p of plans) {
+    for (const row of p.upserts) {
+      // first_seen kept from the stored row stays; a new row and changed_at take the time of this write.
+      const stamped = { ...row, changed_at: at, first_seen: row.first_seen === STAMP ? at : row.first_seen };
+      writes.push({ table: 'fix_commits', op: 'upsert', row: stamped });
+    }
+    for (const row of p.deletes) writes.push({ table: 'fix_commits', op: 'delete', row: { ...row } });
+    out.upserts += p.upserts.length;
+    out.deletes += p.deletes.length;
+    out.written.push(p.key);
   }
   for (let i = 0; i < writes.length; i += MAX_ROWS_PER_CHUNK) {
     await writeRows(dbs, writes.slice(i, i + MAX_ROWS_PER_CHUNK), { priority: 'steady', now });
   }
-  return result;
+  return out;
 }
+
+/** Placeholder time handed to deriveFixCommits; replaced by the clock reading taken just before the write. */
+const STAMP = '\u0000derive';
 
 function group(rows: Record<string, unknown>[]): Map<string, Record<string, unknown>[]> {
   const by = new Map<string, Record<string, unknown>[]>();

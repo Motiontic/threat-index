@@ -31,8 +31,13 @@ bitbucket.org), so the same commit named by two sources joins.
 
 ## Reading fixes
 
-- `GET /v1/fixes?seenSince=<ISO time>` (signed in): new fix rows since your last poll, oldest first, paged by
-  `cursor`. Other filters: `since`, `ecosystem`, `minConfidence`, `kind` (`commit`, `pr`, `any`), `vuln`, `limit`.
+- `GET /v1/fixes?seenSince=<ISO time>` (signed in): new fix rows, oldest `first_seen` first, paged by `cursor`.
+  Other filters: `since`, `ecosystem`, `minConfidence`, `kind` (`commit`, `pr`, `any`), `vuln`, `limit`.
+  **Poll with an overlap:** set `seenSince` to the previous poll's `asOf` minus 10 minutes and drop items you
+  already hold by `(vulnKey, repo, sha or pr)`. A row's `first_seen` is stamped just before it is written, so a
+  row can become visible a moment after a poll whose `asOf` is later than its `first_seen`.
+- `seenSince` finds new rows only. A row whose confidence rises later keeps its `first_seen`, and a removed
+  row simply stops being returned; re-read a vulnerability with `vuln=<id>` when you need its current rows.
 - `GET /v1/entries/:id` (full answer) and `GET /v1/packages/advisories/:id` carry `fixCommits` (at most 20).
 - MCP: `mti_find_fixes`, and `mti_get_entry` shows up to 10 fix commits.
 

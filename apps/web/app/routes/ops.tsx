@@ -81,6 +81,21 @@ export default function Ops({ loaderData }: Route.ComponentProps) {
         <p className="muted">
           Queue operations recorded: {num(b.queueOps)}. R2 class A operations recorded: {num(b.r2ClassA)}.
         </p>
+        {report.github === undefined ? null : report.github === null ? (
+          <p className="muted">GitHub requests: the meter could not be read.</p>
+        ) : (
+          <p>
+            GitHub requests today: {num(report.github.requestsToday)} (busiest hour{' '}
+            {num(report.github.busiestHour)} of {num(report.github.hourlyCap)}).{' '}
+            {report.github.stop ? (
+              <Chip tone="bad">
+                stopped until {when(report.github.stop.until)}: {report.github.stop.reason}
+              </Chip>
+            ) : (
+              'No stop active.'
+            )}
+          </p>
+        )}
       </Panel>
       <Panel title="Queues">
         <Table caption="Queue backlogs" head={['Queue', 'Backlog', 'Oldest message']}>

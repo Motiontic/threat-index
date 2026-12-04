@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { inboxChunkKey, type LoadMessage } from '@ti/core/inbox';
+import { databasesFromEnv } from '@ti/db/write';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consume, type Env } from '../src/consume';
+import { deriveFixCommitsFor } from '../src/fix-commits';
 
 /** SPEC fix-commits, acceptance criteria 6–8: the migration, the inbox boundary and the loader's derive. */
 
@@ -184,5 +186,42 @@ describe('derive fix_commits (AC8)', () => {
     expect((await commits()).map((r) => r.vuln_key)).toEqual(['GHSA-a']);
     await load([ref({ vuln_key: 'CVE-2026-1' })]);
     expect((await commits()).map((r) => r.vuln_key)).toEqual(['CVE-2026-1']);
+  });
+
+  // protects=R1 (review): two loaders deriving the same key at once converge; fails_when=a plan read before
+  // another chunk's fix_refs landed is written last and left in place; no_claim=more than MAX_DERIVE_ROUNDS
+  // writers racing on one key (the chunk then fails and is retried).
+  it('re-reads after writing, so a fix_refs row that lands mid-derive is not lost', async () => {
+    await load([ref({})]);
+    expect((await commits()).map((r) => r.confidence)).toEqual(['medium']);
+    const dbs = databasesFromEnv(env as unknown as Record<string, unknown>);
+    let raced = false;
+    const clock = () => {
+      if (!raced) {
+        raced = true;
+        // Another loader's chunk writes a second source for the same commit between our read and our write.
+        void env.DB_ADVISORIES.prepare(
+          "INSERT INTO fix_refs (source, source_id, repo, ref, vuln_key, kind, ecosystem, published, record_modified) VALUES ('osv', 'PYSEC-9', ?1, ?2, 'CVE-2026-1', 'ref_web', 'PyPI', '2026-11-01T00:00:00Z', 'm')",
+        )
+          .bind(REPO, sha('a'))
+          .run();
+      }
+      return new Date();
+    };
+    await env.DB_ADVISORIES.prepare("UPDATE fix_commits SET confidence = 'low'").run();
+    const r = await deriveFixCommitsFor(dbs, ['CVE-2026-1'], clock);
+    expect(r.rounds).toBeGreaterThanOrEqual(2);
+    const after = await commits();
+    expect(after.map((x) => x.confidence)).toEqual(['high']);
+  });
+
+  // protects=R3 (review): first_seen is taken just before the write, not when the message started;
+  // fails_when=first_seen predates the derive; no_claim=D1 commit latency after the write.
+  it('stamps first_seen from the clock read at write time', async () => {
+    const before = new Date().toISOString();
+    await load([ref({ vuln_key: 'CVE-2026-7' })]);
+    const row = (await commits()).find((x) => x.vuln_key === 'CVE-2026-7');
+    expect(String(row?.first_seen) >= before).toBe(true);
+    expect(row?.changed_at).toBe(row?.first_seen);
   });
 });

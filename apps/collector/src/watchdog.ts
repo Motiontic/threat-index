@@ -153,7 +153,10 @@ async function budgetUse(env: Env, now: Date): Promise<Finding[]> {
 
 /** An active GitHub stop, or an hour today that reached the hourly cap. Both carry today's request count. */
 async function githubUse(env: Env, now: Date): Promise<Finding[]> {
-  const u = await githubUsage(env.DB_CONTROL, now);
+  // A failing GitHub meter read never stops the rest of the watchdog; it is reported as a finding instead.
+  const u = await githubUsage(env.DB_CONTROL, now).catch(() => null);
+  if (!u)
+    return [{ kind: 'budget', subject: 'GitHub meter', detail: 'could not read the GitHub request meter' }];
   const out: Finding[] = [];
   if (u.stop) {
     out.push({

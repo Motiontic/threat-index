@@ -32,6 +32,7 @@ class FakeD1 {
   hours = new Map<string, HourRow>();
   stop: StopRow | null = null;
   statements = 0;
+  metered = 0;
 
   prepare(sql: string) {
     // biome-ignore lint/complexity/noUselessThisAlias: the statement closes over the database
@@ -71,6 +72,10 @@ class FakeD1 {
       const stopped = this.stop !== null && this.stop.until > now;
       if (!row || row.requests + 1 > cap || stopped) return none;
       row.requests++;
+      return one;
+    }
+    if (sql.startsWith('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)')) {
+      this.metered += a[1] as number;
       return one;
     }
     if (sql.startsWith('INSERT INTO github_budget (hour, rate_remaining, rate_limit)')) {
@@ -182,6 +187,26 @@ describe('reserveGithub', () => {
     await guard.record(429, h(), NOW);
     expect(f.stop?.reason).toBe('status 429');
     expect(await guard.reserve(NOW)).toBe(false);
+  });
+});
+
+describe('write meter (R4, review)', () => {
+  // protects=REVIEW.md "D1 writes go through the budget meter": the guard's own ti_control writes are counted;
+  // fails_when=a reservation or a recorded response writes ti_control without adding to `budget`;
+  // no_claim=the real SQL (packages/db/test/github-budget.workers.test.ts runs it in D1).
+  it('counts 2 units per reservation and 1 per recorded row', async () => {
+    const { f, db } = fake();
+    await reserveGithub(db, NOW);
+    expect(f.metered).toBe(2);
+    await recordGithubResponse(
+      db,
+      200,
+      h({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-limit': '5000' }),
+      NOW,
+    );
+    expect(f.metered).toBe(3);
+    await recordGithubResponse(db, 200, h(), NOW);
+    expect(f.metered).toBe(3);
   });
 });
 
