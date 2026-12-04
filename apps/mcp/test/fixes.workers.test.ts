@@ -138,10 +138,13 @@ describe('mti_find_fixes', () => {
     const second = await run('mti_find_fixes', { since: '2024-01-01', cursor: next }, () => ok(page([])));
     expect(new URL(`https://x${second.api.calls[0]!.path}`).searchParams.get('cursor')).toBe('APICURSOR_1');
     const other = await run('mti_find_fixes', { since: '2025-01-01', cursor: next }, () => ok(page([])));
-    expect(other.result.isError).toBe(true);
+    // A bad cursor is a JSON-RPC -32602 naming the field, as for every cursor tool (cursor.workers.test.ts).
+    expect(other.body.error.code).toBe(-32602);
+    expect(other.body.error.data.field).toBe('cursor');
     expect(other.api.calls).toHaveLength(0);
     const raw = await run('mti_find_fixes', { cursor: 'APICURSOR_1' }, () => ok(page([])));
-    expect(raw.result.isError).toBe(true);
+    expect(raw.body.error.code).toBe(-32602);
+    expect(raw.api.calls).toHaveLength(0);
   });
 
   // protects=bad input is refused before any API call; fails_when=an unknown ecosystem, a non-id vuln or a
