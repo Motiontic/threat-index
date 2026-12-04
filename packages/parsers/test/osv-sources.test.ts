@@ -28,6 +28,21 @@ describe('osv-ghsa', () => {
       summary: expect.stringContaining('isomorphic-git'),
       severity: 'MODERATE',
       reviewed: true,
+      // Its references: two fix PRs and the two commits they merged (typed WEB, as GHSA types them).
+      fixes: [
+        { repo: 'https://github.com/isomorphic-git/isomorphic-git', pr: 2370, kind: 'pr' },
+        { repo: 'https://github.com/isomorphic-git/isomorphic-git', pr: 2373, kind: 'pr' },
+        {
+          repo: 'https://github.com/isomorphic-git/isomorphic-git',
+          sha: '5c37ea69e9691183fc52d41ba7b6361263e9fedd',
+          kind: 'ref_web',
+        },
+        {
+          repo: 'https://github.com/isomorphic-git/isomorphic-git',
+          sha: '823843d1cd19182df79bc907c767f5bcecb39a0b',
+          kind: 'ref_web',
+        },
+      ],
     });
   });
 

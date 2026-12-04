@@ -1,7 +1,11 @@
 import { type OsvProfile, parseOsv } from './osv';
 
-const PROFILE: OsvProfile = { source: 'github-advisory-db', keep: (id) => id.startsWith('GHSA-') };
+export const GHSA_PROFILE: OsvProfile = {
+  source: 'github-advisory-db',
+  keep: (id) => id.startsWith('GHSA-'),
+  fixes: true,
+};
 
 export function parse(input: unknown) {
-  return parseOsv(input, PROFILE);
+  return parseOsv(input, GHSA_PROFILE);
 }

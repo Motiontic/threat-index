@@ -76,6 +76,22 @@ export interface AdvisoryRecord {
   malicious?: boolean;
   /** Vendor products the record names, at most MAX_PRODUCTS_PER_RECORD (tools.ts). No parser fills it yet. */
   products?: ProductRef[];
+  /** Fix commits and PRs the record names (parsers/src/fixes.ts), at most 50. Absent when none. */
+  fixes?: FixRef[];
+}
+
+/** Where a fix link came from, strongest first: an OSV GIT range, a FIX reference, a WEB reference, any other. */
+export type FixKind = 'git_range' | 'ref_fix' | 'ref_web' | 'ref_other' | 'pr';
+export const FIX_KINDS: readonly FixKind[] = ['git_range', 'ref_fix', 'ref_web', 'ref_other', 'pr'];
+
+export interface FixRef {
+  /** Canonical https repository URL (parsers/src/fixes.ts normaliseRepo). */
+  repo: string;
+  /** Lower-case hex, 7–40 characters. Absent for a PR. */
+  sha?: string;
+  /** PR or merge-request number. Absent for a commit. */
+  pr?: number;
+  kind: FixKind;
 }
 
 /** Kept separate on purpose: never merge these into one "exploited" flag. */
