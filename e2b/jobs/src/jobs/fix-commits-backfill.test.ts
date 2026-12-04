@@ -354,8 +354,10 @@ async function reference(): Promise<Set<RowKey>> {
 
 describe('fix-commits-backfill', () => {
   it('dry run writes only counts.json (and the empty manifest every job ends with)', async () => {
-    // protects=AC12 dry run: counts of the sample, no rows, no state; fails_when=a dry run queues a chunk, writes
-    // state, or miscounts records/refs/units; no_claim=the counts match real OSV data (staging dry run checks that)
+    // protects=AC12 dry run: counts of the sample, no rows, no state; and R6: units include the derived
+    // fix_commits estimate (3 a row sent); fails_when=a dry run queues a chunk, writes state, miscounts
+    // records/refs/units, or counts fix_refs units alone; no_claim=the counts match real OSV data (staging dry run
+    // checks that), or that the derived estimate is exact (it is an estimate; the loader meters the real writes)
     clock = day('2026-12-05');
     const api = seeded();
     const { ctx } = fakeCtx(api);
@@ -372,13 +374,15 @@ describe('fix-commits-backfill', () => {
     expect(c.byEcosystem.PyPI).toMatchObject({ mal: 50, dropped: 20, parseFailures: 0, missing: false });
     expect(c.byEcosystem.npm).toMatchObject({ mal: 50, records: N_GHSA - N_GHSA_DUP });
     expect(c.byEcosystem.Maven).toMatchObject({ missing: true, records: 0 });
-    // 2,400 rows, minus 0 already stored, plus the stale row's delete: 2,401 rows at 2 units.
-    expect(c.writes).toBe(4802);
+    // 2,400 rows, minus 0 already stored, plus the stale row's delete: 2,401 rows at 2 units, plus an estimated
+    // derived fix_commits row at 3 units for each: 5 units a row.
+    expect(c.writes).toBe(2401 * 5);
+    expect(c.derivedUnits).toBe(2401 * 3);
     expect(c.byPass).toEqual({
-      hot: { records: N_PY24 + N_GHSA + N_HOT_BY_KEY, writes: 1600 + 2 + 2000 + 2 * N_HOT_BY_KEY },
-      rest: { records: N_PY19 - N_HOT_BY_KEY + N_GO, writes: 2 * (N_PY19 - N_HOT_BY_KEY) + 2 * N_GO },
+      hot: { records: N_PY24 + N_GHSA + N_HOT_BY_KEY, writes: 5 * (800 + 1 + 1000 + N_HOT_BY_KEY) },
+      rest: { records: N_PY19 - N_HOT_BY_KEY + N_GO, writes: 5 * (N_PY19 - N_HOT_BY_KEY + N_GO) },
     });
-    expect(c.remainingEstimate).toEqual({ units: 4802, days: 5 });
+    expect(c.remainingEstimate).toEqual({ units: 12_005, days: 13 });
     // CVEs published since 2024: the PYSEC GIT-range ones are high, the lone GHSA WEB commits medium.
     expect(c.confidenceSince2024).toEqual({ high: N_PY24, medium: N_GHSA, low: 0, prOnly: 0 });
     expect(c.complete).toBe(true);
@@ -402,8 +406,13 @@ describe('fix-commits-backfill', () => {
     expect(tableKeys(api)).toEqual(EXPECTED);
     const st = state(api);
     expect(st.pass).toBe('done');
-    expect(st.writesToday).toBe(4802);
-    expect(counts(api, J(1))).toMatchObject({ pass: 'done', writes: 4802, remainingEstimate: { units: 0 } });
+    expect(st.writesToday).toBe(12_005);
+    expect(counts(api, J(1))).toMatchObject({
+      pass: 'done',
+      writes: 12_005,
+      derivedUnits: 7203,
+      remainingEstimate: { units: 0 },
+    });
   });
 
   it('a second run writes 0 rows, whether the state says done or was deleted', async () => {
@@ -461,25 +470,38 @@ describe('fix-commits-backfill', () => {
   });
 
   it('killed after its first chunk, then restarted, ends with the same table as an uninterrupted run', async () => {
-    // protects=AC12 kill-and-resume: a run that dies mid-upload leaves no state and no queued rows, and one
-    // that dies after queueing but before its state re-sends harmlessly; fails_when=the restarted fill misses or
-    // duplicates a row; no_claim=behaviour when R2 itself loses a written state object
+    // protects=AC12 kill-and-resume and R5: chunks go up during the walk, a run that dies mid-walk leaves no
+    // state and no queued rows, and one that dies after queueing but before its state re-sends harmlessly;
+    // fails_when=chunks are held until the walk ends, a state is written ahead of the manifest, or the restarted
+    // fill misses or duplicates a row; no_claim=behaviour when R2 itself loses a written state object, or a
+    // `complete` that fails after the state is written (runbook: set `after` back to the logged `from`)
     const ref = await reference();
     clock = day('2026-12-05');
 
-    // Dies uploading its second chunk: the manifest is never written, so nothing was queued.
+    // Dies uploading its second chunk, mid-walk: the manifest is never written, so nothing was queued.
     const api = seeded();
+    const events: string[] = [];
+    const net = network();
+    const watched = (async (input: RequestInfo | URL) => {
+      events.push(`fetch ${String(input)}`);
+      return net.fn(input);
+    }) as typeof fetch;
     const killed: FakeApi = {
       ...api,
       async putObject(key, body, type) {
+        events.push(`put ${key}`);
         if (key === inboxChunkKey(J(20), 1)) throw new Error('killed');
         return api.putObject(key, body, type);
       },
     };
     const { ctx } = fakeCtx(killed);
-    await expect(backfill(job({ id: J(20), kind: KIND }), ctx, deps(), limits(1_000_000))).rejects.toThrow(
-      'killed',
-    );
+    await expect(
+      backfill(job({ id: J(20), kind: KIND }), ctx, deps(watched), limits(1_000_000)),
+    ).rejects.toThrow('killed');
+    // The first chunk (filled in PyPI) went up before the npm zip was fetched: uploads stream with the walk.
+    const firstPut = events.indexOf(`put ${inboxChunkKey(J(20), 0)}`);
+    expect(firstPut).toBeGreaterThan(-1);
+    expect(firstPut).toBeLessThan(events.indexOf(`fetch ${zipUrl('npm')}`));
     expect(api.store.has(inboxChunkKey(J(20), 0))).toBe(true);
     expect(api.store.has(inboxManifestKey(J(20)))).toBe(false);
     expect(api.store.has(STATE_KEY)).toBe(false);
@@ -721,14 +743,18 @@ describe('zip reader', () => {
     expect(crc32(Buffer.from('hello'))).toBe(nodeCrc32('hello'));
   });
 
-  it('refuses zip64, encryption, other methods, oversized entries, too many entries, and bad sizes or CRCs', () => {
+  it('refuses broken zip64, encryption, other methods, oversized entries, too many entries, bad sizes or CRCs', () => {
     // protects=the reader's refusals (SPEC D: clear errors, capped size and count); fails_when=a hostile or
-    // unsupported archive is read instead of refused; no_claim=support for zip64 (OSV's zips do not need it)
+    // unsupported archive is read instead of refused; no_claim=well-formed zip64 reads (src/lib/zip.test.ts)
     const ok = { name: 'a.json', data: '{"id":"A"}' };
+    // A zip64 locator that points at a local header, not at a zip64 end record.
     expect(() => openZip(onDisk(makeZip([ok], { zip64Locator: true })))).toThrow(
-      'zip: zip64 is not supported',
+      'zip: bad zip64 end of central directory',
     );
-    expect(() => openZip(onDisk(makeZip([{ ...ok, size: 0xffffffff }])))).toThrow(/zip64 is not supported/);
+    // A 32-bit sentinel with no zip64 extra field to hold the real value.
+    expect(() => openZip(onDisk(makeZip([{ ...ok, size: 0xffffffff }])))).toThrow(
+      /zip64 extra field is missing or short/,
+    );
     expect(() => openZip(onDisk(makeZip([{ ...ok, flags: 1 }])))).toThrow(
       /encrypted entries are not supported/,
     );

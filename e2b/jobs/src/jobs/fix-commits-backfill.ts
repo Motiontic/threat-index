@@ -23,6 +23,17 @@
  * `fix_commits`. Own daily cap `DAILY_WRITE_CAP` meter units (apart from affected-backfill's), and a run budget
  * of `RUN_BUDGET_MS`.
  *
+ * What the cap counts. Every `fix_refs` row sent costs 2 units (`packageCost`), and the loader then derives
+ * `fix_commits` rows (3 units each) from it. The job cannot see those, so it counts an estimate:
+ * `DERIVED_UNITS_PER_ROW` (3) for every `fix_refs` upsert or delete it sends, as if each one made the loader write
+ * one `fix_commits` row: 5 units a row in all. That is an estimate, not a bound. A derive writes at most one row
+ * per distinct (vuln_key, repo, ref), and only rows whose content changed, so most rows cost less (two records
+ * naming the same commit derive one row); a new commit can also change the confidence of the vuln's other rows
+ * and re-send them, which this estimate does not count. The loader meters what it really writes (`reserveWrites`),
+ * so the shared D1 budget holds either way; the cap only keeps this job to its share. `writes`,
+ * `writesToday`, `remainingEstimate` and the state's `writes` all include the estimate; `derivedUnits` in
+ * `counts.json` is the part of `writes` that is estimate.
+ *
  * Runbook
  * 1. Deploy SPEC parts A and B to staging first, so ongoing runs and this job share one write path.
  * 2. Dry run: `POST /internal/jobs { kind: 'fix-commits-backfill', reason, dryRun: true }`
@@ -37,17 +48,32 @@
  * 5. Re-running after `done` does nothing. To run the whole walk again (records changed upstream), delete
  *    `lake/state/fix-commits-backfill/state.json`; records whose stored rows match write nothing.
  *
- * Recovery. The run writes its chunks and manifest, then `counts.json`, then the state, and logs
- * `state written`. If a run fails after that log line but its chunks were not queued, set that ecosystem's
- * `after` in the state back to the run's logged `from` (and `pass` back if it moved). Every write is an upsert or
- * delete by primary key, so sending a record twice is harmless.
+ * Progress and recovery. Each inbox chunk is uploaded as soon as it holds 500 rows, during the walk, so memory
+ * holds one chunk and the end of a run uploads one chunk at most. At the end the run writes the manifest, then
+ * `counts.json`, then the state, and logs `state written`. The state is written once, at the end, not after each
+ * chunk as SPEC D first said, because of how the job API queues: ti-api reads one manifest per job
+ * (`inbox/<id>/manifest.json`) and queues its chunks only on `complete`, which the runner sends after this
+ * function returns; a job that fails or times out queues nothing. A state written mid-run would point past
+ * chunks that are then never queued if the run dies later. So a run that dies before `state written` loses its
+ * time but no rows: the state still points where it did, and the next run walks the same records again. If a run
+ * fails after `state written` but its chunks were not queued (`complete` failed), set that ecosystem's `after` in
+ * the state back to the run's logged `from` (and `pass` back if it moved). Every write is an upsert or delete by
+ * primary key, so sending a record twice is harmless.
  * Rollback: stop starting the job and delete `lake/state/fix-commits-backfill/`.
  */
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { deriveFixCommits, type FixConfidence, type FixRefRow } from '@ti/core/fix-commits';
 import { isCve, normaliseId } from '@ti/core/ids';
-import { type InboxRow, MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
+import {
+  type InboxChunkRef,
+  type InboxManifest,
+  type InboxRow,
+  inboxChunkKey,
+  inboxManifestKey,
+  MAX_ROWS_PER_CHUNK,
+} from '@ti/core/inbox';
 import { canIngest } from '@ti/core/licence';
 import { jobPrefix } from '@ti/core/r2-keys';
 import { type AdvisoryRecord, FIX_KINDS, type FixKind, type ParsedRecord } from '@ti/core/types';
@@ -60,13 +86,20 @@ import { LANGUAGE_ECOSYSTEMS } from '@ti/parsers/osv';
 import { SOURCE_BY_ID, type SourceConfig } from '@ti/sources/registry';
 import { download } from '../lib/download.ts';
 import { checkEgress, EGRESS_PROBE, GITHUB_PROBE } from '../lib/egress.ts';
-import { writeInboxChunks } from '../lib/inbox.ts';
 import { withScratch } from '../lib/work.ts';
 import { openZip, type ZipEntry, type ZipFile } from '../lib/zip.ts';
 import type { Job, JobContext, JobDeps } from '../types.ts';
 
 const JOB = 'fix-commits-backfill';
 export const DAILY_WRITE_CAP = 300_000;
+/**
+ * Estimated meter units of the `fix_commits` writes the loader derives, per `fix_refs` row sent: one row at 3 units
+ * (row + 2 indexes, SPEC B). See "What the cap counts" above.
+ */
+export const DERIVED_UNITS_PER_ROW = 3;
+/** Units a batch of `fix_refs` writes counts against the cap: their own cost plus the derived estimate. */
+export const writeUnits = (writes: readonly InboxRow[]): number =>
+  packageCost(writes) + DERIVED_UNITS_PER_ROW * writes.length;
 export const RUN_BUDGET_MS = 40 * 60 * 1000;
 export const STATE_KEY = 'lake/state/fix-commits-backfill/state.json';
 export const BULK_BASE = 'https://osv-vulnerabilities.storage.googleapis.com/';
@@ -114,7 +147,7 @@ export interface EcosystemCounts {
   records: number;
   recordsWithFixes: number;
   refs: number;
-  /** Meter units sent (a dry run: units it would send). */
+  /** Meter units sent, derived estimate included (a dry run: units it would send). */
   writes: number;
   /** Parsed but not kept: unreviewed GHSA, a profile that drops the id, a source that may not ingest. */
   dropped: number;
@@ -143,6 +176,8 @@ export interface BackfillCounts {
   /** The state's pass after this run (a dry run: as it was). */
   pass: Pass;
   writes: number;
+  /** Of `writes`: the estimate for the `fix_commits` rows the loader derives (`DERIVED_UNITS_PER_ROW` a row). */
+  derivedUnits: number;
   writesToday: number;
   /** Units and days left. A dry run knows them; a write run only when it reached `done` (0), else null. */
   remainingEstimate: { units: number | null; days: number | null };
@@ -340,6 +375,7 @@ export async function backfill(
     byPass: { hot: { records: 0, writes: 0 }, rest: { records: 0, writes: 0 } },
     pass: state.pass,
     writes: 0,
+    derivedUnits: 0,
     writesToday: state.writesToday,
     remainingEstimate: { units: null, days: null },
     complete: true,
@@ -428,18 +464,25 @@ export async function backfill(
     return dest;
   };
 
-  const chunks: InboxRow[][] = [];
+  // Chunks go up as they fill (see "Progress and recovery"): memory holds one chunk, and the end of a run has at
+  // most one chunk left to upload. Keys are numbered in order, as the API's manifest check requires.
+  const uploaded: InboxChunkRef[] = [];
   let current: InboxRow[] = [];
-  const flush = () => {
-    if (current.length > 0) chunks.push(current);
+  const upload = async () => {
+    if (current.length === 0) return;
+    const rows = current;
     current = [];
+    const key = inboxChunkKey(job.id, uploaded.length);
+    const body = gzipSync(`${rows.map((r) => JSON.stringify(r)).join('\n')}\n`);
+    await ctx.api.putObject(key, body, 'application/gzip');
+    uploaded.push({ key, rows: rows.length });
   };
-  const queue = (rows: InboxRow[]) => {
-    if (current.length + rows.length > MAX_ROWS_PER_CHUNK) flush();
+  const queue = async (rows: InboxRow[]) => {
+    if (current.length + rows.length > MAX_ROWS_PER_CHUNK) await upload();
     // A record never has more rows than a chunk holds in practice (50 fixes plus stale deletes); split if so.
     for (let i = 0; i < rows.length; i += MAX_ROWS_PER_CHUNK) {
       current.push(...rows.slice(i, i + MAX_ROWS_PER_CHUNK));
-      if (current.length >= MAX_ROWS_PER_CHUNK) flush();
+      if (current.length >= MAX_ROWS_PER_CHUNK) await upload();
     }
   };
 
@@ -465,10 +508,12 @@ export async function backfill(
             if (!p) continue;
             const first = !seen.has(p.key);
             tally(p, c);
-            const units = packageCost(fixRefWrites(p.rows, view.get(p.key) ?? []));
+            const writes = fixRefWrites(p.rows, view.get(p.key) ?? []);
+            const units = writeUnits(writes);
             view.set(p.key, p.rows);
             c.writes += units;
             counts.writes += units;
+            counts.derivedUnits += DERIVED_UNITS_PER_ROW * writes.length;
             const pass = counts.byPass[p.hot ? 'hot' : 'rest'];
             if (first) pass.records++;
             pass.writes += units;
@@ -528,7 +573,7 @@ export async function backfill(
               // rows match), and one whose hotness changed between the passes is not missed.
               if (p && (pass === 'rest' || p.hot)) {
                 const writes = fixRefWrites(p.rows, view.get(p.key) ?? []);
-                const cost = packageCost(writes);
+                const cost = writeUnits(writes);
                 if (cost > remaining) {
                   finished = false;
                   break;
@@ -538,8 +583,9 @@ export async function backfill(
                   records++;
                   refs += p.rows.length;
                 }
-                if (writes.length > 0) queue(writes);
+                if (writes.length > 0) await queue(writes);
                 view.set(p.key, p.rows);
+                counts.derivedUnits += DERIVED_UNITS_PER_ROW * writes.length;
                 remaining -= cost;
                 units += cost;
               }
@@ -580,24 +626,26 @@ export async function backfill(
       } else state.pass = 'done';
       ctx.log('pass', { finished: pass, next: state.pass });
     }
+    // The last, partly filled chunk, inside the scratch scope so a failure here leaves no state either.
+    await upload();
   });
-  flush();
 
-  // 6. Chunks and manifest, then counts, then the state.
+  // 6. The manifest (every chunk is up), then counts, then the state.
   if (!dry) {
     state.writesToday += counts.writes;
     counts.pass = state.pass;
     counts.writesToday = state.writesToday;
     if (state.pass === 'done') counts.remainingEstimate = { units: 0, days: 0 };
   }
-  await writeInboxChunks(ctx.api, job.id, chunks, now);
+  const manifest: InboxManifest = { jobId: job.id, createdAt: now().toISOString(), chunks: uploaded };
+  await ctx.api.putObject(inboxManifestKey(job.id), JSON.stringify(manifest), 'application/json');
   await ctx.api.putObject(`jobs/${job.id}/counts.json`, JSON.stringify(counts), 'application/json');
   if (dry) {
     ctx.log('counted', { records: counts.records, units: counts.writes, complete: counts.complete });
     return;
   }
   await ctx.api.putObject(STATE_KEY, JSON.stringify(state), 'application/json');
-  ctx.log('state written', { chunks: chunks.length, units: counts.writes, pass: state.pass });
+  ctx.log('state written', { chunks: uploaded.length, units: counts.writes, pass: state.pass });
 }
 
 /**
