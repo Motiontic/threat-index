@@ -1,5 +1,6 @@
 import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
 import { CADENCE_MS } from '@ti/core/cadence';
+import { githubUsage } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
 import type { OpsReport } from '@ti/core/ops';
 import { readSourceSettings } from '@ti/core/settings';
@@ -70,7 +71,7 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
   const emailRow = await env.DB_USERS.prepare('SELECT sent FROM email_log WHERE day = ?1')
     .bind(day)
     .first<{ sent: number }>();
-  const [overrides, jobsQ, dlqQ, loadQ] = await Promise.all([
+  const [overrides, jobsQ, dlqQ, loadQ, github] = await Promise.all([
     readSourceSettings(
       env.SETTINGS,
       SOURCES.map((s) => s.id),
@@ -78,6 +79,8 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
     queueStats('ti-jobs', env.JOBS),
     queueStats('ti-jobs-dlq', env.JOBS_DLQ),
     queueStats('ti-load', env.LOAD),
+    // A missing or failing GitHub meter never takes /ops down with it.
+    githubUsage(db, now).catch(() => null),
   ]);
 
   const stats = new Map(((perSource?.results ?? []) as unknown as SourceRow[]).map((r) => [r.source_id, r]));
@@ -141,6 +144,7 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       queueOps: b.queue_ops ?? 0,
       r2ClassA: b.r2_class_a ?? 0,
     },
+    github,
     queues: [jobsQ, dlqQ, loadQ],
     jobs: {
       byStatus: counts,

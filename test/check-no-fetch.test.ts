@@ -87,6 +87,23 @@ describe('check-no-fetch', () => {
     expect(RULES).toEqual([
       { dir: 'apps/mcp/src', allowed: ['api.ts', 'auth/jwks.ts'] },
       { dir: 'apps/api/src', allowed: ['lib/clerk-api.ts'] },
+      { dir: 'packages/parsers/src', allowed: [] },
+      { dir: 'packages/linker/src', allowed: [] },
+    ]);
+  });
+
+  // protects=AC15: parser and linker code can never make a request (fix-commit extraction stays offline);
+  // fails_when=a fetch( or a fetch alias under packages/parsers/src or packages/linker/src passes the lint;
+  // no_claim=other request paths (node:http, a fetch passed in as an argument under another name).
+  it('fails on any fetch( under packages/parsers/src or packages/linker/src', () => {
+    const root = repoWith({
+      'packages/parsers/src/fixes.ts': 'export const x = 1;\nawait fetch(u);\n',
+      'packages/linker/src/fixes.ts': 'const f = globalThis.fetch;',
+      'packages/linker/src/ok.ts': '// fetch(u) in a comment is fine\nexport const y = 2;\n',
+    });
+    expect(findViolations(root)).toEqual([
+      { file: 'packages/parsers/src/fixes.ts', line: 2 },
+      { file: 'packages/linker/src/fixes.ts', line: 1 },
     ]);
   });
 });

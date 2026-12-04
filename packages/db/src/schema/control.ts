@@ -63,3 +63,18 @@ export const budget = sqliteTable('budget', {
   r2ClassA: integer('r2_class_a').notNull().default(0),
   emailsSent: integer('emails_sent').notNull().default(0),
 });
+
+/** migrations/control/0003_github_budget.sql. Written only by packages/core/src/github-budget.ts. */
+export const githubBudget = sqliteTable('github_budget', {
+  hour: text('hour').primaryKey(),
+  requests: integer('requests').notNull().default(0),
+  rateRemaining: integer('rate_remaining'),
+  rateLimit: integer('rate_limit'),
+});
+
+export const githubStop = sqliteTable('github_stop', {
+  id: integer('id').primaryKey(),
+  until: text('until').notNull(),
+  reason: text('reason').notNull(),
+  at: text('at').notNull(),
+});

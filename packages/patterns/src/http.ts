@@ -1,3 +1,10 @@
+import {
+  GITHUB_MAX_IN_FLIGHT,
+  type GithubStop,
+  githubStopFor,
+  isGithubUrl,
+  namesSecondaryRateLimit,
+} from '@ti/core/github-budget';
 import type { CredentialName } from '@ti/core/types';
 import { MAX_RETRY_AFTER_SECONDS, PatternError } from './errors';
 import type { PatternContext } from './types';
@@ -55,6 +62,32 @@ interface State {
 }
 const STATES = new WeakMap<PatternContext, State>();
 
+/**
+ * GitHub limits that hold per process (one Worker isolate, one Node process), across every context, with or
+ * without `ctx.githubGuard`: at most GITHUB_MAX_IN_FLIGHT requests at once, and after a 403/429 (or a low
+ * X-RateLimit-Remaining, or a Retry-After) no GitHub request until the stop ends.
+ */
+interface GithubProcessState {
+  active: number;
+  waiters: Array<() => void>;
+  stop: GithubStop | null;
+}
+const GITHUB: GithubProcessState = { active: 0, waiters: [], stop: null };
+/** Bytes of a GitHub 4xx body read to see whether it names a secondary rate limit. Never logged. */
+const GITHUB_ERROR_PEEK_BYTES = 2048;
+
+/** Tests only: forgets the per-process GitHub state (in-flight count and stop). */
+export function resetGithubProcessState(): void {
+  GITHUB.active = 0;
+  GITHUB.waiters = [];
+  GITHUB.stop = null;
+}
+
+/** The per-process GitHub stop, if one is active at `now`. */
+export function githubProcessStop(now: Date): GithubStop | null {
+  return GITHUB.stop && GITHUB.stop.until > now.toISOString() ? GITHUB.stop : null;
+}
+
 function stateOf(ctx: PatternContext): State {
   let st = STATES.get(ctx);
   if (!st) {
@@ -79,6 +112,8 @@ export async function request(
     throw new PatternError('not a valid http(s) URL', 'runtime');
   }
   const st = stateOf(ctx);
+  // GitHub is never waited on and retried: a 403/429 stops GitHub requests instead (github-budget.ts).
+  const send = isGithubUrl(url) ? githubOnce : withRateLimitRetry;
   const perMinute = ctx.source.rateLimit?.perMinute;
   if (perMinute && perMinute > 0) {
     // One at a time, spaced apart.
@@ -91,7 +126,7 @@ export async function request(
       await prev;
       if (st.started) await ctx.wait(Math.ceil(60_000 / perMinute));
       st.started = true;
-      return await withRateLimitRetry(ctx, st, url, origin, opts);
+      return await send(ctx, st, url, origin, opts);
     } finally {
       release();
     }
@@ -99,7 +134,7 @@ export async function request(
   while (st.active >= MAX_PARALLEL) await new Promise<void>((r) => st.waiters.push(r));
   st.active++;
   try {
-    return await withRateLimitRetry(ctx, st, url, origin, opts);
+    return await send(ctx, st, url, origin, opts);
   } finally {
     st.active--;
     st.waiters.shift()?.();
@@ -149,6 +184,110 @@ async function withRateLimitRetry(
   }
 }
 
+/** One attempt, no wait and no retry. Only a non-GitHub hop after a redirect can come back limited here. */
+async function githubOnce(
+  ctx: PatternContext,
+  st: State,
+  url: string,
+  origin: string,
+  opts: RequestOptions,
+): Promise<HttpResult> {
+  const out = await once(ctx, st, url, origin, opts);
+  if (!('limited' in out)) return out;
+  throw new PatternError(`rate limited (${out.limited.status})`, 'rate-limited', {
+    status: out.limited.status,
+    retryAfterSeconds: Math.min(
+      Math.ceil(rateLimitWaitMs(ctx, out.limited.headers) / 1000),
+      MAX_RETRY_AFTER_SECONDS,
+    ),
+  });
+}
+
+/** Waits for one of the GITHUB_MAX_IN_FLIGHT slots; gives up when `signal` aborts. Returns the release. */
+async function githubSlot(signal: AbortSignal): Promise<() => void> {
+  while (GITHUB.active >= GITHUB_MAX_IN_FLIGHT) {
+    if (signal.aborted) {
+      // A free slot this waiter was woken for goes to the next one.
+      if (GITHUB.active < GITHUB_MAX_IN_FLIGHT) GITHUB.waiters.shift()?.();
+      throw signal.reason ?? new Error('aborted');
+    }
+    await new Promise<void>((resolve) => {
+      const wake = () => {
+        const i = GITHUB.waiters.indexOf(wake);
+        if (i > -1) GITHUB.waiters.splice(i, 1);
+        signal.removeEventListener('abort', wake);
+        resolve();
+      };
+      GITHUB.waiters.push(wake);
+      signal.addEventListener('abort', wake, { once: true });
+    });
+  }
+  GITHUB.active++;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    GITHUB.active--;
+    GITHUB.waiters.shift()?.();
+  };
+}
+
+/** Before a GitHub request is sent: refused while a stop is active or when the guard says no. */
+async function githubBefore(ctx: PatternContext): Promise<void> {
+  const now = ctx.now();
+  const stop = githubProcessStop(now);
+  if (stop)
+    throw new PatternError(
+      `github-budget: GitHub requests stopped until ${stop.until} (${stop.reason})`,
+      'github-budget',
+    );
+  if (!ctx.githubGuard) return;
+  let ok: boolean;
+  try {
+    ok = await ctx.githubGuard.reserve(now);
+  } catch (cause) {
+    // Fail closed: no reservation, no request.
+    throw new PatternError('github-budget: could not reserve a GitHub request', 'github-budget', { cause });
+  }
+  if (!ok)
+    throw new PatternError(
+      'github-budget: GitHub request refused (hourly cap reached or stop active)',
+      'github-budget',
+    );
+}
+
+/** After a GitHub response: records it, sets the per-process stop, and fails on a 403/429 (never retried). */
+async function githubAfter(ctx: PatternContext, res: Response): Promise<void> {
+  const status = res.status;
+  let body: string | undefined;
+  if (status >= 400 && status < 500 && res.body)
+    body = (await readBody(res.body, GITHUB_ERROR_PEEK_BYTES, true)).text;
+  const now = ctx.now();
+  const stop = githubStopFor(status, res.headers, now, body);
+  if (stop && (!GITHUB.stop || stop.until > GITHUB.stop.until)) GITHUB.stop = stop;
+  if (ctx.githubGuard) {
+    try {
+      await ctx.githubGuard.record(status, res.headers, now, body);
+    } catch {
+      // The per-process stop above still holds; the shared one is lost for this response.
+      ctx.log('github guard: record failed', { status });
+    }
+  }
+  if (status === 403 || status === 429 || (status >= 400 && namesSecondaryRateLimit(body))) {
+    await res.body?.cancel().catch(() => {});
+    throw new PatternError(
+      `github-budget: GitHub answered ${status}; GitHub requests stopped until ${stop?.until ?? 'the next UTC midnight'}`,
+      'github-budget',
+      { status },
+    );
+  }
+  if (isRateLimited(res)) {
+    // A 503: fail the step without waiting; the queue's own backoff decides when it runs again.
+    await res.body?.cancel().catch(() => {});
+    throw new PatternError(`server error (${status})`, 'server', { status });
+  }
+}
+
 type Once = HttpResult | { limited: { status: number; headers: Headers } };
 
 async function once(
@@ -180,12 +319,25 @@ async function once(
   let url = startUrl;
   let status = 0;
   let bytes = 0;
+  let releaseGithub: (() => void) | null = null;
   try {
     let sendCredential = true;
     for (let hops = 0; ; hops++) {
       if (st.count >= MAX_REQUESTS_PER_STEP)
         throw new PatternError(`more than ${MAX_REQUESTS_PER_STEP} requests in one step`, 'request-budget');
       st.count++;
+      // Every hop to a GitHub host, a redirect target included, holds a slot and a reservation.
+      releaseGithub?.();
+      releaseGithub = null;
+      const github = isGithubUrl(url);
+      if (github) {
+        try {
+          releaseGithub = await githubSlot(controller.signal);
+        } catch (cause) {
+          throw abortOrNetwork(cause);
+        }
+        await githubBefore(ctx);
+      }
       const headers = new Headers({ 'user-agent': ctx.userAgent });
       if (opts.accept) headers.set('accept', opts.accept);
       if (opts.validator) {
@@ -209,6 +361,7 @@ async function once(
         throw abortOrNetwork(cause);
       }
       status = res.status;
+      if (github) await githubAfter(ctx, res);
 
       if (status >= 300 && status < 400 && status !== 304) {
         const loc = res.headers.get('location');
@@ -281,6 +434,7 @@ async function once(
     if (err instanceof PatternError) throw err;
     throw abortOrNetwork(err);
   } finally {
+    releaseGithub?.();
     clearTimeout(timer);
     ctx.signal?.removeEventListener('abort', onAbort);
     const u = new URL(url);

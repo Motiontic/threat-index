@@ -1,5 +1,6 @@
 import { EmailMessage } from 'cloudflare:email';
 import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
+import { githubUsage } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
 import { readSourceSettings, UNKNOWN_FIELDS_PREFIX } from '@ti/core/settings';
 import { SOURCES } from '@ti/sources/registry';
@@ -31,6 +32,7 @@ export async function runWatchdog(env: Env, deps: WatchdogDeps): Promise<Finding
     ...(await droppedSources(env, now)),
     ...(await unknownFields(env, now)),
     ...(await budgetUse(env, now)),
+    ...(await githubUse(env, now)),
     ...(await failedRuns(env, now)),
     ...(await stuckJobs(env, now)),
   ];
@@ -145,6 +147,27 @@ async function budgetUse(env: Env, now: Date): Promise<Finding[]> {
         detail: `${r.emails_sent} of ${EMAIL_DAILY_CAP}`,
       });
     }
+  }
+  return out;
+}
+
+/** An active GitHub stop, or an hour today that reached the hourly cap. Both carry today's request count. */
+async function githubUse(env: Env, now: Date): Promise<Finding[]> {
+  const u = await githubUsage(env.DB_CONTROL, now);
+  const out: Finding[] = [];
+  if (u.stop) {
+    out.push({
+      kind: 'budget',
+      subject: 'GitHub stop',
+      detail: `no GitHub requests until ${u.stop.until} (${u.stop.reason}, set ${u.stop.at}); ${u.requestsToday} requests today`,
+    });
+  }
+  if (u.busiestHour >= u.hourlyCap) {
+    out.push({
+      kind: 'budget',
+      subject: `GitHub requests ${u.day}`,
+      detail: `${u.requestsToday} today; an hour reached the cap of ${u.hourlyCap}`,
+    });
   }
   return out;
 }

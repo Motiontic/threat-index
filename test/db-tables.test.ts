@@ -20,7 +20,7 @@ describe('TABLE_DATABASE', () => {
   }
 
   it('maps every table in every migration exactly once, to its own database', () => {
-    expect(fromSql.length).toBe(39); // +fix_refs, fix_commits (advisories 0006)
+    expect(fromSql.length).toBe(41); // +fix_refs, fix_commits (advisories 0006); +github_budget, github_stop (control 0003)
     expect(new Set(fromSql.map(([t]) => t)).size).toBe(fromSql.length);
     expect(Object.entries(TABLE_DATABASE).sort()).toEqual([...fromSql].sort());
   });

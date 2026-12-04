@@ -80,8 +80,11 @@ const RAISE_ON_TIE: Record<string, readonly string[]> = {
   package_advisories: ['malicious'],
 };
 
-/** Only budget.ts writes the meter and only the API writes accounts. */
-const NEVER_WRITTEN = new Set(['budget']);
+/**
+ * Only budget.ts writes the meter, only github-budget.ts writes the GitHub guard tables, and only the API
+ * writes accounts.
+ */
+const NEVER_WRITTEN = new Set(['budget', 'github_budget', 'github_stop']);
 
 const SCHEMAS: [DatabaseName, Record<string, unknown>][] = [
   ['ti_control', control],

@@ -1,0 +1,236 @@
+/**
+ * GitHub request guard (hard rule). A GitHub ban is very hard to lift, so every request MTI sends to a GitHub
+ * host is reserved here first, in the `github_budget` / `github_stop` tables of ti_control:
+ *
+ *   - at most GITHUB_HOURLY_CAP requests per UTC hour, across every Worker;
+ *   - none at all while a stop is active;
+ *   - a 403 or 429, or a response naming a secondary rate limit, stops every GitHub request until the next UTC
+ *     midnight (a larger Retry-After wins). There is no wait-and-retry;
+ *   - X-RateLimit-Remaining below GITHUB_STOP_AT_REMAINING of the limit stops until X-RateLimit-Reset.
+ *
+ * `packages/patterns/src/http.ts` calls this through `PatternContext.githubGuard` and also keeps at most
+ * GITHUB_MAX_IN_FLIGHT requests in flight per process. These tables are written only here, never by the
+ * generic writer (`NEVER_WRITTEN` in packages/db/src/table-info.ts). To clear a stuck stop, delete the
+ * `github_stop` row.
+ */
+import { utcDay } from './budget';
+
+export const GITHUB_HOURLY_CAP = 1000;
+export const GITHUB_MAX_IN_FLIGHT = 2;
+export const GITHUB_STOP_AT_REMAINING = 0.2;
+
+/** The hosts the guard covers. A request to any other host is not touched. */
+export const GITHUB_HOSTS: ReadonlySet<string> = new Set([
+  'api.github.com',
+  'github.com',
+  'raw.githubusercontent.com',
+  'codeload.github.com',
+]);
+
+/** When a low X-RateLimit-Remaining comes without a usable X-RateLimit-Reset: GitHub's window is one hour. */
+const DEFAULT_RESET_MS = 3_600_000;
+/** No single response can stop GitHub requests for longer than this (a forged or broken header stays bounded). */
+const MAX_STOP_MS = 7 * 86_400_000;
+const SECONDARY = /secondary rate limit|abuse detection/i;
+
+/** True when an error body names GitHub's secondary rate limit (or its older "abuse detection" wording). */
+export function namesSecondaryRateLimit(body: string | undefined): boolean {
+  return body !== undefined && SECONDARY.test(body);
+}
+
+/** True for an http(s) URL on one of GITHUB_HOSTS. Anything unparsable is false. */
+export function isGithubUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && GITHUB_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** The calls http.ts makes. The collector builds one over DB_CONTROL with `githubGuardFor`. */
+export interface GithubGuard {
+  /** False means the request must not be sent. */
+  reserve(now: Date): Promise<boolean>;
+  /** `body` is a short piece of an error response's body, when one was read. */
+  record(status: number, headers: Headers, now: Date, body?: string): Promise<void>;
+}
+
+export interface GithubStop {
+  until: string;
+  reason: string;
+}
+
+/** UTC 'YYYY-MM-DDTHH'. */
+export function utcHour(now: Date): string {
+  return now.toISOString().slice(0, 13);
+}
+
+function nextUtcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+function intHeader(headers: Headers, name: string): number | null {
+  const raw = headers.get(name);
+  if (raw === null || !/^\s*\d+\s*$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** Retry-After as an absolute time: seconds or an HTTP date. Null when absent or unreadable. */
+function retryAfterUntil(headers: Headers, now: Date): Date | null {
+  const raw = headers.get('retry-after');
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (/^\d+$/.test(trimmed)) return new Date(now.getTime() + Math.min(Number(trimmed) * 1000, MAX_STOP_MS));
+  const at = Date.parse(trimmed);
+  return Number.isNaN(at) ? null : new Date(Math.max(at, now.getTime()));
+}
+
+/**
+ * Whether this response stops GitHub requests, and until when. Pure: http.ts uses it for the per-process stop
+ * and `recordGithubResponse` for the shared one. The latest `until` of the rules that apply wins.
+ */
+export function githubStopFor(status: number, headers: Headers, now: Date, body?: string): GithubStop | null {
+  const found: { until: Date; reason: string }[] = [];
+  if (status === 403 || status === 429)
+    found.push({ until: nextUtcMidnight(now), reason: `status ${status}` });
+  else if (namesSecondaryRateLimit(body))
+    found.push({ until: nextUtcMidnight(now), reason: 'secondary rate limit' });
+  const ra = retryAfterUntil(headers, now);
+  if (ra) found.push({ until: ra, reason: `retry-after (status ${status})` });
+  const remaining = intHeader(headers, 'x-ratelimit-remaining');
+  const limit = intHeader(headers, 'x-ratelimit-limit');
+  if (remaining !== null && limit !== null && limit > 0 && remaining < GITHUB_STOP_AT_REMAINING * limit) {
+    const reset = intHeader(headers, 'x-ratelimit-reset');
+    const resetMs =
+      reset !== null && reset * 1000 > now.getTime()
+        ? Math.min(reset * 1000, now.getTime() + MAX_STOP_MS)
+        : now.getTime() + DEFAULT_RESET_MS;
+    found.push({ until: new Date(resetMs), reason: `rate limit remaining ${remaining} of ${limit}` });
+  }
+  if (found.length === 0) return null;
+  const last = found.reduce((a, b) => (b.until.getTime() > a.until.getTime() ? b : a));
+  const until = Math.min(last.until.getTime(), now.getTime() + MAX_STOP_MS);
+  return { until: new Date(until).toISOString(), reason: last.reason };
+}
+
+/**
+ * Reserves one GitHub request for this UTC hour. False, and nothing counted, while a stop is active or when
+ * the hour already has GITHUB_HOURLY_CAP. The check and the count are one UPDATE, so two Workers can never
+ * both take the last slot.
+ */
+export async function reserveGithub(db: D1Database, now: Date = new Date()): Promise<boolean> {
+  const hour = utcHour(now);
+  const [, res] = await db.batch([
+    db.prepare('INSERT INTO github_budget (hour) VALUES (?1) ON CONFLICT (hour) DO NOTHING').bind(hour),
+    db
+      .prepare(
+        `UPDATE github_budget SET requests = requests + 1
+         WHERE hour = ?1 AND requests + 1 <= ?2
+           AND NOT EXISTS (SELECT 1 FROM github_stop WHERE id = 1 AND until > ?3)`,
+      )
+      .bind(hour, GITHUB_HOURLY_CAP, now.toISOString()),
+  ]);
+  return (res?.meta.changes ?? 0) > 0;
+}
+
+/**
+ * Stores the last X-RateLimit-Remaining/Limit seen this hour and, when the response calls for it, sets the
+ * stop. A stop is only ever extended: a later, shorter one never replaces it. Returns the stop this response
+ * asked for, or null.
+ */
+export async function recordGithubResponse(
+  db: D1Database,
+  status: number,
+  headers: Headers,
+  now: Date = new Date(),
+  body?: string,
+): Promise<GithubStop | null> {
+  const stmts: D1PreparedStatement[] = [];
+  const remaining = intHeader(headers, 'x-ratelimit-remaining');
+  const limit = intHeader(headers, 'x-ratelimit-limit');
+  if (remaining !== null && limit !== null) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO github_budget (hour, rate_remaining, rate_limit) VALUES (?1, ?2, ?3)
+           ON CONFLICT (hour) DO UPDATE SET rate_remaining = excluded.rate_remaining,
+             rate_limit = excluded.rate_limit`,
+        )
+        .bind(utcHour(now), remaining, limit),
+    );
+  }
+  const stop = githubStopFor(status, headers, now, body);
+  if (stop) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO github_stop (id, until, reason, at) VALUES (1, ?1, ?2, ?3)
+           ON CONFLICT (id) DO UPDATE SET until = excluded.until, reason = excluded.reason, at = excluded.at
+           WHERE excluded.until > github_stop.until`,
+        )
+        .bind(stop.until, stop.reason.slice(0, 200), now.toISOString()),
+    );
+  }
+  if (stmts.length > 0) await db.batch(stmts);
+  return stop;
+}
+
+/** The guard http.ts calls, over ti_control. */
+export function githubGuardFor(db: D1Database): GithubGuard {
+  return {
+    reserve: (now) => reserveGithub(db, now),
+    record: async (status, headers, now, body) => {
+      await recordGithubResponse(db, status, headers, now, body);
+    },
+  };
+}
+
+export interface GithubUsage {
+  day: string;
+  /** GitHub requests reserved so far this UTC day. */
+  requestsToday: number;
+  /** The most reserved in any one hour today. */
+  busiestHour: number;
+  hourlyCap: number;
+  /** The last X-RateLimit-* GitHub sent today, or null. */
+  rateRemaining: number | null;
+  rateLimit: number | null;
+  /** The active stop, or null. */
+  stop: { until: string; reason: string; at: string } | null;
+}
+
+/** Today's GitHub use and any active stop, for /ops and the watchdog. Read only. */
+export async function githubUsage(db: D1Database, now: Date = new Date()): Promise<GithubUsage> {
+  const day = utcDay(now);
+  const [totals, last, stop] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(requests), 0) AS total, COALESCE(MAX(requests), 0) AS busiest
+         FROM github_budget WHERE substr(hour, 1, 10) = ?1`,
+      )
+      .bind(day),
+    db
+      .prepare(
+        `SELECT rate_remaining, rate_limit FROM github_budget
+         WHERE substr(hour, 1, 10) = ?1 AND rate_limit IS NOT NULL ORDER BY hour DESC LIMIT 1`,
+      )
+      .bind(day),
+    db
+      .prepare('SELECT until, reason, at FROM github_stop WHERE id = 1 AND until > ?1')
+      .bind(now.toISOString()),
+  ]);
+  const t = (totals?.results[0] ?? {}) as { total?: number; busiest?: number };
+  const r = last?.results[0] as { rate_remaining: number | null; rate_limit: number | null } | undefined;
+  const s = stop?.results[0] as { until: string; reason: string; at: string } | undefined;
+  return {
+    day,
+    requestsToday: t.total ?? 0,
+    busiestHour: t.busiest ?? 0,
+    hourlyCap: GITHUB_HOURLY_CAP,
+    rateRemaining: r?.rate_remaining ?? null,
+    rateLimit: r?.rate_limit ?? null,
+    stop: s ? { until: s.until, reason: s.reason, at: s.at } : null,
+  };
+}
