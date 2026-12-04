@@ -1,3 +1,4 @@
+import { normaliseRepo } from '@ti/core/fix-commits';
 import type { FixKind, FixRef } from '@ti/core/types';
 
 /**
@@ -9,16 +10,12 @@ import type { FixKind, FixRef } from '@ti/core/types';
  */
 
 export const MAX_FIXES = 50;
-const MAX_REPO_LENGTH = 300;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 const SHA = '([0-9a-f]{7,40})';
-const PATH_CHARS = /^[A-Za-z0-9._~/-]+$/;
-/** Hosts whose paths are case-insensitive: their repo paths are lower-cased. */
-const CASELESS_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org']);
 
 const RANK: Record<FixKind, number> = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 };
 
@@ -34,68 +31,6 @@ export interface FixSkips {
 }
 
 export const emptySkips = (): FixSkips => ({ badSha: 0, badRepo: 0, introducedRef: 0, overCap: 0 });
-
-/**
- * The canonical form of a repository URL: https, lower-case host without `www.`, no `.git`, trailing `/`, query or
- * fragment. github.com, gitlab.com and bitbucket.org paths are lower-cased. Null when it cannot be one.
- */
-export function normaliseRepo(raw: string): string | null {
-  let s = raw.trim();
-  if (s.length === 0 || s.length > MAX_REPO_LENGTH * 2) return null;
-  s = s
-    .replace(/^git\+/i, '')
-    .replace(/^git:\/\//i, 'https://')
-    .replace(/^http:\/\//i, 'https://');
-  if (!/^https:\/\//i.test(s)) return null;
-  // Dot segments and escapes would be rewritten by URL: refuse them instead of guessing what was meant.
-  if (/\/\.\.?(?=[/?#]|$)|%/.test(s)) return null;
-  let url: URL;
-  try {
-    url = new URL(s);
-  } catch {
-    return null;
-  }
-  if (url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase().replace(/^www\./, '');
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return null;
-  let path = url.pathname
-    .replace(/\/+$/, '')
-    .replace(/\.git$/i, '')
-    .replace(/\/+$/, '');
-  if (
-    !path ||
-    path === '/' ||
-    !PATH_CHARS.test(path) ||
-    path.includes('//') ||
-    /(^|\/)\.\.?(\/|$)/.test(path)
-  )
-    return null;
-  const segments = path.split('/').filter(Boolean);
-  if (CASELESS_HOSTS.has(host)) {
-    path = path.toLowerCase();
-    if (host !== 'gitlab.com' && segments.length !== 2) return null;
-    if (host === 'gitlab.com' && segments.length < 2) return null;
-  }
-  const out = `https://${host}${path}`;
-  return out.length > MAX_REPO_LENGTH ? null : out;
-}
-
-/** The web address of a commit or PR, built by MTI (never copied from a source). */
-export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string {
-  const host = new URL(repo).hostname;
-  const gitlab = host === 'gitlab.com' || host.startsWith('gitlab.');
-  if (ref.sha !== undefined) {
-    if (host === 'github.com') return `${repo}/commit/${ref.sha}`;
-    if (host === 'bitbucket.org') return `${repo}/commits/${ref.sha}`;
-    if (gitlab) return `${repo}/-/commit/${ref.sha}`;
-    return repo;
-  }
-  if (ref.pr !== undefined) {
-    if (host === 'github.com') return `${repo}/pull/${ref.pr}`;
-    if (gitlab) return `${repo}/-/merge_requests/${ref.pr}`;
-  }
-  return repo;
-}
 
 interface Match {
   repo: string;

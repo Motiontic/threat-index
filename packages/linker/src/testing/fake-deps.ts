@@ -1,6 +1,7 @@
 import type { InboxRow } from '@ti/core/inbox';
 import type { SignalRecord } from '@ti/core/types';
 import { AFFECTED_COLUMNS, AFFECTED_KEY, PACKAGE_ADVISORY_COLUMNS } from '../affected';
+import { FIX_REF_COLUMNS, FIX_REF_KEY } from '../fixes';
 import type { LinkDeps } from '../link';
 import { COLUMNS, type LinkTable, PRIMARY_KEYS, pkOf, type Row } from '../tables';
 
@@ -19,16 +20,19 @@ const REQUIRED: Record<LinkTable, readonly string[]> = {
 
 export const NOW = new Date('2026-03-01T12:00:00.000Z');
 
-export type PackageTable = 'package_advisories' | 'affected';
+export type PackageTable = 'package_advisories' | 'affected' | 'fix_refs';
 const PKG_KEYS: Record<PackageTable, readonly string[]> = {
   package_advisories: ['source', 'source_id'],
   affected: AFFECTED_KEY,
+  fix_refs: FIX_REF_KEY,
 };
 const PKG_COLUMNS: Record<PackageTable, readonly string[]> = {
   package_advisories: PACKAGE_ADVISORY_COLUMNS,
   affected: AFFECTED_COLUMNS,
+  fix_refs: FIX_REF_COLUMNS,
 };
-const isPkg = (t: string): t is PackageTable => t === 'package_advisories' || t === 'affected';
+const isPkg = (t: string): t is PackageTable =>
+  t === 'package_advisories' || t === 'affected' || t === 'fix_refs';
 const pkKey = (t: PackageTable, row: Row) => JSON.stringify(PKG_KEYS[t].map((c) => row[c]));
 
 export interface Fake {
@@ -48,7 +52,7 @@ export function makeFake(): Fake {
   const tables = Object.fromEntries(
     (Object.keys(COLUMNS) as LinkTable[]).map((t) => [t, new Map<string, Row>()]),
   ) as Fake['tables'];
-  const pkg: Fake['pkg'] = { package_advisories: new Map(), affected: new Map() };
+  const pkg: Fake['pkg'] = { package_advisories: new Map(), affected: new Map(), fix_refs: new Map() };
   const reads: Fake['reads'] = [];
   const coldCalls: string[] = [];
   const cold = new Map<string, Row>();

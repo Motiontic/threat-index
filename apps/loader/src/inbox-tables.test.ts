@@ -74,3 +74,28 @@ it('the loader allows the four software-registry tables and neither stack table'
     expect(INBOX_TABLES.has(t), t).toBe(true);
   for (const t of ['stack_items', 'stack_events']) expect(INBOX_TABLES.has(t), t).toBe(false);
 });
+
+// protects=only fix_refs crosses the inbox; fix_commits is derived by the loader (SPEC fix-commits AC7);
+// fails_when=fix_commits is allowed or fix_refs costs differ from ROW_COST; no_claim=the Workers write itself.
+it('the loader allows fix_refs, never fix_commits, and fix_refs costs ROW_COST.fix_refs', () => {
+  expect(INBOX_TABLES.has('fix_refs')).toBe(true);
+  expect(INBOX_TABLES.has('fix_commits')).toBe(false);
+  const rows: InboxRow[] = [
+    {
+      table: 'fix_refs',
+      op: 'upsert',
+      row: {
+        source: 'osv',
+        source_id: 'PYSEC-1',
+        repo: 'https://github.com/o/r',
+        ref: 'a'.repeat(40),
+        vuln_key: 'CVE-2026-1',
+        kind: 'git_range',
+        ecosystem: 'PyPI',
+        published: null,
+        record_modified: '2026-01-01T00:00:00Z',
+      },
+    },
+  ];
+  expect(planWrites(rows).cost).toBe(ROW_COST.fix_refs);
+});

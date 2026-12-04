@@ -4,7 +4,7 @@ import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm
 /**
  * ti_advisories: every source record; doubles as the alias map (any ID -> vuln_key)
  * Mirrors migrations/advisories/0001_init.sql, 0002_package_data.sql, 0003_affected_by_name.sql,
- * 0004_package_malicious.sql and 0005_tools.sql. The SQL is the source of truth; every table there is
+ * 0004_package_malicious.sql, 0005_tools.sql and 0006_fix_commits.sql. The SQL is the source of truth; every table there is
  * WITHOUT ROWID except tool_vulns (see ROWID_TABLES in table-info.ts), and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
@@ -126,4 +126,48 @@ export const toolTerms = sqliteTable(
     toolKey: text('tool_key').notNull(),
   },
   (t) => [primaryKey({ columns: [t.term, t.toolKey] })],
+);
+
+/** migrations/advisories/0006_fix_commits.sql: one row per (record, repo, commit or PR) a record names as a fix. */
+export const fixRefs = sqliteTable(
+  'fix_refs',
+  {
+    source: text('source').notNull(),
+    sourceId: text('source_id').notNull(),
+    repo: text('repo').notNull(),
+    ref: text('ref').notNull(),
+    vulnKey: text('vuln_key').notNull(),
+    kind: text('kind').notNull(),
+    ecosystem: text('ecosystem'),
+    published: text('published'),
+    recordModified: text('record_modified').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.repo, t.ref] }),
+    index('fix_refs_by_vuln').on(t.vulnKey),
+  ],
+);
+
+/** migrations/advisories/0006_fix_commits.sql: one row per (vuln, repo, commit or PR), derived by the loader. */
+export const fixCommits = sqliteTable(
+  'fix_commits',
+  {
+    vulnKey: text('vuln_key').notNull(),
+    repo: text('repo').notNull(),
+    ref: text('ref').notNull(),
+    sha: text('sha'),
+    pr: integer('pr'),
+    url: text('url').notNull(),
+    confidence: text('confidence').notNull(),
+    evidence: text('evidence').notNull(),
+    ecosystems: text('ecosystems').notNull(),
+    published: text('published'),
+    firstSeen: text('first_seen').notNull(),
+    changedAt: text('changed_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),
+    index('fix_commits_by_published').on(t.published),
+    index('fix_commits_by_seen').on(t.firstSeen),
+  ],
 );

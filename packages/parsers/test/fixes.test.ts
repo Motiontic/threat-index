@@ -1,7 +1,8 @@
+import { fixUrl, normaliseRepo } from '@ti/core/fix-commits';
 import type { AdvisoryRecord } from '@ti/core/types';
 import { describe, expect, it } from 'vitest';
 import { fixture } from '../../../test/fixtures';
-import { emptySkips, fixesOf, fixUrl, MAX_FIXES, matchFixUrl, normaliseRepo } from '../src/fixes';
+import { emptySkips, fixesOf, MAX_FIXES, matchFixUrl } from '../src/fixes';
 import { parse as parseOsv } from '../src/osv';
 import { parse as parseDebian } from '../src/osv-debian';
 import { parse as parseGhsa } from '../src/osv-ghsa';

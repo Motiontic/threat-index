@@ -57,6 +57,8 @@ const OTHER_RULES: Record<string, WriteRule> = {
   signals: 'keep-first-seen',
   changes: 'insert-ignore',
   affected: 'upsert',
+  fix_refs: 'upsert',
+  fix_commits: 'keep-first-seen',
   tool_terms: 'insert-ignore',
   budget: 'none',
 };
@@ -163,6 +165,8 @@ export const WRITE_ORDER: readonly string[] = [
   'advisories',
   'package_advisories',
   'affected',
+  'fix_refs',
+  'fix_commits',
   'tools',
   'tool_names',
   'tool_vulns',

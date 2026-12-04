@@ -668,7 +668,7 @@ describe('package rows in sandbox loads', () => {
     expect(packageRows(api)).toEqual([]);
     expect(newAdvisories(api)).toEqual([]); // dropped with the package rows: history never alerts
     expect(logs.find((l) => l.msg === 'package rows left to the backfill')?.extra).toEqual({
-      rows: 3, // affected, package_advisories and the record's new_advisory
+      rows: 7, // affected, package_advisories, the record's new_advisory and its 4 fix_refs (2 commits, 2 PRs)
       reason: 'first-load',
     });
   });
@@ -683,7 +683,7 @@ describe('package rows in sandbox loads', () => {
     expect(packageRows(api)).toEqual([]);
     expect(newAdvisories(api)).toEqual([]); // dropped with the package rows: history never alerts
     expect(logs.find((l) => l.msg === 'package rows left to the backfill')?.extra).toEqual({
-      rows: 3, // affected, package_advisories and the record's new_advisory
+      rows: 7, // affected, package_advisories, the record's new_advisory and its 4 fix_refs (2 commits, 2 PRs)
       reason: 'archive',
     });
   });

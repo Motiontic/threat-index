@@ -135,7 +135,8 @@ CREATE TABLE fix_refs (
   vuln_key TEXT NOT NULL,               -- the record's vuln key (CVE, else its own id), as in package_advisories
   kind TEXT NOT NULL CHECK (kind IN ('git_range','ref_fix','ref_web','ref_other','pr')),
   ecosystem TEXT,                       -- canonical ecosystem of the record's first affected package
-  published TEXT, modified TEXT NOT NULL,
+  published TEXT,
+  record_modified TEXT NOT NULL,        -- the record's `modified`; not named `modified` so rows upsert as sent
   PRIMARY KEY (source, source_id, repo, ref)
 ) WITHOUT ROWID;
 CREATE INDEX fix_refs_by_vuln ON fix_refs (vuln_key);
@@ -149,9 +150,10 @@ CREATE TABLE fix_commits (
   evidence TEXT NOT NULL,               -- JSON [{source, sourceId, kind}], at most 20, strongest first
   ecosystems TEXT NOT NULL,             -- JSON array of canonical ecosystems, sorted
   published TEXT,                       -- earliest `published` of the records naming it
-  first_seen TEXT NOT NULL,             -- when MTI first stored this row; never changed by a recompute
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (vuln_key, repo, ref)
+  first_seen TEXT NOT NULL,             -- when MTI first stored this row; an upsert never changes it
+  changed_at TEXT NOT NULL,             -- when the row's content last changed
+  PRIMARY KEY (vuln_key, repo, ref),
+  CHECK ((sha IS NULL) <> (pr IS NULL))
 ) WITHOUT ROWID;
 CREATE INDEX fix_commits_by_published ON fix_commits (published);
 CREATE INDEX fix_commits_by_seen ON fix_commits (first_seen);
@@ -165,8 +167,15 @@ read-modify-write of a merged JSON blob. "Two sources agree" then falls out of a
 `fix_checks(repo, sha, verdict, checked_at)` so a recompute of `fix_commits` can never wipe a verdict. That
 table is **not** created in this loop.
 
+Amended during build (2026-12-04): the writer (`packages/db/src/table-info.ts`) picks its upsert rule from the
+column names. A `modified` column would make `fix_refs` "newer wins", which would ignore a re-parse with the same
+`modified`; an `updated_at` column would do the same to `fix_commits` and stop `first_seen` being kept. So the
+columns are `record_modified` (rule `upsert`) and `changed_at` (rule `keep-first-seen`, which never updates
+`first_seen`).
+
 **Confidence**, computed per vuln key over all its `fix_refs` rows, by one pure function
-`fixCommitsFor(vulnKey, refs, now)` in `packages/linker/src/fixes.ts`:
+`deriveFixCommits(vulnKey, refs, stored, now)` in `packages/core/src/fix-commits.ts` (core, because the loader
+depends only on `core` and `db`):
 
 | Confidence | Rule for a `(repo, ref)` row |
 |---|---|
@@ -180,6 +189,8 @@ as agreement. Expect fewer `high` rows than its 4,302; the backfill dry run repo
 
 **Table registry.** Add both tables to `packages/db/src/schema/` (Drizzle) and `packages/db/src/table-info.ts`
 with their keys and meter cost: `fix_refs` 2 units a row (row + 1 index), `fix_commits` 3 (row + 2 indexes).
+URL helpers (`normaliseRepo`, `fixUrl`) live in `packages/core/src/fix-commits.ts` too, so the parser, loader,
+API and MCP share one definition.
 Add `fix_refs` to `INBOX_TABLES` (`apps/loader/src/inbox-tables.ts`). **`fix_commits` is not added**: a sandbox
 can never write it.
 
@@ -199,7 +210,7 @@ contained `fix_refs` rows (and was not deferred):
 1. Collect the chunk's distinct `vuln_key`s (from upserts and deletes).
 2. In groups of at most 50 keys: `SELECT * FROM fix_refs WHERE vuln_key IN (…)` and
    `SELECT vuln_key, repo, ref, first_seen FROM fix_commits WHERE vuln_key IN (…)`.
-3. `fixCommitsFor` per key; build upserts (`ON CONFLICT (vuln_key, repo, ref) DO UPDATE` every column except
+3. `deriveFixCommits` per key; build upserts (`ON CONFLICT (vuln_key, repo, ref) DO UPDATE` every column except
    `first_seen`) and deletes for stored rows that are gone. Rows whose content is unchanged are not re-sent.
 4. Write them with `writeRows` at `steady` priority, so they are metered (`reserveWrites`) and batched.
 
@@ -378,7 +389,7 @@ stores it. Basal datasets that republish fix rows must carry the CC BY 4.0 attri
    `INTRODUCED` commit; no `/commits/main` entry.
 3. A record with 60 commit links returns 50 fixes; a withdrawn record and a `MAL-` record return none; the
    `osv-debian` and `osv-ubuntu` profiles return none.
-4. `fixCommitsFor` gives `high` for a `git_range` row; `high` for a SHA named by `GHSA-x` and `PYSEC-y`; **not**
+4. `deriveFixCommits` gives `high` for a `git_range` row; `high` for a SHA named by `GHSA-x` and `PYSEC-y`; **not**
    `high` for a SHA named by `FIX` and `WEB` in one record; `medium` for a lone `ref_fix`; `medium` for 3
    `ref_web` commits in one repo; `low` for 4 commits; `low` for every PR.
 5. `fixRefWrites` returns `[]` when stored rows equal new rows; returns deletes for removed refs; returns
@@ -416,7 +427,7 @@ stores it. Basal datasets that republish fix rows must carry the CC BY 4.0 attri
 | Layer | What | Count |
 |---|---|---|
 | Unit (`pnpm build`) | `fixes.ts` extraction: GIT range, each URL pattern, INTRODUCED skip, normalisation table (12 URL cases), short/full SHA merge, cap, withdrawn, profiles off | +14 |
-| Unit | `fixCommitsFor` confidence table (AC 4), evidence cap 20, `published` = earliest | +8 |
+| Unit | `deriveFixCommits` confidence table (AC 4), evidence cap 20, `published` = earliest | +8 |
 | Unit | `fixRefWrites` (AC 5) | +4 |
 | Unit | `github-budget.ts` with a fake D1 (AC 14) | +6 |
 | Unit | Backfill: record routing (GHSA reviewed / unreviewed / PYSEC / MAL), state parse, resume from `after` | +6 |
@@ -486,7 +497,9 @@ shared HTTP layer every git source uses, so it gets its own review even inside t
 | `packages/db/migrations/advisories/0006_fix_commits.sql` | New |
 | `packages/db/migrations/control/0003_github_budget.sql` | New |
 | `packages/db/src/schema/*`, `packages/db/src/table-info.ts` | Register `fix_refs`, `fix_commits`, `github_budget`, `github_stop` |
-| `packages/linker/src/fixes.ts` | New: `fixRefRows`, `fixRefWrites`, `fixCommitsFor` |
+| `packages/linker/src/fixes.ts` | New: `fixRefRows`, `fixRefWrites` |
+| `packages/core/src/fix-commits.ts` | New: `normaliseRepo`, `fixUrl`, `deriveFixCommits` |
+| `apps/loader/src/fix-commits.ts` | New: derive after a chunk |
 | `packages/linker/src/link.ts:~426-460` | Read stored `fix_refs`; emit writes |
 | `packages/linker/src/affected.ts:220` | `packageCost` counts `fix_refs` |
 | `apps/loader/src/inbox-tables.ts` | Add `fix_refs` |
