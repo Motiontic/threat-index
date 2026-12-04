@@ -128,6 +128,20 @@ describe('start-job kinds', () => {
     );
   });
 
+  it('takes --dry-run for fix-commits-backfill only', () => {
+    // protects=the --dry-run flag is parsed for the fix backfill; fails_when=--dry-run is accepted for another
+    // kind or dropped; no_claim=the request body startJob sends, and the API's validation of it
+    expect(parseArgs(['--api', 'https://x', '--kind', 'fix-commits-backfill', '--dry-run'])).toEqual({
+      api: 'https://x',
+      kind: 'fix-commits-backfill',
+      dryRun: true,
+      wait: true,
+    });
+    expect(parseArgs(['--api', 'https://x', '--kind', 'affected-backfill', '--dry-run'])).toMatch(
+      /--dry-run is for --kind fix-commits-backfill/,
+    );
+  });
+
   it('KINDS holds every kind ti-api enables, except deep-query (ti-api starts it for a signed-in user)', () => {
     const src = readFileSync(new URL('../../../apps/api/src/lib/e2b.ts', import.meta.url), 'utf8');
     // Up to the array's closing `];`, so a `]` in a comment inside the array can't cut the list short.

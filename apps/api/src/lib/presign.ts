@@ -38,6 +38,7 @@ export function allowedPrefixes(kind: ApiJobKind, jobId: string, sourceId: strin
   const out = [jobPrefix(jobId), `inbox/${jobId}/`];
   if ((kind === 'first-load' || kind === 'big-file') && sourceId) out.push(`lake/records/${sourceId}/`);
   else if (kind === 'affected-backfill') out.push('lake/state/affected-backfill/');
+  else if (kind === 'fix-commits-backfill') out.push('lake/state/fix-commits-backfill/');
   else if (kind === 'epss-diff') out.push('lake/epss/epss/');
   else if (kind === 'nightly-fold') out.push('lake/raw/');
   else if (kind === 'search-index')

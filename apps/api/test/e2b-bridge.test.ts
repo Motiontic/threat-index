@@ -108,6 +108,7 @@ describe('launcherFromEnv', () => {
       await l?.create({ timeoutMs: 1000, metadata: { jobId: 'j', kind: 'affected-backfill' } });
       await l?.create({ timeoutMs: 1000, metadata: { jobId: 'j', kind: 'first-load' } });
       await l?.create({ timeoutMs: 1000, metadata: { jobId: 'j', kind: 'deep-query' } });
+      await l?.create({ timeoutMs: 1000, metadata: { jobId: 'j', kind: 'fix-commits-backfill' } });
     } finally {
       vi.doUnmock('e2b');
     }
@@ -121,6 +122,11 @@ describe('launcherFromEnv', () => {
     const deepNet = created[2]?.network as typeof net;
     expect(deepNet.allowOut).toEqual(['api.example.com']);
     expect(deepNet.denyOut({ allTraffic: '0.0.0.0/0' })).toEqual(['0.0.0.0/0']);
+    // protects=fix-commits-backfill reaches the API and OSV's GCS bucket only, never GitHub;
+    // fails_when=its allow list gains another host or loses the deny-all; no_claim=E2B enforces the list
+    const fixNet = created[3]?.network as typeof net;
+    expect(fixNet.allowOut).toEqual(['api.example.com', 'osv-vulnerabilities.storage.googleapis.com']);
+    expect(fixNet.denyOut({ allTraffic: '0.0.0.0/0' })).toEqual(['0.0.0.0/0']);
   });
   it('normalises API_BASE to an origin', () => {
     expect(parseApiBase('https://api.example.com/')).toBe('https://api.example.com');
@@ -177,9 +183,29 @@ describe('affected-backfill and big-file prefixes', () => {
     expect(uploadKeyError('lake/records/osv/2026/part-x.ndjson.gz', p)).not.toBeNull();
   });
   it('no other kind may write the backfill state', () => {
-    for (const kind of ['first-load', 'big-file', 'epss-diff', 'nightly-fold', 'search-index'] as const)
+    for (const kind of [
+      'first-load',
+      'big-file',
+      'epss-diff',
+      'nightly-fold',
+      'search-index',
+      'fix-commits-backfill',
+    ] as const)
       expect(
         uploadKeyError('lake/state/affected-backfill/state.json', allowedPrefixes(kind, ID, 'osv')),
+      ).not.toBeNull();
+  });
+  it('fix-commits-backfill may write its own state and nothing else outside its job and inbox', () => {
+    // protects=each backfill writes only its own state prefix; fails_when=fix-commits-backfill can write
+    // another job's state or lake records, or another kind can write its state; no_claim=R2 permissions
+    const p = allowedPrefixes('fix-commits-backfill', ID);
+    expect(uploadKeyError('lake/state/fix-commits-backfill/state.json', p)).toBeNull();
+    expect(uploadKeyError(`inbox/${ID}/0.ndjson.gz`, p)).toBeNull();
+    expect(uploadKeyError('lake/state/affected-backfill/state.json', p)).not.toBeNull();
+    expect(uploadKeyError('lake/records/osv/2026/part-x.ndjson.gz', p)).not.toBeNull();
+    for (const kind of ['first-load', 'affected-backfill', 'search-index'] as const)
+      expect(
+        uploadKeyError('lake/state/fix-commits-backfill/state.json', allowedPrefixes(kind, ID, 'osv')),
       ).not.toBeNull();
   });
   it("big-file may write its own source's lake records, as first-load may", () => {

@@ -8,6 +8,7 @@ export const JOB_KINDS = [
   'nightly-fold',
   'search-index',
   'affected-backfill',
+  'fix-commits-backfill',
   'compaction',
   'deep-query',
   'echo', // a dummy job that proves the bridge: uploads one object and an empty manifest

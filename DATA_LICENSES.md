@@ -18,6 +18,7 @@ Notes:
 - **OSV.dev:** licences differ by source. Chainguard and Wolfi records (CC BY-NC-ND) are excluded. Ubuntu and Alpine records (CC BY-SA) are labelled share-alike.
 - **AI Incident Database:** even after permission, report article text is never stored.
 - **Exploit sources** (Exploit-DB, Metasploit, PoC collectors): metadata only (ID, date, URL, CVE). Exploit code is never fetched.
+- **Fix commits:** taken only from OSV.dev and GitHub Advisory Database records (CC BY 4.0, some OSV feeds CC0). A row holds a repo URL, a SHA or PR number and the ids of the records that named it; no advisory text and no code. The code behind a commit is under its own project's licence and is never fetched. Anything that republishes fix rows must credit the source in each row's `evidence[].source`. Ubuntu (CC BY-SA) and Chainguard/Wolfi records give no fix rows. See `docs/fix-commits.md`.
 
 ## Every source
 
