@@ -1,660 +1,523 @@
-# tools-seams: shared contracts for the software registry and My Stack
+# fix-commits: store the open-source fix commits for each vulnerability
 
-## Why
+Spec written 2026-12-04 against `main` at `4076b3d`. Loop: `fix-commits`, branch `feat/fix-commits`.
 
-MTI gets two connected features:
+## Context
 
-- **A software registry.** One page per piece of software: a vendor product (Jenkins, Langflow, Apache Log4j)
-  or a package (npm `lodash`, PyPI `langflow`). Each page lists the known vulnerabilities, exploitation signals,
-  malicious versions and vendor breaches for that software, and the registry is searchable by name.
-- **My Stack.** A signed-in user keeps a list of the software they run, optionally with the version. When
-  something happens to an item (a new vulnerability, exploitation, a public exploit, a fix, a malicious
-  version, a breach at the vendor), they get an email, an entry in an in-app activity feed, and the same
-  activity through MCP. My Stack is a new list. The existing watchlist (entries and packages) is unchanged.
+MTI already reads, every 3 hours, the OSV and GitHub Advisory records that name the commit which fixed a
+vulnerability. It throws those links away. Basal (the RL-task platform) needs exactly those links to turn a CVE
+into a task: the fix commit, its parent, the repo. Today Basal would have to download OSV itself and
+re-derive them. A prototype (`~/tracebox/cyber-poc/scripts/build_fixes.py`, results in its README) found a
+fix commit for 11,785 of 19,703 CVEs published since 2024 using only OSV's bulk files and zero GitHub calls.
 
-Four changes are built next, on separate branches at the same time: the product data, the registry pages and
-API, My Stack with its alerts, and the MCP tools. They meet at a few shared places: migrations, record types,
-the ID and normalisation rules, API contracts, the API and MCP route lists, the web data layer and navigation,
-the change kinds and an on/off switch. This change puts every meeting point on `main` once, as a migration, a
-type, a pure helper or a stub, so the four later changes touch only their own files.
+After this loop: MTI stores fix commits for every OSV and GitHub Advisory record it holds, old and new, and
+exposes them on the API and the MCP, so Basal reads fixes from MTI and never downloads OSV on its own.
 
-It adds no production-visible behaviour. With the switch off (production) every new route answers 404 and
-nothing new is shown. With it on (staging) the routes answer 501, the navigation shows two new links, and the
-pages show "Coming soon". Every new MCP tool is a disabled stub.
+Who is affected:
 
-## Current state (checked on main 4981685)
+- **Basal's cyber-task pipeline**: the main consumer. Asks "high-confidence fixes published after date X, in
+  language Y" and polls for new ones.
+- **MTI users and agents on the MCP**: an entry now shows where it was fixed in code, not only which version.
+- **MTI operations**: one new table pair in `ti_advisories`, one backfill job, and a GitHub request guard.
 
-| Area | Today |
-| ---- | ----- |
-| Product names | Dropped by every parser. `cve-json5.ts` keeps a `cna.affected` entry only for registry packages (`packageEntries`, lines 273-324; comment at 230). `nvd.ts` lists `configurations` as known but never maps it (lines 33-45). `kev.ts` reads `vendorProject` and `product` (lines 6-18) and emits only signals. `csaf.ts` `affectedOf` (lines 184-205) emits vendor products as `Affected` rows with no `rangeType`, which the linker skips (`affected.ts:118-121`) |
-| Record types | `packages/core/src/types.ts`: `VulnRecord` (5-18), `Affected` (22-36), `AdvisoryRecord` (38-53), `SignalRecord` (58-66). No product field |
-| D1 | No vendor, product or CPE column anywhere. ti_advisories has `advisories`, `package_advisories`, `affected`. `packages/db/src/tables.test.ts:29` and `test/db-tables.test.ts:22` expect 31 tables; `WRITE_ORDER` (`table-info.ts`, 16 entries) ends `…, changes, vulns, advisories, package_advisories, affected`; `OTHER_RULES` (lines 36-46) gives rules to tables with no `modified` |
-| Schema test | `packages/linker/src/schema.test.ts:50-95` `parseTables` reads every `CREATE TABLE`, then every `RENAME`, then every `ADD COLUMN`. A second rebuild of `changes` through a `changes_new` table makes it throw "RENAME of unknown table" |
-| Inbox | `apps/loader/src/inbox-tables.ts` lists the 12 tables a sandbox chunk may write |
-| Change kinds | `ChangeKind` in `packages/linker/src/detect.ts:32-39`, `CHANGE_KINDS` in `tables.ts:113-121`, the `CHECK` list in `migrations/signals/0003_change_kinds.sql`; `event_at` and `quiet` added in `0004`. Wording in `apps/notify/src/render.ts` `describeChange` (108-127) and `shortChange` (129-146); labels in `apps/web/app/routes/home.tsx:52-60`; the home feed reads every kind (`apps/api/src/lib/home.ts:158`). Every notify matcher keeps only kinds in the user's triggers (`match.ts:113, 275, 358`), and no route edits triggers |
-| Users DB | Last migration `users/0005_watch_events.sql`. `deleteUserData` (`apps/api/src/lib/delete-user.ts:15-42`) deletes 8 per-user tables; its test list is `apps/api/test/account.workers.test.ts:388-394`; the privacy page cites its lines (`apps/web/app/lib/privacy-content.ts:136, 152, 261`) |
-| API routes | Mounted in `apps/api/src/index.ts:62-85`. MCP allow-list `MCP_ROUTES` in `apps/api/src/lib/mcp-routes.ts:26-50`. Watch routes refuse MCP `alertsOn: false` (`watch.ts:64`, `watch-packages.ts:67`); MCP removals are capped at 20 a day across all lists (`lib/watch-events.ts:42`) |
-| Version rules | `inRange`, `comparerFor` in `@ti/core/versions`. `rowCovers`, `VersionRules`, `DEFAULT_RULES` and `baseEcosystem` live in `apps/api/src/lib/packages-match.ts:9-49`; its test imports them from there. Files in `versions/` may import only `./` or `../packages` (`no-regex.test.ts:36-40`) |
-| Purls | `parsePurl` (`packages.ts:136-186`) requires a version. Maven names normalise to `group:artifact` |
-| Web data layer | Only `apps/web/app/data/api.server.ts` may call `fetch` (`test/style.test.ts:51-56`). `getData` in `data.server.ts:49-72`; interfaces in `types.ts`; guards in `guards.ts` and `world-guards.ts`; fixture fakes in `fixture-api.server.ts` and `fixture-account.server.ts`. Routes in `app/routes.ts`. Navigation `MAIN_LINKS` in `components/shell.tsx:37-51`. `test/wrangler.test.ts:43, 57` pin the `vars` lists |
-| MCP | `TOOL_ORDER` (13 names) and `TOOLS` in `apps/mcp/src/tools/index.ts:17-49`; `enabledTools()` filters on `enabled`. Callers: `INSTRUCTIONS` (a module constant, `instructions.ts:51`), `toolsHash` (`tools-hash.ts:9`), `server.ts:45`, and tests (`definitions.workers.test.ts:86, 158`, `tools.workers.test.ts:72`, `watch.workers.test.ts:69, 83`). `TOOL_LINES` (`instructions.ts:4-20`) is keyed by every `ToolName`; `skills.workers.test.ts:156` snapshots `instructionsFor(TOOL_ORDER)`. Stubs must equal `{name, enabled: false}` (`mcp.workers.test.ts:182`). `mtiLink` parts match `PART` with no `%` (`links.ts:4`) and are encoded again (line 14). The web docs test builds its tool list from the `enabled: true` text in tool files (`apps/web/test/docs-mcp.test.tsx:26-30`) |
-| Feature switches | `MCP_ENABLED` exists for `/mcp`. No switch for anything else |
+## Current state (verified 2026-12-04)
 
-## What to build
+| Place | What happens today |
+|---|---|
+| `packages/parsers/src/osv.ts:205-208` | `affectedOf` keeps ranges with `type` `SEMVER` or `ECOSYSTEM` only. A `type: "GIT"` range (`repo` plus `fixed` commit SHAs) is skipped. |
+| `packages/parsers/src/osv.ts:254-263` | `urlOf` walks `references` only to pick one `ADVISORY` url. `FIX`, `WEB` and other references, including `/commit/<sha>` links, are dropped. |
+| `packages/linker/src/affected.ts:44` | `SkipReason` already names `git_range`: GIT ranges are known and deliberately not stored. |
+| `packages/core/src/types.ts` | `AdvisoryRecord` has no field for fix commits. |
+| `packages/db/migrations/advisories/0001_init.sql` | `affected` and `package_advisories` hold fixed **versions** per record, for every year (hot and cold). No commit table. |
+| `packages/linker/src/affected.ts:186-217` | Package rows are owned by their record `(source, source_id)`: a changed record re-sends its rows and deletes the ones it no longer has. This is the pattern to copy. |
+| `e2b/jobs/src/jobs/affected-backfill.ts` | The precedent for a one-off backfill: R2 state file, per-day write cap, resumable, writes through the API inbox. |
+| `packages/linker/src/detect.ts:17` | Hot rule: published 2024+, or KEV, or public exploit, or EPSS >= 0.1. |
+| `packages/linker/src/detect.ts:66` | `fix_released` fires when a vuln first gets a fixed version. |
+| `packages/core/src/budget.ts` | The budget meter counts D1 writes per UTC day (`budget` table in `ti_control`). It has no GitHub counter. |
+| `packages/patterns/src/git.ts`, `packages/patterns/src/http.ts:109-140` | MTI already calls the GitHub API (head SHA with ETag, compare) and raw.githubusercontent.com for its `git` sources, `github-advisory-db` among them. On 403/429 it waits and retries. Nothing caps GitHub requests per hour or stops for the day. |
+| `apps/api/src/routes/entries.ts`, `apps/mcp/src/tools/mti_get_entry.ts` | No fix-commit field. No bulk "list fixes" route or tool. |
 
-### 1. Words used in this change
+Sources in scope and their records (`DATA_LICENSES.md`):
 
-- **Software** (in code, *tool*): a vendor product or a package. Its ID is a **tool ID**, at most 256 characters.
-- **Product tool ID:** `<vendor>/<product>`, two slugs (section 3). Example `apache/log4j`.
-- **Package tool ID:** `pkg:<type>/<name>`. It looks like a package URL but is not one: `<name>` is the
-  `normaliseName` output encoded as ONE segment with `encodeURIComponent`, and there is never a version,
-  qualifier or subpath. `<type>` comes from this table:
+| MTI source | Parser | Licence status | Carries GIT ranges | Carries commit links in references | In this loop |
+|---|---|---|---|---|---|
+| `osv` (PYSEC, GO, RUSTSEC, OSV-Fuzz, other language feeds) | `osv` | `on` | Yes, often (PYSEC, OSS-Fuzz, some GO) | Yes | **Yes** |
+| `github-advisory-db` (reviewed GHSA) | `osv-ghsa` | `on`, CC BY 4.0 | Rarely | Yes, mostly typed `WEB` | **Yes** |
+| `debian` | `osv-debian` | `ask` | Rarely | Rarely | No (follow-up) |
+| `ubuntu` | `osv-ubuntu` | `ask`, CC BY-SA | Rarely | Sometimes | No: share-alike would attach to derived rows |
+| `cve-list` | `cve-json5` | `on` | n/a | Yes (`patch` tags) | No (follow-up; different parser) |
+| `openssf-malicious-packages` / `MAL-` | `osv-malicious` | `on` | n/a | n/a | No: a malicious package has no fix |
 
-  | Ecosystem | type | Ecosystem | type |
-  | --- | --- | --- | --- |
-  | npm | `npm` | Packagist | `composer` |
-  | PyPI | `pypi` | Hex | `hex` |
-  | Go | `golang` | Pub | `pub` |
-  | Maven | `maven` | SwiftURL | `swift` |
-  | crates.io | `cargo` | GitHub Actions | `github` |
-  | RubyGems | `gem` | Debian | `debian` |
-  | NuGet | `nuget` | Ubuntu | `ubuntu` |
-  | Alpine | `alpine` | Red Hat | `redhat` |
+## Proposed change
 
-  Examples: `pkg:npm/lodash`, `pkg:npm/%40babel%2Fcore`, `pkg:pypi/langflow`,
-  `pkg:maven/org.apache.logging.log4j%3Alog4j-core`, `pkg:golang/github.com%2Fgin-gonic%2Fgin`,
-  `pkg:debian/openssl`. OS package IDs carry no release, so they cover every release (as package watches do).
-  Packages have no `tools` row: their data stays in `affected` and `package_advisories`.
-- **Name key:** one spelling of a product by one source: `cna:<productKey>`, `adp:<productKey>`,
-  `kev:<productKey>`, `csaf:<productKey>`, or `cpe:<part>:<vendor>:<product>` for a CPE 2.3 name (lower case,
-  version and later fields dropped).
-- **Resolving a name key:** if `tool_names` has a row for it, the tool is that row's `tool_key`. Otherwise a
-  `cna:`/`adp:`/`kev:`/`csaf:` key resolves to the product key after its prefix, and a `cpe:` key resolves to
-  `cpeProductKey`. A tool whose row has `merged_into` set resolves on to that key (one hop only).
+```
+ OSV / GHSA record ──► parseOsv ──► AdvisoryRecord.fixes[]      (parser: A)
+                                     │
+             linker / backfill ──────┤ fixRefWrites(): upsert + delete per record   (B)
+                                     ▼
+                     ti_advisories.fix_refs   (one row per record × repo × commit/PR; sandbox-writable)
+                                     │  loader, after each chunk that touched fix_refs
+                                     ▼
+                     ti_advisories.fix_commits (one row per vuln × repo × commit/PR; derived only)
+                                     │
+             GET /v1/fixes, GET /v1/entries/:id (fixCommits) ──► MCP mti_find_fixes, mti_get_entry   (C)
 
-### 2. Migrations (new files only; never edit an applied one)
-
-`packages/db/migrations/advisories/0005_tools.sql`:
-
-```sql
--- One row per vendor product. Packages are software too, but are read from `affected`.
-CREATE TABLE tools (
-  key TEXT PRIMARY KEY,                 -- product tool ID '<vendor>/<product>'
-  name TEXT NOT NULL,                   -- display name, cleaned, at most 120 characters
-  vendor TEXT NOT NULL,                 -- display vendor, cleaned, at most 120 characters
-  company_key TEXT,                     -- ti_world companies.key, set only from the curated list
-  curated INTEGER NOT NULL DEFAULT 0,   -- 1 when the curated list defines this tool
-  merged_into TEXT,                     -- set when this key now belongs to another tool; pages redirect
-  modified TEXT NOT NULL                -- time of writing
-) WITHOUT ROWID;
-CREATE INDEX tools_by_company ON tools (company_key) WHERE company_key IS NOT NULL;
-CREATE INDEX tools_by_merge ON tools (merged_into) WHERE merged_into IS NOT NULL;
-
--- A spelling that resolves to a tool other than its own key, and every package that belongs to a product tool.
--- A name key with no row resolves as described in the spec (its own product key, or cpeProductKey).
-CREATE TABLE tool_names (
-  name_key TEXT PRIMARY KEY,            -- 'cna:…', 'adp:…', 'kev:…', 'csaf:…', 'cpe:…' or a package tool ID
-  tool_key TEXT NOT NULL,
-  via TEXT NOT NULL CHECK (via IN ('learned','curated')),
-  modified TEXT NOT NULL                -- time of writing
-) WITHOUT ROWID;
-CREATE INDEX tool_names_by_tool ON tool_names (tool_key);
-
--- One row per (product, vulnerability, source kind). Written for every record, hot or cold, so a page shows full
--- history. A vulnerability named by several sources has several rows; readers group by vuln_key.
--- Not WITHOUT ROWID: `versions` can be several kilobytes.
-CREATE TABLE tool_vulns (
-  tool_key TEXT NOT NULL,
-  vuln_key TEXT NOT NULL,               -- the hub key: CVE ID, or the source ID
-  via TEXT NOT NULL CHECK (via IN ('cna','adp','cpe','kev','csaf')),
-  rank INTEGER NOT NULL CHECK (rank BETWEEN 0 AND 3),   -- 0 fix_now, 1 fix_soon, 2 plan, 3 note
-  title TEXT,                           -- cleaned, at most 160 characters (cold records have no vulns row)
-  published TEXT,
-  cvss REAL,
-  versions TEXT,                        -- JSON ProductVersions (at most 50 statements), as this source wrote them
-  modified TEXT NOT NULL,               -- time of writing
-  PRIMARY KEY (tool_key, vuln_key, via)
-);
-CREATE INDEX tool_vulns_by_vuln ON tool_vulns (vuln_key);
-CREATE INDEX tool_vulns_by_rank ON tool_vulns (tool_key, rank, published);
-
--- Search terms for product tools: toolTerms() of the display name, vendor and display spellings.
-CREATE TABLE tool_terms (
-  term TEXT NOT NULL,                   -- at most 64 characters
-  tool_key TEXT NOT NULL,
-  PRIMARY KEY (term, tool_key)
-) WITHOUT ROWID;
+ one-off: E2B fix-commits-backfill reads OSV bulk zips from GCS (no GitHub) ──► same fix_refs path   (D)
+ separate: GitHub request guard in packages/core, applied to every GitHub request MTI makes   (E)
 ```
 
-`packages/db/migrations/signals/0005_new_vuln.sql` rebuilds `changes` so its `CHECK` list also allows
-`new_vuln` (a new vulnerability that names a vendor product). The temporary table is `changes_v5`. Every column,
-constraint and index stays exactly as `0001`, `0003` and `0004` define them:
+Five parts. A, B, C are the core; D needs A and B; E is independent of the rest.
 
-```sql
-CREATE TABLE changes_v5 (
-  id TEXT PRIMARY KEY, entity_key TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK (kind IN ('newly_exploited','public_exploit','epss_band','fix_released','cvss_change','breach_notice','new_advisory','new_vuln')),
-  old TEXT, new TEXT, at TEXT NOT NULL, source TEXT,
-  event_at TEXT,
-  quiet TEXT CHECK (quiet IN ('old','first_load','held'))
-) WITHOUT ROWID;
-INSERT INTO changes_v5 (id, entity_key, kind, old, new, at, source, event_at, quiet)
-  SELECT id, entity_key, kind, old, new, at, source, event_at, quiet FROM changes;
-DROP TABLE changes;
-ALTER TABLE changes_v5 RENAME TO changes;
-CREATE INDEX changes_by_time ON changes (at);
-CREATE INDEX changes_alerts ON changes (at, id) WHERE quiet IS NULL;
-```
+### A. Parser: extract fix references
 
-Rewrite `parseTables` in `packages/linker/src/schema.test.ts` to apply `CREATE TABLE`, `DROP TABLE`,
-`ALTER TABLE … RENAME TO` and `ALTER TABLE … ADD COLUMN` statements in one pass, in file order across the
-sorted migration files, so the existing `0003`/`0004` history and the new `0005` rebuild both parse to the
-final table.
+New pure module `packages/parsers/src/fixes.ts`, called from `parseOsv` when the profile has `fixes: true`.
+`OsvProfile` gains `fixes?: boolean`; set it on `OSV_PROFILE` (`osv.ts`) and the `osv-ghsa` profile only.
 
-`packages/db/migrations/users/0006_stack.sql`:
-
-```sql
--- My Stack: the software a user runs. Separate from the watchlist. version '' means any version.
-CREATE TABLE stack_items (
-  user_id TEXT NOT NULL,
-  tool_key TEXT NOT NULL,               -- product or package tool ID, at most 256 characters
-  version TEXT NOT NULL DEFAULT '',     -- as the user wrote it (validVersionText), at most 64 characters
-  id TEXT NOT NULL,                     -- random, opaque, 22 characters (newStackItemId); used in URLs
-  created_at TEXT NOT NULL,
-  alerts_on INTEGER NOT NULL DEFAULT 1,
-  PRIMARY KEY (user_id, tool_key, version)
-) WITHOUT ROWID;
-CREATE INDEX stack_items_by_tool ON stack_items (tool_key);
-CREATE UNIQUE INDEX stack_items_by_id ON stack_items (user_id, id);
-
--- The in-app activity feed, written by notify when a change matches a stack item. Kept 90 days.
-CREATE TABLE stack_events (
-  user_id TEXT NOT NULL,
-  change_id TEXT NOT NULL,              -- ti_signals changes.id
-  tool_key TEXT NOT NULL,
-  kind TEXT NOT NULL,                   -- changes.kind
-  entity_key TEXT NOT NULL,             -- changes.entity_key
-  at TEXT NOT NULL,                     -- changes.at
-  version_check TEXT NOT NULL CHECK (version_check IN ('any','hit','unknown')),
-  created_at TEXT NOT NULL,
-  PRIMARY KEY (user_id, change_id, tool_key)
-) WITHOUT ROWID;
-CREATE INDEX stack_events_by_user ON stack_events (user_id, at);
-CREATE INDEX stack_events_by_age ON stack_events (created_at);
-```
-
-With the migrations:
-
-- **Drizzle mirrors** in `packages/db/src/schema/advisories.ts`, `signals.ts` and `users.ts`, with header
-  comments listing the new files. Declare every index, because write cost is 1 + indexes; add the missing
-  `changes_alerts` to `signals.ts` too.
-- **Table counts:** `tables.test.ts` and `test/db-tables.test.ts` expect 37 tables.
-- **Write order and rules:** append `tools`, `tool_names`, `tool_vulns`, `tool_terms` to `WRITE_ORDER` after
-  `affected`. `tools`, `tool_names` and `tool_vulns` get `newer` on `modified` automatically; add
-  `tool_terms: 'insert-ignore'` to `OTHER_RULES`. Writers set `modified` to the time of writing, so a later write
-  of the same row wins.
-- **Inbox:** `INBOX_TABLES` gains the four advisories tables, with the comment updated (written by the linker and
-  by a backfill job). The stack tables are never in `INBOX_TABLES`.
-- **Change kinds:** `ChangeKind` and `CHANGE_KINDS` gain `new_vuln`; `schema.test.ts` keeps matching the
-  migration; `schema.workers.test.ts` covers every new table and index.
-
-### 3. `packages/core/src/tools.ts` (pure, no I/O)
-
-Types, added to `types.ts` and re-exported:
+New type in `packages/core/src/types.ts`:
 
 ```ts
-/** A vendor product named by a source record. Text as the source wrote it, cleaned and cut. */
-export interface ProductRef {
-  vendor: string;                 // at most 120 characters
-  product: string;                // at most 120 characters
-  via: 'cna' | 'adp' | 'cpe' | 'kev' | 'csaf';
-  cpe?: string;                   // the first five CPE 2.3 fields only: 'cpe:2.3:<part>:<vendor>:<product>'
-  versions?: ProductVersions;
+export type FixKind = 'git_range' | 'ref_fix' | 'ref_web' | 'ref_other' | 'pr';
+export interface FixRef {
+  repo: string;        // canonical repo URL, see "Normalisation"
+  sha?: string;        // lower-case hex, 7–40 chars; absent for a PR
+  pr?: number;         // PR / merge-request number; absent for a commit
+  kind: FixKind;       // the strongest evidence in this record for this (repo, sha|pr)
 }
-export interface ProductVersions {
-  defaultStatus?: 'affected' | 'unaffected' | 'unknown';
-  statements: ProductVersion[];   // at most 50
-}
-export interface ProductVersion {
-  status: 'affected' | 'unaffected' | 'unknown';
-  version?: string;               // an exact version, or the lower bound when an upper bound is set; ≤ 64 chars
-  lowerExcluded?: boolean;        // `version` is an excluded lower bound (NVD versionStartExcluding)
-  lessThan?: string;              // ≤ 64 chars; '*' means no upper bound
-  lessThanOrEqual?: string;       // ≤ 64 chars
-  versionType?: string;           // as the source wrote it: semver, custom, rpm, maven, ...
-  hasChanges?: boolean;           // the source lists status changes inside this range
-}
+// AdvisoryRecord gains:  fixes?: FixRef[]   (absent or empty when none; at most MAX_FIXES = 50)
 ```
 
-`VulnRecord`, `AdvisoryRecord` and `SignalRecord` each gain an optional `products?: ProductRef[]` (at most
-`MAX_PRODUCTS_PER_RECORD = 50`). No parser fills it in this change.
+Extraction rules (from the prototype, tightened):
 
-Helpers, each with unit tests:
+1. **GIT ranges.** For each `affected[].ranges[]` with `type === "GIT"` and a `repo`: every `fixed` event whose
+   value is 40 hex characters gives `{repo, sha, kind: 'git_range'}`. `introduced`, `last_affected` and `limit`
+   events are ignored: they are not fixes. A `fixed` value that is not 40 hex is skipped and counted.
+2. **Reference links.** For each `references[]` entry with an `http(s)` `url`, match in this order:
+   - GitHub commit: `github.com/<owner>/<repo>/commit/<sha>` and `github.com/<owner>/<repo>/pull/<n>/commits/<sha>`
+   - GitLab commit, any host: `<host>/<namespace…>/<project>/-/commit/<sha>`
+   - Bitbucket commit: `bitbucket.org/<owner>/<repo>/commits/<sha>`
+   - GitHub PR: `github.com/<owner>/<repo>/pull/<n>` (not followed by `/commits/<sha>`)
+   - GitLab merge request, any host: `<host>/<namespace…>/<project>/-/merge_requests/<n>`
+   Commit kind: reference `type` `FIX` gives `ref_fix`, `WEB` gives `ref_web`, any other type gives `ref_other`,
+   **except `INTRODUCED`, which is skipped** (it names the commit that added the bug). A PR or merge request
+   gives `kind: 'pr'`. `<sha>` is 7–40 hex. Anything else (cgit `?id=`, `/commits/<branch>`, compare views) is
+   not matched.
+3. **Merging inside one record.** One entry per `(repo, sha)` or `(repo, pr)`. When several rules hit the same
+   pair, keep the strongest kind: `git_range` > `ref_fix` > `ref_web` > `ref_other`. When a short SHA is a prefix
+   of a full SHA in the same repo, keep the full one only.
+4. **Caps.** At most `MAX_FIXES = 50` per record, in the order above (GIT ranges first). Overflow is counted.
+5. Withdrawn records, `MAL-` records and records the profile does not keep give no fixes.
 
-- **`slugPart(raw: string): string | null`.**
-  1. NFKD, strip diacritics, lower case.
-  2. `&` becomes ` and `, `+` becomes ` plus ` (with spaces).
-  3. Every run of characters outside `[a-z0-9.]` becomes `-`.
-  4. Trim `-` and `.` from both ends, cut to 64 characters, trim again. Empty gives null.
-- **`productKey(vendor: string, product: string): string | null`.** In this order:
-  1. Clean each part: NFKD, strip diacritics, lower case, collapse whitespace, trim.
-  2. Null when either cleaned part is in `JUNK_NAMES`: `n/a`, `na`, `n-a`, `unknown`, `unspecified`, `none`,
-     `-`, `*`, `various`, `multiple`, `all`, `generic`, `other`.
-  3. Vendor: strip these trailing words (whole words, longest first, repeatedly, ignoring a trailing `.` or `,`,
-     and compared with dots removed, so `S.A.` matches `sa`) unless nothing would be left: `software foundation`, `foundation`, `incorporated`, `inc`, `llc`, `ltd`,
-     `limited`, `corporation`, `corp`, `co`, `company`, `gmbh`, `ag`, `se`, `sa`, `s a`, `bv`, `b v`, `plc`,
-     `oy`, `ab`, `srl`, `pty`. Do not strip other words (`software`, `systems`, `technologies`): learned and
-     curated spellings merge those.
-  4. `slugPart` each part. Null if either is null or now in `JUNK_NAMES`.
-  5. Product: when the product slug starts with the vendor slug plus `-`, drop that prefix, unless nothing would
-     be left; then trim `-` and `.` from both ends again, and give null if the result is empty or in
-     `JUNK_NAMES`. Every non-null result must pass `parseToolId`.
-  6. A vendor slug `pkg` becomes `pkg-`, so a product ID never starts `pkg:` or `pkg/`.
-  7. Join with `/`.
+Normalisation of `repo`:
 
-  Tests include: (`Apache Software Foundation`, `Apache Log4j2`) → `apache/log4j2`; (`apache`, `log4j`) →
-  `apache/log4j`; (`n/a`, `n/a`) → null; (`Microsoft Corporation`, `Internet Explorer`) →
-  `microsoft/internet-explorer`; (`n8n`, `n8n`) → `n8n/n8n`; (`Notepad++`, `Notepad++`) →
-  `notepad-plus-plus/notepad-plus-plus`; (`AT&T`, `Router`) → `at-and-t/router`; (`AG`, `Thing`) → `ag/thing`;
-  (`pkg`, `x`) → `pkg-/x`.
-- **`cpeNameKey(cpe: string): string | null`.** Accepts a CPE 2.3 formatted string with five or more fields;
-  unescapes `\` escapes; returns `cpe:<part>:<vendor>:<product>` in lower case. Null for a `*` or `-` vendor or
-  product, or a part other than `a`, `o` or `h`. **`cpeProductKey(cpe)`** gives `productKey(vendor, product)`
-  with `_` read as a space.
-- **`nameKey(via, vendor, product): string | null`** gives `<via>:<productKey>` for `cna`, `adp`, `kev` and
-  `csaf`. **`parseNameKey(key)`** gives `{ via, productKey } | { via: 'cpe', cpe } | null` and round-trips.
-- **`packageToolId(ecosystem: Ecosystem, name: string): string`** and **`parseToolId(id: string)`**, giving
-  `{ kind: 'product'; key; vendor; product } | { kind: 'package'; ecosystem: Ecosystem; name } | null`.
-  - A product ID is two parts, each matching the `slugPart` output form (or the vendor `pkg-`).
-  - A package ID uses the type table in section 1; the name is decoded once and passed through `normaliseName`.
-  - `parseToolId` refuses any ID longer than 256 characters, and any ID not equal to the ID rebuilt from its
-    parse (so there is one spelling per tool). Round-trip tests for every ecosystem.
-- **`toolPagePath(id)`** and **`toolApiPath(id)`**, the only builders of these paths (web, MCP and notify use
-  them): product → `/tools/p/<vendor>/<product>` and `/v1/tools/p/<vendor>/<product>`; package →
-  `/tools/pkg/<type>/<encoded name>` and `/v1/tools/pkg/<type>/<encoded name>`, the name staying one encoded
-  segment. Both return null for an ID `parseToolId` refuses.
-- **`toolTerms(name: string, vendor: string, spellings: string[]): string[]`.** `searchTerms` of display text
-  only (never of name keys or IDs), deduplicated, at most 32 terms, each at most 64 characters.
-- **`rankOf(p: Priority): 0 | 1 | 2 | 3`** and **`priorityOf(rank)`**.
-- **`checkProductVersion(version: string, v: ProductVersions): 'hit' | 'clear' | 'unknown'`.**
-  - A statement **covers** a version when:
-    - it has `version` and no upper bound, and the version equals `version` exactly; or
-    - the version is at or above the lower bound (strictly above with `lowerExcluded`) and below `lessThan` (or
-      at or below `lessThanOrEqual`).
-    - A lower bound of `0`, `*`, `unspecified`, `n/a` or an empty string means "from the start"; `lessThan: '*'`
-      means no upper bound.
-  - A statement **can be compared** when it has no `hasChanges`, and either it is an exact match or every bound
-    it uses compares under the chosen comparer. A statement with no upper bound whose `version` is missing or
-    is a "from the start" value (`0`, `*`, `unspecified`, `n/a`, empty) is NOT an exact match and can't be
-    compared: it means "affected, versions not given", so on its own it gives `unknown`, never `clear`.
-  - Comparer: `comparerFor` from `@ti/core/versions`, picked by `versionType` (case-insensitive): `semver` or
-    `npm` → `npm`, `maven` → `Maven`, `python` or `pypi` → `PyPI`, `rpm` → `Red Hat`, `deb` or `dpkg` → `Debian`.
-    Any other type compares only when both strings are dotted numbers (`^\d+(\.\d+){0,5}$`), part by part.
-  - Result:
-    - **`hit`** when an `affected` statement covers the version, or `defaultStatus` is `affected` and no
-      comparable `unaffected` statement covers it.
-    - **`clear`** only when every `affected` statement can be compared and none covers the version,
-      `defaultStatus` is not `affected`, AND there is evidence about this version: at least one comparable
-      `affected` statement, or a comparable `unaffected` statement that covers the version. A list that holds
-      only `unaffected` or `unknown` statements, none covering the version, gives `unknown`.
-    - **`unknown`** otherwise.
-  - Tests cover each branch: default affected with an unaffected range; a `custom` type with dotted numbers; a
-    `custom` type with text versions; `lessThan: '*'`; an excluded lower bound; `hasChanges`; an affected
-    statement that can't be compared next to one that can.
-- **`newStackItemId()`**: 16 random bytes from `crypto.getRandomValues`, base64url without padding
-  (22 characters). **`isStackItemId(s)`**: `^[A-Za-z0-9_-]{22}$`. The ID carries nothing about the tool or
-  version; the API finds the row by `(user_id, id)`.
-- **Limits:** `MAX_TOOL_ID = 256`, `MAX_STACK_ITEMS = 200`, `MAX_TOOL_SEARCH_RESULTS = 20`,
-  `MAX_TOOL_THREATS_PAGE = 50`, `STACK_EVENT_DAYS = 90`.
+- Scheme becomes `https`. `git://` and `git+https://` become `https://`. `ssh`/`git@` forms are skipped.
+- Host lower-cased, `www.` removed.
+- Path: `.git` suffix, trailing `/`, query and fragment removed.
+- For `github.com`, `gitlab.com` and `bitbucket.org` the path is lower-cased (they are case-insensitive).
+  Other hosts keep the path's case.
+- Result: `https://github.com/owner/repo`, `https://gitlab.com/group/sub/project`.
+- A URL longer than 300 characters, or with characters outside `[A-Za-z0-9._~/-]` in the path, is skipped.
 
-**Version helpers.** Move `rowCovers`, `VersionRules` and `DEFAULT_RULES` from
-`apps/api/src/lib/packages-match.ts` to `packages/core/src/versions/covers.ts`, and `baseEcosystem` to
-`packages/core/src/packages.ts`, so they keep to the `versions/` import rule. Export them from
-`@ti/core/versions` and `@ti/core/packages`. `packages-match.ts` imports and re-exports all four, so its code and
-tests pass untouched.
+The record keeps no raw source URL for fixes. The commit URL shown later is built by MTI from `repo` and `sha`
+(`<repo>/commit/<sha>` on GitHub, `<repo>/-/commit/<sha>` on GitLab, `<repo>/commits/<sha>` on Bitbucket), so
+no source-supplied URL text reaches the API.
 
-### 4. Change kinds in `@ti/core`
+### B. Storage, linker, loader
 
-Move the `ChangeKind` union and `CHANGE_KINDS` into `packages/core/src/changes.ts`; the linker re-exports them
-from `detect.ts` and `tables.ts`, so its imports are unchanged.
+**Migration** `packages/db/migrations/advisories/0006_fix_commits.sql` (new file; nothing existing is edited):
 
-The `new_vuln` row, written later by the linker (not in this change):
+```sql
+-- One row per (record, repo, commit or PR) a source record names as a fix. Owned by its record, like `affected`:
+-- a changed record re-sends its rows and deletes the ones it no longer has.
+CREATE TABLE fix_refs (
+  source TEXT NOT NULL, source_id TEXT NOT NULL,
+  repo TEXT NOT NULL,                   -- canonical https URL (SPEC "Normalisation")
+  ref TEXT NOT NULL,                    -- lower-case hex SHA, or 'pr:<n>'
+  vuln_key TEXT NOT NULL,               -- the record's vuln key (CVE, else its own id), as in package_advisories
+  kind TEXT NOT NULL CHECK (kind IN ('git_range','ref_fix','ref_web','ref_other','pr')),
+  ecosystem TEXT,                       -- canonical ecosystem of the record's first affected package
+  published TEXT, modified TEXT NOT NULL,
+  PRIMARY KEY (source, source_id, repo, ref)
+) WITHOUT ROWID;
+CREATE INDEX fix_refs_by_vuln ON fix_refs (vuln_key);
 
-| Column | Value |
-| --- | --- |
-| `id` | `new_vuln:<vuln_key>` (one row per vulnerability, insert-ignore) |
-| `entity_key` | the vuln key |
-| `old` | null |
-| `new` | `<source>:<source_id>` of the first record that named a product |
-| `event_at` | the record's `published` |
-| `source` | that record's source |
-
-It is built only for a record with products, published within 14 days of the link time, never by a first load or
-backfill. Readers find its tools through `tool_vulns_by_vuln`. It is separate from `new_advisory`, which keeps
-its meaning (a new package advisory) and its package-watch matching.
-
-In this change:
-
-- `render.ts` `describeChange` and `shortChange` gain fixed wording for `new_vuln` ("New vulnerability").
-- `home.tsx` `CHANGE_LABELS` gains `new_vuln: 'New vulnerability'`.
-- The home feed query (`apps/api/src/lib/home.ts:158`) leaves out `new_vuln`, which would flood it.
-- A notify test shows that a `new_vuln` change for a watched entry, a watched package's vulnerability and a
-  saved-search match queues nothing (no user's triggers contain `new_vuln`).
-
-### 5. The curated list: `packages/core/src/tools-curated.ts`
-
-```ts
-export interface CuratedTool {
-  key: string;            // product tool ID
-  name: string;           // display name, at most 120 characters
-  vendor: string;         // display vendor, at most 120 characters
-  spellings: string[];    // name keys merged into this tool, at most 50
-  packages: string[];     // package tool IDs that belong to it, at most 50
-  companyKey?: string;    // ti_world companies.key, for breaches at the vendor
-}
-export const CURATED_TOOLS: readonly CuratedTool[];
+-- One row per (vuln, repo, commit or PR). Derived from fix_refs by the loader only; never written from an inbox.
+CREATE TABLE fix_commits (
+  vuln_key TEXT NOT NULL, repo TEXT NOT NULL, ref TEXT NOT NULL,
+  sha TEXT, pr INTEGER,                 -- exactly one is set
+  url TEXT NOT NULL,                    -- built by MTI from repo + sha/pr
+  confidence TEXT NOT NULL CHECK (confidence IN ('high','medium','low')),
+  evidence TEXT NOT NULL,               -- JSON [{source, sourceId, kind}], at most 20, strongest first
+  ecosystems TEXT NOT NULL,             -- JSON array of canonical ecosystems, sorted
+  published TEXT,                       -- earliest `published` of the records naming it
+  first_seen TEXT NOT NULL,             -- when MTI first stored this row; never changed by a recompute
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (vuln_key, repo, ref)
+) WITHOUT ROWID;
+CREATE INDEX fix_commits_by_published ON fix_commits (published);
+CREATE INDEX fix_commits_by_seen ON fix_commits (first_seen);
 ```
 
-Ship it with one entry, Apache Log4j (`apache/log4j`): spellings `cpe:a:apache:log4j`, `cna:apache/log4j2` and
-`kev:apache/log4j2`; package `pkg:maven/org.apache.logging.log4j%3Alog4j-core`; no `companyKey`.
+Why two tables, not the single `fix_commits(vuln_key, repo, sha, url, evidence, confidence, verdict,
+checked_at)` from the prototype: every other package table here is owned by its source record
+(`affected`, `package_advisories`), which makes updates, withdrawals and re-runs idempotent without
+read-modify-write of a merged JSON blob. "Two sources agree" then falls out of a group-by. `verdict` and
+`checked_at` belong to the later code-reading step, which checks a commit, not a vuln: it will add
+`fix_checks(repo, sha, verdict, checked_at)` so a recompute of `fix_commits` can never wipe a verdict. That
+table is **not** created in this loop.
 
-A unit test checks every entry: the key and every package ID parse with `parseToolId`; every spelling parses
-with `parseNameKey`; no spelling or package appears in two entries; no entry's key is another entry's spelling;
-text lengths hold.
+**Confidence**, computed per vuln key over all its `fix_refs` rows, by one pure function
+`fixCommitsFor(vulnKey, refs, now)` in `packages/linker/src/fixes.ts`:
 
-Rule for the later data change, written into the file's header comment: learned spellings never overwrite a
-`via = 'curated'` row or a `curated = 1` tool.
+| Confidence | Rule for a `(repo, ref)` row |
+|---|---|
+| `high` | A `git_range` names it, or at least 2 distinct records (different `(source, source_id)`) name it. Two reference types inside one record do **not** count as two sources. |
+| `medium` | A commit (not a PR) that is not high, and either a `ref_fix` names it, or the vuln's commit links all sit in one repo and number at most 3. |
+| `low` | Any other commit (many commits, several repos, no FIX type), and every PR row. |
 
-### 6. API contracts: `packages/core/src/tools-api.ts`
+This differs from the prototype in two places, on purpose: the prototype marked every commit `high` when a
+CVE had records from two feeds even if they named different commits, and counted `FIX` + `WEB` in one record
+as agreement. Expect fewer `high` rows than its 4,302; the backfill dry run reports the real split.
+
+**Table registry.** Add both tables to `packages/db/src/schema/` (Drizzle) and `packages/db/src/table-info.ts`
+with their keys and meter cost: `fix_refs` 2 units a row (row + 1 index), `fix_commits` 3 (row + 2 indexes).
+Add `fix_refs` to `INBOX_TABLES` (`apps/loader/src/inbox-tables.ts`). **`fix_commits` is not added**: a sandbox
+can never write it.
+
+**Linker.** New `packages/linker/src/fixes.ts`, next to `affected.ts`, same shape:
+
+- `fixRefRows(r: AdvisoryRecord): Row[]`: the record's rows. Empty for withdrawn or rejected records.
+- `fixRefWrites(r, rows, stored: Row[]): InboxRow[]`: upserts for new or changed rows, deletes for stored keys
+  no longer present. **Returns nothing when the stored rows equal the new rows** (same keys, kind, vuln_key,
+  ecosystem, published, modified). This, not a `modified` comparison, is what makes a re-run write nothing.
+- `link.ts`: for every advisory record from a profile with `fixes: true`, read stored `fix_refs` by
+  `(source, source_id)` once per `link()` (as it does for `affected`), and append `fixRefWrites` rows after the
+  package rows. `fix_refs` rows count in `packageCost`, and so in `UPDATE_PACKAGE_WRITE_CAP` (first-load.ts).
+
+**Loader: derive `fix_commits`.** In `apps/loader/src/consume.ts`, after `writeRows` succeeds for a chunk that
+contained `fix_refs` rows (and was not deferred):
+
+1. Collect the chunk's distinct `vuln_key`s (from upserts and deletes).
+2. In groups of at most 50 keys: `SELECT * FROM fix_refs WHERE vuln_key IN (…)` and
+   `SELECT vuln_key, repo, ref, first_seen FROM fix_commits WHERE vuln_key IN (…)`.
+3. `fixCommitsFor` per key; build upserts (`ON CONFLICT (vuln_key, repo, ref) DO UPDATE` every column except
+   `first_seen`) and deletes for stored rows that are gone. Rows whose content is unchanged are not re-sent.
+4. Write them with `writeRows` at `steady` priority, so they are metered (`reserveWrites`) and batched.
+
+Concurrent chunks converge: every derive runs after its own `fix_refs` write and reads the current rows.
+
+**Ongoing (3-hour runs).** Nothing else changes: the `osv` changelist run and the `github-advisory-db` git run
+already parse every new or changed record; with A and B in place their records carry `fixes` and the linker
+writes `fix_refs`. Big-file and first-load runs in E2B use the same linker, so they are covered too.
+
+**Signal: no new alert.** A fix commit appearing does **not** emit a change or an email. Reasons:
+`fix_released` already fires when the fixed version appears, which is almost always the same moment; records
+are edited often, so per-commit alerts would be noisy against the 95-a-day email cap; and Basal needs a poll,
+not an alert. Basal polls `GET /v1/fixes?seenSince=` (part C). `fix_released` and `detect.ts` are unchanged.
+
+### C. API and MCP
+
+**`GET /v1/fixes`** (new, `apps/api/src/routes/fixes.ts`), signed in (`requireUser`), JSON:
+
+| Param | Type | Meaning |
+|---|---|---|
+| `since` | `YYYY-MM-DD` | rows with `published >= since` |
+| `seenSince` | ISO time | rows with `first_seen >= seenSince` (polling for new fixes). Changes the sort to `first_seen`. |
+| `ecosystem` | canonical name (`npm`, `PyPI`, `Go`, `Maven`, `crates.io`, …), run through `canonicalEcosystem` | rows whose `ecosystems` contains it |
+| `minConfidence` | `high` \| `medium` \| `low` (default `medium`) | at least this confidence |
+| `kind` | `commit` \| `pr` \| `any` (default `commit`) | |
+| `vuln` | entry id (CVE, GHSA, PYSEC…), resolved with `resolveKey` | one vuln only |
+| `limit` | 1–500, default 100 | |
+| `cursor` | opaque, from the previous page | keyset on `(published, vuln_key, repo, ref)`, or `(first_seen, …)` with `seenSince` |
+
+Response:
 
 ```ts
-export type ToolKind = 'product' | 'package';
-export interface ToolHit {
-  id: string;                       // tool ID
-  kind: ToolKind;
-  name: string;
-  vendor: string | null;            // null for packages
-  ecosystem: string | null;         // canonical OSV name ('PyPI', 'crates.io'); null for products
-  counts: Record<Priority, number>; // distinct vulnerabilities per priority
-  latest: string | null;            // newest published date
-}
-export interface ToolSearchResponse { query: string; items: ToolHit[]; next: string | null; }
-export interface ToolThreat {
-  key: string;                      // vuln key
-  title: string | null;
-  priority: Priority;
-  published: string | null;
-  cvss: number | null;
-  signals: MatchSignal[];           // from @ti/core/packages
-  fixed: string[];                  // fixed versions, packages only; [] for products
-  link: 'entry' | 'outside';        // 'entry' when MTI has a page for it
-  url: string | null;               // the outside link when link = 'outside'
-}
-export interface ToolBreach { companyKey: string; name: string; notified: string | null; count: number | null; countUnit: string | null; }
-export interface ToolResponse {
-  tool: ToolHit & { spellings: string[]; packages: string[]; companyKey: string | null };
-  threats: ToolThreat[];            // highest priority first, then newest
-  next: string | null;
-  breaches: ToolBreach[];           // at most 10, newest first; [] when no company is linked
+interface FixesResponse {
   asOf: string;
+  items: Array<{
+    vulnKey: string; repo: string; sha?: string; pr?: number; url: string;
+    confidence: 'high' | 'medium' | 'low';
+    ecosystems: string[]; published?: string; firstSeen: string;
+    evidence: Array<{ source: string; sourceId: string; kind: FixKind }>;
+  }>;
+  cursor?: string;
+  credits: Credit[];
 }
-export interface ToolVersionCheckResponse {
-  tool: string;
-  asked: string;
-  result: 'hit' | 'clear' | 'unknown';
-  hits: ToolThreat[];               // at most 50
-  asOf: string;
-}
-export interface StackItem {
-  id: string;                       // stack_items.id (opaque, random)
-  tool: ToolHit;
-  version: string | null;
-  alertsOn: boolean;
-  createdAt: string;
-}
-export interface StackListResponse { items: StackItem[]; limit: number; }
-export interface StackActivityItem {
-  id: string;                       // changes.id
-  at: string;
-  kind: ChangeKind;
-  tool: { id: string; name: string };
-  entity: { key: string; title: string | null; link: 'entry' | 'outside' | 'breach'; url: string | null };
-  versionCheck: 'any' | 'hit' | 'unknown';
-}
-export interface StackActivityResponse { items: StackActivityItem[]; next: string | null; }
 ```
 
-A merged tool answers with HTTP 301 to `toolApiPath` of the tool it merged into (web pages redirect the same way).
+Licence display: an evidence item whose source's display mode is `hidden` is removed (`displayFor`, as in
+`entries.ts`). A row left with no visible evidence is not returned. `credits` are `creditsFor` the sources in
+the page. Bad params give `400 {error:'bad_param', param}`.
 
-Request bodies, as strict zod schemas in the same file (bodies at most 4 KB, as `parseBody` already enforces):
+**`GET /v1/entries/:id`**: the `full` body (`EntryFull` in `packages/core/src/api.ts`) gains
+`fixCommits: FixItem[]` (same item shape, at most 20, `high` first, then `medium`, then `low`), with the same
+licence filtering. The `preview` body is unchanged. `GET /v1/packages/advisories/:id` gains the same field
+for ids MTI holds only as package records (cold entries).
 
-- `VersionCheckBody`: `{ tool: string (≤256); version: string (≤64, validVersionText) }`.
-- `StackAddBody`: `{ tool: string (≤256); version?: string (≤64, validVersionText); alertsOn?: boolean }`.
-- `StackPatchBody`: `{ alertsOn: boolean }`.
+**MCP** (`apps/mcp`):
 
-Error codes the later changes must use (so web and MCP can be written against them now):
+- Add `read('GET', '/v1/fixes')` to `MCP_ROUTES` (`apps/api/src/lib/mcp-routes.ts`).
+- New tool `mti_find_fixes` (`apps/mcp/src/tools/mti_find_fixes.ts`): inputs `since`, `seenSince`, `ecosystem`,
+  `minConfidence`, `vuln`, `limit` (max 100), `cursor`; calls `/v1/fixes` through `callApi`. Fixed description
+  text, no instructions to the model. Every string goes through `clean()`; `repo` and `url` must match the
+  canonical forms above or the item is dropped.
+- `mti_get_entry` shows `fixCommits` (at most 10) in both its full and package-fallback answers.
+- Add the tool to the tool list, `instructions.ts` and the skills bundle as other tools are.
 
-| Route | Status and code |
-| --- | --- |
-| any new route, switch off | 404 `not_found` (checked first) |
-| stack routes, signed out | 401 `sign_in_required` (checked second) |
-| bad body or query | 400 `bad_request` |
-| `GET /v1/tools/...`, `POST /v1/tools/version-check`, `PUT /v1/me/stack/items` for a tool MTI has no records for | 404 `unknown_tool` |
-| `PUT /v1/me/stack/items` with a full stack | 409 `limit_reached` |
-| `PATCH` or `DELETE /v1/me/stack/items/:id` for an item the user doesn't have | 404 `not_found` |
-| MCP `alertsOn: false` on `PUT` or `PATCH` | 403 `not_allowed_for_mcp` |
-| MCP removals over the shared 20-a-day cap (stack removals count with watch removals) | 429 `removal_limit` |
+### D. Backfill existing records (one-off E2B job)
 
-### 7. ti-api: the switch, stub routes, MCP routes and deletion
+New job `e2b/jobs/src/jobs/fix-commits-backfill.ts`, kind `fix-commits-backfill`, started with
+`POST /internal/jobs { kind: 'fix-commits-backfill', reason, dryRun?: boolean }` (route accepts the new kind).
 
-- **`TOOLS_ENABLED`** var: `"1"` in `env.staging`, `"0"` at the top level (production). Add it to `Bindings`.
-- **`apps/api/src/routes/tools.ts`**, mounted after `search`. Public, rate-limited like search:
-  - `GET /v1/tools` (query `q`, `kind`, `cursor`);
-  - `GET /v1/tools/p/:vendor/:product` (query `cursor`);
-  - `GET /v1/tools/pkg/:type/:name` (name decoded once, as in `watch-packages.ts`; query `cursor`);
-  - `POST /v1/tools/version-check` (body `VersionCheckBody`). A version is never sent in a URL: URLs are logged
-    and GET answers can be cached.
-- **`apps/api/src/routes/stack.ts`**, mounted after `watchPackages`, all behind `requireUser` and `noStore`:
-  - `GET /v1/me/stack`;
-  - `PUT /v1/me/stack/items` (body `StackAddBody`);
-  - `PATCH /v1/me/stack/items/:id` (body `StackPatchBody`);
-  - `DELETE /v1/me/stack/items/:id`;
-  - `GET /v1/me/stack/activity` (query `cursor`).
-- **Stub behaviour:** switch off → 404 `not_found`; then (stack routes) signed out → 401; then 501
-  `not_implemented`.
-- **`MCP_ROUTES`:** read scope for `GET /v1/tools`, `GET /v1/tools/p/:vendor/:product`,
-  `GET /v1/tools/pkg/:type/:name`, `POST /v1/tools/version-check`, `GET /v1/me/stack`,
-  `GET /v1/me/stack/activity`; watch scope for `PUT /v1/me/stack/items`, `PATCH /v1/me/stack/items/:id`,
-  `DELETE /v1/me/stack/items/:id`.
-- **`deleteUserData`** deletes `stack_items` and `stack_events` in the same batch; the account test's `TABLES`
-  list gains both. Update the privacy page's line refs into `delete-user.ts`.
-- **`watch_events`:** no migration (its `target` has no `CHECK`). Document in `lib/watch-events.ts` that stack
-  changes made through MCP use the target `stack:<tool ID>` or `stack:<tool ID>@<version>`.
+**Input: OSV bulk zips from Google Cloud Storage, never GitHub.** For each ecosystem in `LANGUAGE_ECOSYSTEMS`:
+`https://osv-vulnerabilities.storage.googleapis.com/<ecosystem>/all.zip`. These hold the OSV records **and** the
+GHSA records for the same ecosystem, so no github.com request is needed. Records are routed to an MTI source
+exactly as the live parsers would: `GHSA-*` with `database_specific.github_reviewed === true` goes to
+`github-advisory-db` (parser `osv-ghsa`); other ids the `osv` profile keeps go to `osv`; everything else is
+dropped. A source with `canIngest` false is skipped. The sandbox network allows only that GCS host and the MTI
+API; the job checks that `https://github.com/` and `https://1.1.1.1/` are unreachable before it starts
+(extend `checkEgress`), and fails if either answers.
 
-### 8. Other Workers
+The lake (`lake/records/`) is not used: it holds parsed records from before `fixes` existed.
 
-- **ti-notify:** add `TOOLS_ENABLED` (staging `"1"`, production `"0"`) to `wrangler.jsonc` and `env.ts`. Nothing
-  reads it yet. Fix the stale "Nothing reads it yet" comment on `DB_ADVISORIES`.
-- **ti-mcp:** add `TOOLS_ENABLED` the same way.
-  - `TOOL_ORDER` gains, after `mti_watch_list`: `mti_search_software`, `mti_get_software`, `mti_stack_add`,
-    `mti_stack_remove`, `mti_stack_list`, `mti_stack_activity`. Each is a `Stub` (`{name, enabled: false}`) in
-    its own file under `tools/`. `TOOL_LINES` gains one fixed line each.
-  - `ToolDef` gains an optional `feature?: 'tools'`. `enabledTools(env: { TOOLS_ENABLED?: string })` leaves out
-    a tool with that feature unless `env.TOOLS_ENABLED === '1'`.
-  - `INSTRUCTIONS` becomes `instructions(env)` and `toolsHash` takes `env`, each computed once per switch value.
-    Update `server.ts:45` and every test caller listed in Current state.
-  - A unit test registers a fake enabled tool with `feature: 'tools'` and shows it is listed only when the switch
-    is on, and that the instructions and hash change with it.
-  - The `skills.workers.test.ts` snapshot of `instructionsFor(TOOL_ORDER)` gains the six new lines and nothing
-    else. The `tools/list` snapshot is unchanged.
-  - `mtiLink` gains a `tool` page that takes a tool ID and uses `toolPagePath` (no second encoding), and a
-    `stack` page (`/stack`).
-  - In MCP-facing text the feature is called *software*, never *tool*, because agents read "tool" as an MCP
-    tool.
-- **ti-web:** add `TOOLS_ENABLED` to `wrangler.jsonc` (staging `"1"`, production `"0"`), `app/env.d.ts` and the
-  `vars` lists in `test/wrangler.test.ts`.
-  - **Routes:** `app/routes.ts` gains `tools`, `tools/p/:vendor/:product`, `tools/pkg/:type/:name` and `stack`.
-    Each route file is a stub: switch off → 404; on → an `EmptyState` titled "Coming soon". `stack` checks the
-    switch, then redirects a signed-out visitor to sign-in like `account`, and is `noindex` and `no-store`.
-  - **`app/components/stack-button.tsx`** exports `StackButton({ toolId })`, which renders nothing for now. Tool
-    pages will import it.
-  - **Navigation:** `MAIN_LINKS` gains "Software" (`/tools`) after "Vulnerabilities", and the account area gains
-    "My Stack" (`/stack`), both only when the switch is on (passed from the root loader).
-  - **Data layer, in new files so the later web changes don't share files:**
-    - `app/data/tools-types.ts`: the client method types;
-    - `app/data/tools-guards.ts`: guards for every type in section 6, refusing a missing or wrongly typed field;
-    - `api.server.ts` and `data.server.ts` `getData` gain the methods: site data `tools(q, kind, cursor)`,
-      `tool(id, cursor)` and `versionCheck(body)`; `AccountClient` `stackList()`, `stackAdd(body)`,
-      `stackPatch(id, body)`, `stackRemove(id)` and `stackActivity(cursor)`. Paths come from `toolApiPath`;
-    - `app/data/fixture-tools.server.ts`: fakes for all of them (three product tools, two packages, one stack with
-      two items, three activity rows), using real CVE IDs and the made-up companies the fixtures already use,
-      wired into `fixture-api.server.ts` and `fixture-account.server.ts` with one line each.
-- **Privacy page:** `app/lib/privacy-content.ts` gains statements, with line refs into `0006_stack.sql`, for:
-  `stack_items` (what is kept and why), `stack_events` (the feed, kept 90 days), both deleted with the account,
-  and `watch_events` rows with a `stack:` target (kept 30 days, as for the watchlist).
+**Order: hot set first.** After parsing, the job pages the keys of `vulns` (D1 holds only the hot set) through
+the API, as `sandboxLinkDeps` does. Pass 1 sends records whose `vuln_key` is in that set or whose `published`
+is 2024-01-01 or later. Pass 2 sends the rest.
 
-### 9. Review rules
+**Writes.** For each record: `fixRefRows`, then `fixRefWrites` against the stored rows (read through the API
+in groups, like first-load), then `writeInboxChunks` at `steady` priority. The loader derives `fix_commits` as
+in B. Own daily cap `DAILY_WRITE_CAP = 300_000` meter units, separate from affected-backfill's, plus a 40-minute
+run budget. Estimate (to confirm in the dry run): ~60,000–120,000 `fix_refs` rows and ~50,000–90,000
+`fix_commits` rows, so 1–2 days.
 
-- **`loops.json` `sensitivePaths`:** add `packages/core/src/tools*`, `packages/core/src/changes*`,
-  `apps/api/src/routes/stack*`, `apps/api/src/routes/tools*`, `apps/api/src/lib/delete-user*`,
-  `apps/loader/src/inbox-tables*`, `apps/web/app/routes/stack*` and `apps/web/app/lib/privacy*`.
-- **`REVIEW.md`:** add a "Software registry and My Stack" section:
-  - a user's stack is a list of what they run; it is never logged, never sent to analytics, never shown to
-    another user, and is deleted with the account;
-  - a version a user enters is never put in a URL; pages and API answers that show stack state are private and
-    `no-store`;
-  - every product name, vendor and title comes from outside sources and is cleaned before it reaches a page, an
-    email or an agent;
-  - "no record" never means "safe", and a version result of `clear` never means "safe": text says "no known
-    records as of <date>" or "no known record covers this version";
-  - a product match comes from names in source records and can miss or mismatch; text never claims to list
-    every threat for a product;
-  - learned spellings never overwrite curated ones.
+**Idempotency.** Every write is an upsert or delete keyed by primary key. `fixRefWrites` sends nothing for a
+record whose stored rows already match, so a second full run writes ~0 `fix_refs` rows and the loader derives
+nothing. A record that changed since the last run is corrected, not duplicated.
 
-## Not in scope
+**Resume.** State in R2 at `lake/state/fix-commits-backfill/state.json`, checked by hand like
+`affected-backfill`'s `parseState`:
+`{ v: 1, day, writesToday, pass: 'hot' | 'rest' | 'done', ecosystems: { [eco]: { after: string | null, done, records, refs, writes } } }`.
+Records are processed in `(ecosystem, id)` order; `after` is the last id whose chunks were queued. The state is
+written after each chunk is queued. A failed run is re-started with the same command and continues from
+`after`; if it failed after logging `state written` but before queueing, set `after` back to the logged `from`
+(same runbook as affected-backfill). A second start on the same UTC day only uses the rest of that day's cap.
 
-- Filling `products` in any parser, writing any `tools*` row, learning spellings, the backfill job, emitting
-  `new_vuln` changes.
-- Any registry or stack behaviour behind the stub routes: search, pages, version checks, notify matching, emails,
-  the activity feed, the MCP tools' behaviour, the sitemap.
-- More than one stack per user. Alerts for AI incidents. Slack or webhook delivery.
-- Switching the feature on in production (`TOOLS_ENABLED` stays `"0"` there).
+**Progress.** Each run writes `jobs/<id>/counts.json`:
+`{ records, recordsWithFixes, refsByKind, skipped: { introducedRef, badSha, badRepo, overCap }, byEcosystem,
+pass, writes, writesToday, remainingEstimate }`. A dry run (`dryRun: true`) parses and counts, reads stored
+rows, and writes nothing except `counts.json`; it also writes the would-be confidence split
+(`{high, medium, low, prOnly}`) for CVEs published since 2024, to compare with the prototype's numbers. After
+the fill: `SELECT confidence, COUNT(*) FROM fix_commits GROUP BY confidence` on staging.
+
+Runbook goes in the job's header comment, as affected-backfill's does.
+
+### E. GitHub request guard (hard rule)
+
+This loop **adds zero GitHub requests**: A, B and D read only data MTI already downloads or OSV's GCS
+files. E makes the rule enforceable for everything MTI already sends to GitHub and for anything added later.
+
+- New migration `packages/db/migrations/control/0003_github_budget.sql`:
+
+  ```sql
+  CREATE TABLE github_budget (
+    hour TEXT PRIMARY KEY,                -- UTC 'YYYY-MM-DDTHH'
+    requests INTEGER NOT NULL DEFAULT 0,
+    rate_remaining INTEGER, rate_limit INTEGER  -- last X-RateLimit-* seen
+  ) WITHOUT ROWID;
+  CREATE TABLE github_stop (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    until TEXT NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL
+  );
+  ```
+
+- New `packages/core/src/github-budget.ts`, beside `budget.ts`:
+  `GITHUB_HOURLY_CAP = 1000`, `GITHUB_MAX_IN_FLIGHT = 2`, `GITHUB_STOP_AT_REMAINING = 0.2`.
+  - `reserveGithub(db, now)`: refuses while `github_stop.until > now`; otherwise one atomic
+    `UPDATE … WHERE requests + 1 <= 1000`. Refused = the request is not sent.
+  - `recordGithubResponse(db, status, headers, now)`: stores `X-RateLimit-Remaining/Limit`.
+    Remaining below 20% of the limit: stop until `X-RateLimit-Reset`. Status 403 or 429, or a body/header
+    naming a secondary rate limit: stop until the next UTC midnight (not a retry). `Retry-After` larger than
+    that wins.
+- `packages/patterns/src/http.ts`: for hosts `api.github.com`, `github.com`, `raw.githubusercontent.com` and
+  `codeload.github.com`: call `reserveGithub` before sending, `recordGithubResponse` after, keep at most 2 in
+  flight per process, always send the stored ETag when there is one, and **do not** use
+  `withRateLimitRetry` for these hosts. A refused or stopped request fails the step with reason `github-budget`;
+  the source resumes on its next cadence. One token only: the existing `github` credential.
+- `/ops` and the watchdog show today's GitHub requests and any active stop.
+- `scripts/check-no-fetch.mjs`: add `packages/parsers/src` and `packages/linker/src` with no allowed files, so
+  the extraction code can never make a request.
+
+**Rules for anything that reads the code later** (Basal, or a future MTI step; written into
+`docs/fix-commits.md`, not built here): fetch with `git fetch --depth=2 origin <sha>` into a cache kept per
+repo, never twice for the same repo and SHA; at most 2 fetches at a time; never use the GitHub API to read a
+diff or `.patch` page; any API call goes through the guard above or an equivalent with the same limits; stop
+for the day on any 403/429.
+
+## Licensing
+
+| Source of a fix row | Licence | What MTI must do |
+|---|---|---|
+| `github-advisory-db` (GHSA) | CC BY 4.0 | Credit "GitHub Advisory Database (CC BY 4.0)" wherever the row is shown; the existing `credit` on the source does this via `creditsFor`. |
+| `osv`: PYSEC, GO, OSV-Fuzz and other feeds under CC BY 4.0 | CC BY 4.0 | Credit OSV.dev and the feed; existing source credit. |
+| `osv`: RUSTSEC, HSEC and other CC0 feeds | CC0 | Nothing required; credit kept anyway. |
+| Ubuntu (CC BY-SA), Chainguard/Wolfi (CC BY-NC-ND) | | Not in scope; their records give no fix rows. |
+
+A fix row holds a repo URL, a SHA and the ids of the records that named it: facts plus attribution, no
+advisory text and no code. The code behind a commit is under its own project's licence; MTI never fetches or
+stores it. Basal datasets that republish fix rows must carry the CC BY 4.0 attribution of the evidence sources
+(the `evidence[].source` of each row says which). Add a short "Fix commits" note to `DATA_LICENSES.md`.
 
 ## Acceptance criteria
 
-1. `pnpm build` and `pnpm test:workers` pass.
-2. All three migrations apply on a fresh local D1 after the existing ones, and `schema.workers.test.ts` passes.
-   A Workers test applies signals `0001`–`0004`, inserts `changes` rows with and without `quiet` and
-   `event_at`, applies `0005`, finds the same rows and both indexes, and can now insert a `new_vuln` row. The
-   rewritten `parseTables` gives the same final `changes` columns and checks as the migrations.
-3. `@ti/core/tools`, `@ti/core/tools-api`, `@ti/core/tools-curated`, `@ti/core/changes` and the moved version
-   helpers exist with the exports above, and unit tests cover every helper and example in sections 3 and 5.
-4. ti-api Workers tests show, for every new route: 404 with the switch off; 401 for stack routes when signed out;
-   501 otherwise; a signed MCP call with `mti:read` alone on a stack write gets 403 `insufficient_scope`; and
-   `deleteUserData` removes `stack_items` and `stack_events` rows.
-5. ti-mcp tests show the 19-name `TOOL_ORDER`; the six new names are not listed by `tools/list` with the switch
-   on or off; the `tools/list` snapshot is unchanged; the feature filter test in section 8; and `mtiLink` builds
-   `tool` links for a product, an npm scoped package and a Maven package, and refuses a bad ID.
-6. ti-web tests show the four routes 404 with the switch off and render the stub with it on; `stack` redirects a
-   signed-out visitor to sign-in; the navigation links appear only with the switch on; the guards accept the
-   fixture responses and refuse a response with a missing field; and the privacy refs resolve.
-7. A notify test shows `new_vuln` changes queue nothing for existing watchers and saved searches, and the home feed
-   leaves them out.
-8. `INBOX_TABLES` contains the four advisories tables and neither stack table, shown in a loader test.
-9. No dependency changes, and `pnpm install --frozen-lockfile` passes.
-10. No secret or account ID is added. Wrangler configs use only `${VAR}` placeholders for account values.
+1. `parseOsv` on fixture `osv-git-range.json` (PYSEC record with a `GIT` range: 2 `fixed` SHAs, 1 `introduced`
+   SHA, `last_affected`) returns exactly 2 `fixes`, both `kind: 'git_range'`, repo normalised; the introduced
+   SHA is absent; `affected` output is byte-identical to today's.
+2. Fixture `ghsa-fix-refs.json` (GHSA with `WEB` commit link, `FIX` commit link to the same SHA with
+   `.git`/upper-case/`#L10` noise, a PR link, an `INTRODUCED` commit link, a GitLab commit, a Bitbucket commit,
+   a `/commits/main` link) returns: 1 GitHub commit with `kind: 'ref_fix'`, 1 GitLab, 1 Bitbucket, 1 PR; no
+   `INTRODUCED` commit; no `/commits/main` entry.
+3. A record with 60 commit links returns 50 fixes; a withdrawn record and a `MAL-` record return none; the
+   `osv-debian` and `osv-ubuntu` profiles return none.
+4. `fixCommitsFor` gives `high` for a `git_range` row; `high` for a SHA named by `GHSA-x` and `PYSEC-y`; **not**
+   `high` for a SHA named by `FIX` and `WEB` in one record; `medium` for a lone `ref_fix`; `medium` for 3
+   `ref_web` commits in one repo; `low` for 4 commits; `low` for every PR.
+5. `fixRefWrites` returns `[]` when stored rows equal new rows; returns deletes for removed refs; returns
+   deletes only (no upserts) for a record that became withdrawn.
+6. Migration `0006_fix_commits.sql` applies cleanly after 0001–0005 on a fresh local D1 (Workers test pool);
+   inserting a `fix_refs` row with `kind = 'other'` fails the CHECK.
+7. An inbox chunk with a `fix_commits` row is rejected by the loader (table not in `INBOX_TABLES`).
+8. Loader test: a chunk with `fix_refs` for 2 vuln keys produces the right `fix_commits` rows; re-applying the
+   same chunk changes no row and keeps `first_seen`; a chunk that deletes a vuln's last ref removes its
+   `fix_commits` rows. Every write is counted in `budget.d1_writes`.
+9. `GET /v1/fixes?since=2024-01-01&ecosystem=PyPI&minConfidence=high` returns only rows matching all three,
+   sorted by `(published, vuln_key, repo, ref)`; following `cursor` to the end returns every matching row once.
+   Signed-out returns 401. A hidden source's evidence never appears; a row with only hidden evidence is absent.
+10. `GET /v1/entries/CVE-…` (signed in) includes `fixCommits`; the preview body does not.
+11. MCP `mti_find_fixes` returns the same items as the route for the same params; a forged `repo` value such as
+    `javascript:` or a non-canonical URL in an API response is dropped by the tool.
+12. Backfill dry run on a sample of 3 ecosystem zips (fixtures, ~2,000 records) writes only `counts.json`; a real
+    run on the same sample writes the expected rows; a second real run writes 0 `fix_refs` rows; killing a run
+    after its first chunk and restarting it ends with the same table contents as an uninterrupted run.
+13. Backfill refuses to start when `https://github.com/` is reachable from the sandbox.
+14. GitHub guard: the 1,001st reservation in an hour is refused; a 403 response sets a stop until next UTC
+    midnight and the next GitHub request is not sent; `X-RateLimit-Remaining: 900` of `5000` sets a stop until
+    reset; a third concurrent request waits; a 304 with ETag is counted once and not retried.
+15. `pnpm lint` fails if `fetch(` is added under `packages/parsers/src` or `packages/linker/src`.
+16. Across the whole loop, no new code path sends a request to a GitHub host except through the guard
+    (reviewer checks `grep -rn "github.com\|githubusercontent" --include=*.ts` in the diff).
+17. Staging, after the backfill: `fix_commits` has rows for at least 9,000 CVEs published since 2024 at
+    `medium` or higher (the prototype found 11,442; some loss is expected from the stricter `high` rule and
+    from GHSA records MTI drops as unreviewed). If below 9,000, the dry-run counts explain the gap before ship.
+18. Each test in the testing plan states its card: `protects=…; fails_when=…; no_claim=…`.
+19. `pnpm build` is clean; existing parser, linker, loader, API and MCP tests pass unchanged.
 
-## Changes from the first build (round 2)
+## Testing plan
 
-The first build passed `pnpm build` and the Workers tests. Review found one important problem, caused by this
-spec, and two nits. Fix all three on the same branch:
+| Layer | What | Count |
+|---|---|---|
+| Unit (`pnpm build`) | `fixes.ts` extraction: GIT range, each URL pattern, INTRODUCED skip, normalisation table (12 URL cases), short/full SHA merge, cap, withdrawn, profiles off | +14 |
+| Unit | `fixCommitsFor` confidence table (AC 4), evidence cap 20, `published` = earliest | +8 |
+| Unit | `fixRefWrites` (AC 5) | +4 |
+| Unit | `github-budget.ts` with a fake D1 (AC 14) | +6 |
+| Unit | Backfill: record routing (GHSA reviewed / unreviewed / PYSEC / MAL), state parse, resume from `after` | +6 |
+| Workers pool (sandbox/CI) | Migration applies; CHECK constraints; loader derive (AC 6–8) | +5 |
+| Workers pool | `/v1/fixes` filters, cursor, licence hiding, 401; entry `fixCommits` (AC 9–10) | +7 |
+| Workers pool | MCP tool round trip and URL dropping (AC 11) | +3 |
+| E2B job test | Backfill on fixture zips: dry run, real run, re-run, kill-and-resume, egress check (AC 12–13) | +5 |
+| Staging | Dry run on real OSV zips, then fill; AC 17 query | manual, recorded in PROOF.md |
 
-1. **Stack item IDs are opaque (review r1-01).** The first version made the item ID base64url of the tool ID and
-   version, so the version a user typed travelled in `PATCH` and `DELETE` URLs, against the rule in section 9.
-   - `0006_stack.sql` is not applied anywhere yet, so change it in place: `stack_items` gains
-     `id TEXT NOT NULL` and `CREATE UNIQUE INDEX stack_items_by_id ON stack_items (user_id, id)` (section 2).
-   - Remove `stackItemId` and `parseStackItemId`; add `newStackItemId()` and `isStackItemId()` (section 3), with
-     tests (length, alphabet, two calls differ, refuses a 21- or 23-character string and any `+`, `/` or `=`).
-   - Update the Drizzle mirror (with the new index), `StackItem.id`'s comment, the web guards, the fixture fakes
-     (fixed fake IDs that pass `isStackItemId`), `stackPatch` and `stackRemove` in `api.server.ts`, the schema
-     and privacy tests, and the privacy line refs.
-   - Add to REVIEW.md's new section: an item ID never encodes the tool or the version.
-2. **`clear` needs evidence (review r1-02).** Apply the stricter rule now in section 3: a list with only
-   `unaffected` or `unknown` statements, none covering the version, gives `unknown`. Add tests for that list,
-   for an `unaffected` range that covers the version (gives `clear`), and keep the existing branch tests.
-3. **Privacy line refs (review r1-03).** Each statement cites the exact lines of its table, including its
-   primary key and indexes (`stack_events` through the `stack_events_by_age` index). Recheck every ref after
-   change 1 moves the lines.
+Fixtures go in `fixtures/osv/` (records trimmed from real OSV data, ids kept).
 
-## Changes from the second build (round 3)
+## Rules for the implementing agent
 
-Round 2 was green. An independent review of the branch then found the problems below. Fix all of them on the
-same branch; each needs a test that fails without the fix.
+1. Acceptance criteria are the `protects / fails_when / no_claim` profile of each test: the observable it
+   protects, the wrong result it rejects, and what green does not prove. Never "make the tests pass".
+2. Real code and real tests land in the same change; a placeholder, a stub assertion or a test deferred to a
+   follow-up is not done.
+3. Any change to a test, validator, CI step, timeout, tolerance, threshold, snapshot or suppression pragma is
+   reported on its own line in your summary with its justification, before any other result.
+4. A reported command names the command and its observed result (exit status, counts, the failing line); a
+   command you did not run is not reported, and stderr is never silenced in a command you cite.
+5. Your report is a claim until the parent re-executes it: say what you verified, what you reused, and what
+   you could not check.
+6. No request to any GitHub host from new code, tests included. Fixtures are files in the repo.
+7. Never edit an applied migration. Never run `wrangler dev` or a local database on the laptop (CLAUDE.md).
 
-**Correctness**
+## Order of work
 
-1. **`productKey` makes IDs `parseToolId` refuses.** (`Microsoft`, `Microsoft .NET Framework 4.8`) gives
-   `microsoft/.net-framework-4.8`, and (`Apache`, `Apache .htaccess`) gives `apache/.htaccess`, because the
-   product isn't trimmed after the vendor prefix is dropped. Apply section 3 step 5 as now written. Add a test that
-   runs `productKey` over a list of at least 40 awkward pairs (leading dots, `++`, `&`, dotted suffixes, vendor
-   equal to product, junk after stripping) and checks that every non-null result passes `parseToolId` and that
-   `toolPagePath` is non-null.
-2. **"Every version affected" gave `clear`.** `{ status: 'affected', version: 'n/a' }` (also `unspecified`, `*`,
-   `0`, or no version), with no upper bound, was treated as an exact match. Apply the rule now in section 3:
-   such a statement can't be compared and is not evidence. Tests: that statement alone gives `unknown` for any
-   version; next to a comparable statement that covers the version, `hit`; next to a comparable affected range
-   that doesn't cover it, still `unknown` (an affected statement can't be compared).
-3. **Vendor suffixes written with dots.** Match the trailing suffix words with dots removed, so `Foo S.A.`,
-   `Foo B.V.`, `Foo S.R.L.` and `Foo Inc.` all give vendor `foo`. Tests for each.
-4. **Curated rows must survive later writes.** The generic `newer` rule lets a learned write with a later
-   `modified` replace `curated = 1`, `company_key` and `via = 'curated'`. Add an optional guard to `WriteRule`
-   (`table-info.ts`), applied by `sql.ts` inside the upsert's `WHERE`:
-   - `tools`: `AND (tools.curated = 0 OR excluded.curated = 1)`;
-   - `tool_names`: `AND (tool_names.via <> 'curated' OR excluded.via = 'curated')`.
-   A plan/SQL test shows a learned write does not replace a curated row, a curated write does, and a learned
-   write replaces a learned row.
-5. **Write cost of `tool_vulns`.** It is a rowid table with a TEXT primary key, so SQLite keeps a separate
-   automatic index for the key: one insert writes four b-trees, not three. Count one more for any rowid table
-   whose primary key is not a single `INTEGER` column (derive it or keep a small set in `table-info.ts`), add a
-   cost test for `tool_vulns`, and fix the header comment in `schema/advisories.ts` that says every table there is
-   `WITHOUT ROWID`.
-6. **`packageToolId` returns IDs `parseToolId` refuses** when `normaliseName` gives null (for example
-   `pkg:npm/a%20b`). Make it return `string | null`, null in that case, and update callers.
-7. **`SLUG_FORM` accepts slugs `slugPart` never makes** (`a--b`, `a.-b`). A product ID part is valid only when
-   `slugPart(part) === part` (or the vendor is `pkg-`). In `tools-guards.ts`, the moved-path check also allows
-   `!'()*` in package names, which `encodeURIComponent` leaves as they are.
+```
+A parser ──► B storage + linker + loader ──┬─► C API + MCP
+                                           └─► D backfill job ──► (staging dry run, then fill)
+E GitHub guard (independent; can land first or last)
+```
 
-**Production honesty and the switch**
+A before B because B's rows are built from `AdvisoryRecord.fixes`. C and D both need B's tables. D's real run
+waits for B to be deployed to staging, so ongoing runs and the backfill share one write path. E touches the
+shared HTTP layer every git source uses, so it gets its own review even inside this loop.
 
-8. **The 90-day delete must exist now.** The public privacy page says the activity feed is deleted after 90 days.
-   Add `DELETE FROM stack_events WHERE created_at < ?` (cutoff from `STACK_EVENT_DAYS`, using
-   `stack_events_by_age`) to notify's `prune()`, cite that line from the privacy statement, and add a Workers test
-   that the prune removes an old row and keeps a new one.
-9. **A switched-off route must look like any unknown route.** Use `c.notFound()` in the API's switch helper so the
-   404 body and headers match `app.notFound` exactly; the test compares a switched-off route's 404 with an unknown
-   path's 404 (ignoring the request ID's value).
-10. **Gated MCP tools must still be linted, and the docs page must follow the switch.**
-    - `definitions.workers.test.ts` and `tools.workers.test.ts` run their strict-schema and description lint over
-      `enabledTools({ TOOLS_ENABLED: '1' })`.
-    - The docs tool list (`apps/web/app/lib/mcp-docs.ts`) gains an optional `feature?: 'tools'`, and the docs page
-      leaves those out unless the web `TOOLS_ENABLED` is `"1"`.
-    - `docs-mcp.test.tsx` treats a tool file that contains `feature: 'tools'` as gated: listed with the switch on,
-      not listed with it off. Show both with a fake entry.
+## Rollback
 
-**Tests that must test the claim**
+- A–C: revert the PR. The two new tables stay (migrations are never reverted) and are ignored; drop them with
+  a new migration only if they must go.
+- D: stop starting the job; delete `lake/state/fix-commits-backfill/`. Rows it wrote are correct data and can
+  stay. To clear them: `DELETE FROM fix_refs; DELETE FROM fix_commits;` in a new migration.
+- E: revert the `http.ts` change to return to today's retry behaviour. A stuck stop clears by deleting the
+  `github_stop` row.
 
-11. **The "My Stack" account link.** `tools-seams.test.tsx` only appended `signedIn` to a string. Render
-    `AccountArea` inside a signed-in auth context and assert the `/stack` link appears with the switch on and not
-    with it off.
-12. **CHECK lists tied to the code.** Export `TOOL_VULN_VIA` and `STACK_VERSION_CHECKS` consts from
-    `@ti/core/tools`, and assert them against the migrations' `CHECK` lists in `schema.test.ts`. Declare the
-    partial `WHERE` on the Drizzle mirrors of `tools_by_company` and `tools_by_merge`.
-13. **`parseTables` refuses what it can't read.** Throw on any `ALTER TABLE` form other than `RENAME TO` and
-    `ADD COLUMN`, and on `CREATE TABLE IF NOT EXISTS`, so a future migration can't slip past the schema check.
+## Effort
 
-**Small**
+| Part | Human | CC + gstack |
+|---|---|---|
+| A parser + fixtures + tests | 1 day | ~1 h |
+| B migration, schema, linker, loader derive + tests | 1.5 days | ~2 h |
+| C route, entry field, MCP tool + tests | 1 day | ~1.5 h |
+| D backfill job + tests + runbook | 1.5 days | ~2 h |
+| E GitHub guard + tests | 1 day | ~1.5 h |
+| Staging dry run, fill, PROOF.md | 0.5 day | ~1 h plus 1–2 days of wall-clock cap |
 
-14. In `apps/api/src/lib/watch-events.ts`, turn the stray doc comment about `stack:` targets into a plain `//`
-    comment and keep the privacy refs in step.
-15. `loops.json` `sensitivePaths` gains the switch files: `apps/api/src/lib/tools-switch*`,
-    `apps/web/app/lib/tools-switch*` and `apps/mcp/src/tools/index*`.
+## Files
+
+| File | Change |
+|---|---|
+| `packages/core/src/types.ts` | `FixKind`, `FixRef`, `AdvisoryRecord.fixes` |
+| `packages/parsers/src/fixes.ts` | New: extraction and normalisation |
+| `packages/parsers/src/osv.ts:17-22, 329-390, 397-401` | `OsvProfile.fixes`; call extraction; set on `OSV_PROFILE` |
+| `packages/parsers/src/osv-ghsa.ts` | `fixes: true` |
+| `packages/db/migrations/advisories/0006_fix_commits.sql` | New |
+| `packages/db/migrations/control/0003_github_budget.sql` | New |
+| `packages/db/src/schema/*`, `packages/db/src/table-info.ts` | Register `fix_refs`, `fix_commits`, `github_budget`, `github_stop` |
+| `packages/linker/src/fixes.ts` | New: `fixRefRows`, `fixRefWrites`, `fixCommitsFor` |
+| `packages/linker/src/link.ts:~426-460` | Read stored `fix_refs`; emit writes |
+| `packages/linker/src/affected.ts:220` | `packageCost` counts `fix_refs` |
+| `apps/loader/src/inbox-tables.ts` | Add `fix_refs` |
+| `apps/loader/src/consume.ts` | Derive `fix_commits` after a chunk |
+| `apps/api/src/routes/fixes.ts`, `apps/api/src/index.ts` | New route |
+| `apps/api/src/routes/entries.ts`, `apps/api/src/routes/packages.ts` | `fixCommits` |
+| `apps/api/src/lib/mcp-routes.ts` | `read('GET', '/v1/fixes')` |
+| `apps/api/src/routes/internal-jobs.ts` | Accept `fix-commits-backfill` |
+| `packages/core/src/api.ts` | `FixItem`, `FixesResponse`, `EntryFull.fixCommits` |
+| `apps/mcp/src/tools/mti_find_fixes.ts`, `tools/index.ts`, `tools/mti_get_entry.ts`, `instructions.ts` | New tool; entry field |
+| `e2b/jobs/src/jobs/fix-commits-backfill.ts` (+ test), `e2b/jobs/src/lib/egress.ts` | New job; GitHub egress check |
+| `packages/core/src/github-budget.ts` (+ test) | New guard |
+| `packages/patterns/src/http.ts` | Guard GitHub hosts; no retry on 403/429 for them |
+| `scripts/check-no-fetch.mjs` | Parsers and linker: no `fetch(` |
+| `fixtures/osv/*.json`, `fixtures/osv-zips/*` | New fixtures |
+| `DATA_LICENSES.md`, `docs/fix-commits.md` | Licence note; consumer rules |
+
+## Out of scope
+
+- Reading, cloning or diffing any fix commit, and the `fix_checks` verdict table (next step, Basal side or a
+  later MTI loop).
+- Fix links from Debian, Ubuntu, CVE List V5 (`patch` references), NVD or cgit/kernel.org URLs.
+- Introducing commits (`introduced` events, `INTRODUCED` references), and `base_commit`.
+- A new alert or email kind for fix commits; changes to `fix_released`.
+- Web UI for fix commits (the API and MCP only).
+- Moving E2B's existing github.com archive downloads (first-load of git sources) under the guard: they run in
+  a sandbox without the control DB; listed as a follow-up.
+
+## Open questions for review
+
+1. Part E changes how every existing `git` source reacts to a GitHub 403/429 (stop for the day instead of
+   wait-and-retry). Keep it in this loop, or ship it as its own loop first?
+2. AC 17's floor of 9,000 CVEs at medium or higher: right bar, or should the stricter `high` rule be loosened
+   to match the prototype?
