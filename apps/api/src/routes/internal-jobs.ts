@@ -700,6 +700,9 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       return c.json({ error: 'invalid_query' }, 400);
     };
     if (!(ROW_TABLES as readonly string[]).includes(table)) return invalid();
+    // fix_refs is read only by the job that compares against it (S3, security review).
+    if (table === 'fix_refs' && auth.kind !== 'fix-commits-backfill')
+      return c.json({ error: 'not_allowed' }, 403);
     const pk = ROW_PKS[table as RowTable];
     const limitText = c.req.query('limit');
     let limit = ROWS_DEFAULT_LIMIT;

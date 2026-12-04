@@ -11,6 +11,10 @@ const PATH_CHARS = /^[A-Za-z0-9._~/-]+$/;
 /** Hosts whose paths are case-insensitive: their repo paths are lower-cased. */
 const CASELESS_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org']);
 
+/** Names that resolve only inside a network (S1, security review): never a public repo, never shown. */
+const INTERNAL_HOST =
+  /(^|\.)(internal|local|localhost|localdomain|lan|home|corp|intranet|test|invalid|example|onion)$/;
+
 /**
  * The canonical form of a repository URL: https, lower-case host without `www.`, no `.git`, trailing `/`, query or
  * fragment. github.com, gitlab.com and bitbucket.org paths are lower-cased. Null when it cannot be one.
@@ -33,7 +37,7 @@ export function normaliseRepo(raw: string): string | null {
   }
   if (url.username || url.password || url.port) return null;
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host)) return null;
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || INTERNAL_HOST.test(host)) return null;
   let path = url.pathname
     .replace(/\/+$/, '')
     .replace(/\.git$/i, '')

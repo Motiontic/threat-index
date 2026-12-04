@@ -353,7 +353,14 @@ describe('GET rows', () => {
   });
   it('pages fix_refs by (source, source_id, repo, ref), read only', async () => {
     // protects=the read path fix-commits-backfill uses for stored rows; fails_when=fix_refs pages in another
-    // order, skips or repeats a row; no_claim=write access (there is none: this route only reads)
+    // order, skips or repeats a row, or another job kind can read it (S3); no_claim=write access (there is
+    // none: this route only reads)
+    expect((await get(ID, rowsPath('fix_refs'))).status).toBe(403); // a first-load job may not read fix_refs
+    await env.DB_CONTROL.prepare(
+      "UPDATE jobs SET kind = 'fix-commits-backfill', source_id = NULL WHERE id = ?1",
+    )
+      .bind(ID)
+      .run();
     await env.DB_ADVISORIES.exec('DELETE FROM fix_refs;');
     for (const [sid, ref] of [
       ['GHSA-a', 'aaaaaaa'],

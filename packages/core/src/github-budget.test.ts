@@ -127,7 +127,7 @@ const h = (o: Record<string, string> = {}) => new Headers(o);
 describe('constants and hosts', () => {
   // protects=the limits the spec fixes (1,000 an hour, 2 in flight, stop below 20%) and the four guarded hosts;
   // fails_when=a limit drifts, or a GitHub host is missed, or a look-alike host (github.com.evil.test) is guarded;
-  // no_claim=GitHub hosts outside the four (gist.github.com, objects.githubusercontent.com) are guarded.
+  // no_claim=none; every host under github.com and githubusercontent.com is guarded (S2, security review).
   it('fixes the limits and recognises exactly the GitHub hosts', () => {
     expect([GITHUB_HOURLY_CAP, GITHUB_MAX_IN_FLIGHT, GITHUB_STOP_AT_REMAINING]).toEqual([1000, 2, 0.2]);
     for (const u of [
@@ -136,6 +136,10 @@ describe('constants and hosts', () => {
       'https://raw.githubusercontent.com/a/b/c/d.json',
       'https://codeload.github.com/a/b/tar.gz/x',
       'https://API.GitHub.com/x',
+      'https://github.com./a/b',
+      'https://gist.github.com/x',
+      'https://objects.githubusercontent.com/x',
+      'https://gist.githubusercontent.com/x',
     ])
       expect(isGithubUrl(u), u).toBe(true);
     for (const u of [
@@ -143,6 +147,8 @@ describe('constants and hosts', () => {
       'https://example.test/github.com',
       'not a url',
       'ftp://github.com/x',
+      'https://notgithub.com/x',
+      'https://githubusercontent.com.evil.test/x',
     ])
       expect(isGithubUrl(u), u).toBe(false);
     expect(utcHour(NOW)).toBe('2026-12-04T10');

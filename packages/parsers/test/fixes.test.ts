@@ -134,6 +134,10 @@ describe('normaliseRepo', () => {
     'https://example.com/a%20b',
     `https://example.com/${'a'.repeat(400)}`,
     'https://localhost/repo',
+    'https://metadata.google.internal/x/y',
+    'https://git.corp/x/y',
+    'https://printer.local/x/y',
+    'https://gitlab.example/g/p',
   ])('rejects %s', (input) => {
     expect(normaliseRepo(input)).toBeNull();
   });

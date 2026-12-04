@@ -38,11 +38,19 @@ export function namesSecondaryRateLimit(body: string | undefined): boolean {
   return body !== undefined && SECONDARY.test(body);
 }
 
-/** True for an http(s) URL on one of GITHUB_HOSTS. Anything unparsable is false. */
+/** Every other GitHub host is guarded too: subdomains of these (gist., uploads., objects.…) included. */
+const GITHUB_DOMAINS = ['github.com', 'githubusercontent.com'] as const;
+
+/**
+ * True for an http(s) URL on GitHub: one of GITHUB_HOSTS, or any host under github.com or
+ * githubusercontent.com. A trailing dot (`github.com.`) is the same host. Anything unparsable is false.
+ */
 export function isGithubUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && GITHUB_HOSTS.has(u.hostname.toLowerCase());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const host = u.hostname.toLowerCase().replace(/\.$/, '');
+    return GITHUB_HOSTS.has(host) || GITHUB_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
   } catch {
     return false;
   }
