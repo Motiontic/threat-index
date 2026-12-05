@@ -1,0 +1,317 @@
+import { describe, expect, it } from 'vitest';
+import {
+  GITHUB_HOURLY_CAP,
+  GITHUB_MAX_IN_FLIGHT,
+  GITHUB_STOP_AT_REMAINING,
+  githubGuardFor,
+  githubStopFor,
+  githubUsage,
+  isGithubUrl,
+  recordGithubResponse,
+  reserveGithub,
+  utcHour,
+} from './github-budget';
+
+/**
+ * A fake D1 that understands exactly the statements github-budget.ts sends, over two in-memory tables, and
+ * throws on any other SQL. It models the SQL's meaning, not SQLite: the real statements run against D1 in
+ * packages/db/test/github-budget.workers.test.ts (Workers pool, CI).
+ */
+interface HourRow {
+  requests: number;
+  rate_remaining: number | null;
+  rate_limit: number | null;
+}
+interface StopRow {
+  until: string;
+  reason: string;
+  at: string;
+}
+
+class FakeD1 {
+  hours = new Map<string, HourRow>();
+  stop: StopRow | null = null;
+  statements = 0;
+  metered = 0;
+
+  prepare(sql: string) {
+    // biome-ignore lint/complexity/noUselessThisAlias: the statement closes over the database
+    const db = this;
+    const norm = sql.replace(/\s+/g, ' ').trim();
+    let args: unknown[] = [];
+    const stmt = {
+      bind(...a: unknown[]) {
+        args = a;
+        return stmt;
+      },
+      exec: () => db.exec(norm, args),
+      run: async () => db.exec(norm, args),
+      all: async () => db.exec(norm, args),
+      first: async () => db.exec(norm, args).results[0] ?? null,
+    };
+    return stmt;
+  }
+
+  async batch(stmts: { exec(): unknown }[]) {
+    return stmts.map((s) => s.exec());
+  }
+
+  exec(sql: string, a: unknown[]): { results: Record<string, unknown>[]; meta: { changes: number } } {
+    this.statements++;
+    const none = { results: [], meta: { changes: 0 } };
+    const one = { results: [], meta: { changes: 1 } };
+    if (sql === 'INSERT INTO github_budget (hour) VALUES (?1) ON CONFLICT (hour) DO NOTHING') {
+      const hour = a[0] as string;
+      if (this.hours.has(hour)) return none;
+      this.hours.set(hour, { requests: 0, rate_remaining: null, rate_limit: null });
+      return one;
+    }
+    if (sql.startsWith('UPDATE github_budget SET requests = requests + 1')) {
+      const [hour, cap, now] = a as [string, number, string];
+      const row = this.hours.get(hour);
+      const stopped = this.stop !== null && this.stop.until > now;
+      if (!row || row.requests + 1 > cap || stopped) return none;
+      row.requests++;
+      return one;
+    }
+    if (sql.startsWith('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)')) {
+      this.metered += a[1] as number;
+      return one;
+    }
+    if (sql.startsWith('INSERT INTO github_budget (hour, rate_remaining, rate_limit)')) {
+      const [hour, remaining, limit] = a as [string, number, number];
+      const row = this.hours.get(hour) ?? { requests: 0, rate_remaining: null, rate_limit: null };
+      row.rate_remaining = remaining;
+      row.rate_limit = limit;
+      this.hours.set(hour, row);
+      return one;
+    }
+    if (sql.startsWith('INSERT INTO github_stop (id, until, reason, at) VALUES (1, ?1, ?2, ?3)')) {
+      const [until, reason, at] = a as [string, string, string];
+      if (this.stop && !(until > this.stop.until)) return none;
+      this.stop = { until, reason, at };
+      return one;
+    }
+    if (sql.startsWith('SELECT COALESCE(SUM(requests), 0) AS total')) {
+      const rows = [...this.hours].filter(([h]) => h.slice(0, 10) === a[0]).map(([, r]) => r.requests);
+      return {
+        results: [{ total: rows.reduce((x, y) => x + y, 0), busiest: Math.max(0, ...rows) }],
+        meta: { changes: 0 },
+      };
+    }
+    if (sql.startsWith('SELECT rate_remaining, rate_limit FROM github_budget')) {
+      const last = [...this.hours]
+        .filter(([h, r]) => h.slice(0, 10) === a[0] && r.rate_limit !== null)
+        .sort(([x], [y]) => (x < y ? 1 : -1))[0];
+      return {
+        results: last ? [{ rate_remaining: last[1].rate_remaining, rate_limit: last[1].rate_limit }] : [],
+        meta: { changes: 0 },
+      };
+    }
+    if (sql.startsWith('SELECT until, reason, at FROM github_stop')) {
+      const live = this.stop && this.stop.until > (a[0] as string) ? [{ ...this.stop }] : [];
+      return { results: live, meta: { changes: 0 } };
+    }
+    throw new Error(`fake D1: unexpected SQL: ${sql}`);
+  }
+}
+
+const fake = () => {
+  const f = new FakeD1();
+  return { f, db: f as unknown as D1Database };
+};
+const NOW = new Date('2026-12-04T10:15:00.000Z');
+const MIDNIGHT = '2026-12-05T00:00:00.000Z';
+const h = (o: Record<string, string> = {}) => new Headers(o);
+
+describe('constants and hosts', () => {
+  // protects=the limits the spec fixes (1,000 an hour, 2 in flight, stop below 20%) and the four guarded hosts;
+  // fails_when=a limit drifts, or a GitHub host is missed, or a look-alike host (github.com.evil.test) is guarded;
+  // no_claim=none; every host under github.com and githubusercontent.com is guarded (S2, security review).
+  it('fixes the limits and recognises exactly the GitHub hosts', () => {
+    expect([GITHUB_HOURLY_CAP, GITHUB_MAX_IN_FLIGHT, GITHUB_STOP_AT_REMAINING]).toEqual([1000, 2, 0.2]);
+    for (const u of [
+      'https://api.github.com/repos/a/b/commits/main',
+      'https://github.com/a/b/archive/x.tar.gz',
+      'https://raw.githubusercontent.com/a/b/c/d.json',
+      'https://codeload.github.com/a/b/tar.gz/x',
+      'https://API.GitHub.com/x',
+      'https://github.com./a/b',
+      'https://github.com../a/b',
+      'https://gist.github.com/x',
+      'https://objects.githubusercontent.com/x',
+      'https://gist.githubusercontent.com/x',
+    ])
+      expect(isGithubUrl(u), u).toBe(true);
+    for (const u of [
+      'https://github.com.evil.test/x',
+      'https://example.test/github.com',
+      'not a url',
+      'ftp://github.com/x',
+      'https://notgithub.com/x',
+      'https://githubusercontent.com.evil.test/x',
+    ])
+      expect(isGithubUrl(u), u).toBe(false);
+    expect(utcHour(NOW)).toBe('2026-12-04T10');
+  });
+});
+
+describe('reserveGithub', () => {
+  // protects=AC14: the hourly cap of 1,000 holds, and a refused reservation is not counted;
+  // fails_when=the 1,001st reservation in one UTC hour passes, or the next hour stays blocked;
+  // no_claim=the UPDATE is atomic in real D1 under concurrency (packages/db/test/github-budget.workers.test.ts).
+  it('refuses the 1,001st reservation in an hour, and opens again the next hour', async () => {
+    const { f, db } = fake();
+    for (let i = 0; i < GITHUB_HOURLY_CAP; i++) expect(await reserveGithub(db, NOW)).toBe(true);
+    expect(await reserveGithub(db, NOW)).toBe(false);
+    expect(f.hours.get('2026-12-04T10')?.requests).toBe(1000);
+    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'))).toBe(true);
+    expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
+  });
+
+  // protects=AC14: a 403 stops every GitHub request until the next UTC midnight, across every Worker sharing D1;
+  // fails_when=a reservation passes during the stop, the stop ends before midnight, or a refusal is counted;
+  // no_claim=http.ts does not send the refused request (packages/patterns/test/github-guard.test.ts).
+  it('a 403 sets a stop until the next UTC midnight and refuses every reservation until then', async () => {
+    const { f, db } = fake();
+    expect(await reserveGithub(db, NOW)).toBe(true);
+    const stop = await recordGithubResponse(db, 403, h(), NOW);
+    expect(stop).toEqual({ until: MIDNIGHT, reason: 'status 403' });
+    expect(f.stop).toEqual({ until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() });
+    expect(await reserveGithub(db, NOW)).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T23:59:59.999Z'))).toBe(false);
+    expect(f.hours.get('2026-12-04T10')?.requests).toBe(1);
+    expect(await reserveGithub(db, new Date(MIDNIGHT))).toBe(true);
+  });
+
+  // protects=the guard reaches the same decisions through the object the collector passes to http.ts;
+  // fails_when=githubGuardFor drops the stop or reserves on another table;
+  // no_claim=the collector actually passes it (apps/collector/src/step.ts, Workers tests).
+  it('githubGuardFor wraps reserve and record', async () => {
+    const { f, db } = fake();
+    const guard = githubGuardFor(db);
+    expect(await guard.reserve(NOW)).toBe(true);
+    await guard.record(429, h(), NOW);
+    expect(f.stop?.reason).toBe('status 429');
+    expect(await guard.reserve(NOW)).toBe(false);
+  });
+});
+
+describe('write meter (R4, review)', () => {
+  // protects=REVIEW.md "D1 writes go through the budget meter": the guard's own ti_control writes are counted;
+  // fails_when=a reservation or a recorded response writes ti_control without adding to `budget`;
+  // no_claim=the real SQL (packages/db/test/github-budget.workers.test.ts runs it in D1).
+  it('counts 2 units per reservation and 1 per recorded row', async () => {
+    const { f, db } = fake();
+    await reserveGithub(db, NOW);
+    expect(f.metered).toBe(2);
+    await recordGithubResponse(
+      db,
+      200,
+      h({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-limit': '5000' }),
+      NOW,
+    );
+    expect(f.metered).toBe(3);
+    await recordGithubResponse(db, 200, h(), NOW);
+    expect(f.metered).toBe(3);
+  });
+});
+
+describe('recordGithubResponse', () => {
+  // protects=AC14: X-RateLimit-Remaining 900 of 5000 (18%) stops until X-RateLimit-Reset, and the headers are kept;
+  // fails_when=a low remaining count sets no stop, a stop ignores the reset time, or 20.02% stops;
+  // no_claim=GitHub's headers are accurate.
+  it('stops until X-RateLimit-Reset when remaining is below 20% of the limit', async () => {
+    const { f, db } = fake();
+    const reset = Math.floor(Date.parse('2026-12-04T10:47:00.000Z') / 1000);
+    const headers = h({
+      'x-ratelimit-remaining': '900',
+      'x-ratelimit-limit': '5000',
+      'x-ratelimit-reset': String(reset),
+    });
+    expect(await recordGithubResponse(db, 200, headers, NOW)).toEqual({
+      until: '2026-12-04T10:47:00.000Z',
+      reason: 'rate limit remaining 900 of 5000',
+    });
+    expect(f.hours.get('2026-12-04T10')).toMatchObject({ rate_remaining: 900, rate_limit: 5000 });
+    expect(await reserveGithub(db, NOW)).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'))).toBe(true);
+
+    const ok = fake();
+    const fine = h({
+      'x-ratelimit-remaining': '1001',
+      'x-ratelimit-limit': '5000',
+      'x-ratelimit-reset': String(reset),
+    });
+    expect(await recordGithubResponse(ok.db, 200, fine, NOW)).toBeNull();
+    expect(ok.f.stop).toBeNull();
+    expect(ok.f.hours.get('2026-12-04T10')).toMatchObject({ rate_remaining: 1001, rate_limit: 5000 });
+  });
+
+  // protects=a Retry-After later than midnight wins; an earlier one does not shorten the day stop; a body
+  // naming a secondary rate limit stops like a 403;
+  // fails_when=Retry-After is ignored, or shortens a stop, or a secondary-limit message sets no stop;
+  // no_claim=every wording GitHub uses for a secondary limit is recognised.
+  it('Retry-After larger than the day stop wins, and a secondary-limit body stops for the day', async () => {
+    const late = new Date('2026-12-04T23:50:00.000Z');
+    expect(githubStopFor(429, h({ 'retry-after': '3600' }), late)).toEqual({
+      until: '2026-12-05T00:50:00.000Z',
+      reason: 'retry-after (status 429)',
+    });
+    expect(githubStopFor(403, h({ 'retry-after': '60' }), NOW)).toEqual({
+      until: MIDNIGHT,
+      reason: 'status 403',
+    });
+    expect(githubStopFor(422, h(), NOW, '{"message":"You have exceeded a secondary rate limit."}')).toEqual({
+      until: MIDNIGHT,
+      reason: 'secondary rate limit',
+    });
+    expect(githubStopFor(200, h(), NOW)).toBeNull();
+    expect(githubStopFor(304, h({ etag: '"x"' }), NOW)).toBeNull();
+    // A broken header cannot stop GitHub for more than seven days.
+    expect(githubStopFor(429, h({ 'retry-after': '99999999999999999999' }), NOW)?.until).toBe(
+      '2026-12-11T10:15:00.000Z',
+    );
+  });
+
+  // protects=a stop is only ever extended: a later, shorter stop never cuts an active day stop short;
+  // fails_when=a low-remaining stop until 10:47 replaces a 403 stop until midnight;
+  // no_claim=two Workers racing on the row (the real upsert's WHERE does this in D1).
+  it('never shortens an active stop', async () => {
+    const { f, db } = fake();
+    await recordGithubResponse(db, 403, h(), NOW);
+    const reset = Math.floor(Date.parse('2026-12-04T10:47:00.000Z') / 1000);
+    await recordGithubResponse(
+      db,
+      200,
+      h({ 'x-ratelimit-remaining': '1', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(reset) }),
+      new Date('2026-12-04T10:20:00.000Z'),
+    );
+    expect(f.stop).toEqual({ until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() });
+  });
+});
+
+describe('githubUsage', () => {
+  // protects=/ops and the watchdog see today's GitHub request count, the busiest hour, the last rate headers and
+  // an active stop; fails_when=yesterday is counted, or an expired stop is shown as active;
+  // no_claim=the /ops page renders these fields (the API returns them; ti-web does not show them yet).
+  it("reports today's requests and the active stop only", async () => {
+    const { f, db } = fake();
+    f.hours.set('2026-12-03T22', { requests: 999, rate_remaining: 10, rate_limit: 5000 });
+    f.hours.set('2026-12-04T08', { requests: 40, rate_remaining: 4000, rate_limit: 5000 });
+    f.hours.set('2026-12-04T09', { requests: 7, rate_remaining: null, rate_limit: null });
+    f.hours.set('2026-12-04T10', { requests: 3, rate_remaining: null, rate_limit: null });
+    expect(await githubUsage(db, NOW)).toEqual({
+      day: '2026-12-04',
+      requestsToday: 50,
+      busiestHour: 40,
+      hourlyCap: 1000,
+      rateRemaining: 4000,
+      rateLimit: 5000,
+      stop: null,
+    });
+    f.stop = { until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() };
+    expect((await githubUsage(db, NOW)).stop).toEqual(f.stop);
+    expect((await githubUsage(db, new Date(MIDNIGHT))).stop).toBeNull();
+  });
+});

@@ -18,7 +18,7 @@ export function fakeApi(tables: Partial<Record<RowTable, Record<string, unknown>
   const store = new Map<string, Uint8Array>();
   const types = new Map<string, string>();
   const puts: string[] = [];
-  const all = { vulns: [], advisories: [], signals: [], ...tables } as FakeApi['tables'];
+  const all = { vulns: [], advisories: [], signals: [], fix_refs: [], ...tables } as FakeApi['tables'];
   const enc = new TextEncoder();
   const api: FakeApi = {
     store,

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.4.0",
+  "id": "GHSA-fx01-fx02-fx03",
+  "modified": "2026-11-22T10:00:00Z",
+  "published": "2026-11-22T09:00:00Z",
+  "aliases": ["CVE-2026-90002"],
+  "summary": "Hand-written for tests: every kind of fix reference",
+  "details": "Hand-written for tests.",
+  "affected": [
+    {
+      "package": { "ecosystem": "npm", "name": "example-lib" },
+      "ranges": [{ "type": "ECOSYSTEM", "events": [{ "introduced": "0" }, { "fixed": "2.0.1" }] }]
+    }
+  ],
+  "references": [
+    { "type": "ADVISORY", "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-90002" },
+    { "type": "WEB", "url": "https://github.com/example/lib/commit/cccccccccccccccccccccccccccccccccccccccc" },
+    { "type": "FIX", "url": "https://www.github.com/Example/Lib.git/commit/CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC#L10" },
+    { "type": "WEB", "url": "https://github.com/example/lib/pull/42" },
+    { "type": "INTRODUCED", "url": "https://github.com/example/lib/commit/dddddddddddddddddddddddddddddddddddddddd" },
+    { "type": "WEB", "url": "https://gitlab.com/group/sub/project/-/commit/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee" },
+    { "type": "REPORT", "url": "https://bitbucket.org/team/repo/commits/ffffffffffffffffffffffffffffffffffffffff" },
+    { "type": "WEB", "url": "https://github.com/example/lib/commits/main" },
+    { "type": "PACKAGE", "url": "https://github.com/example/lib" }
+  ],
+  "database_specific": { "github_reviewed": true, "severity": "HIGH", "cwe_ids": ["CWE-79"] }
+}

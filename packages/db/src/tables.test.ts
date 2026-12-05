@@ -26,7 +26,7 @@ describe('TABLES', () => {
   }
 
   it('has every migration table exactly once, in its own folder database, and nothing else', () => {
-    expect(fromSql.length).toBe(37);
+    expect(fromSql.length).toBe(41); // +fix_refs, fix_commits (advisories 0006); +github_budget, github_stop (control 0003)
     expect(new Set(fromSql.map(([t]) => t)).size).toBe(fromSql.length);
     expect([...TABLES.values()].map((t) => [t.name, t.db]).sort()).toEqual([...fromSql].sort());
   });
@@ -51,6 +51,8 @@ describe('TABLES', () => {
       signals: 'keep-first-seen',
       changes: 'insert-ignore',
       budget: 'none',
+      github_budget: 'none',
+      github_stop: 'none',
     });
     for (const t of TABLES.values()) {
       if (t.db === 'ti_users') expect(t.rule).toBe('none');
@@ -73,7 +75,7 @@ describe('TABLES', () => {
   it('WRITE_ORDER lists exactly the writable tables', () => {
     const writable = [...TABLES.values()].filter((t) => t.rule !== 'none').map((t) => t.name);
     expect([...WRITE_ORDER].sort()).toEqual(writable.sort());
-    expect(WRITE_ORDER.length).toBe(20);
+    expect(WRITE_ORDER.length).toBe(22);
   });
   it('DB_WRITE_ORDER covers every database a writable table uses', () => {
     expect(DB_WRITE_ORDER).toEqual(['ti_control', 'ti_world', 'ti_signals', 'ti_vulns', 'ti_advisories']);

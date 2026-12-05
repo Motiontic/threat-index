@@ -36,7 +36,7 @@ import type { Job, JobContext, JobDeps } from '../types.ts';
 
 const BATCH = 5000;
 const ROW_TABLES: readonly string[] = ['vulns', 'advisories', 'signals'];
-const PACKAGE_TABLES: ReadonlySet<string> = new Set(['affected', 'package_advisories']);
+const PACKAGE_TABLES: ReadonlySet<string> = new Set(['affected', 'package_advisories', 'fix_refs']);
 const isPackageRow = (r: InboxRow): boolean => PACKAGE_TABLES.has(r.table);
 /** A first-load never announces: its `new_advisory` change is dropped in every mode, kept package rows or not. */
 const isNewAdvisory = (r: InboxRow): boolean => r.table === 'changes' && r.row.kind === 'new_advisory';

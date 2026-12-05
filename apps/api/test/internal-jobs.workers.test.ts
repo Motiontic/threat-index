@@ -346,6 +346,26 @@ describe('POST /internal/jobs (start)', () => {
     >;
     expect(stored).toMatchObject({ only: 'malicious', sources: ['github-advisory-db'] });
   });
+  it('fix-commits-backfill takes dryRun, stored in request.json; no other kind does', async () => {
+    // protects=the operator's dry run reaches the job; fails_when=dryRun is dropped, accepted for another kind,
+    // or a non-boolean passes; no_claim=the job's own re-check of request.json (e2b job test)
+    enabled = ['echo', 'fix-commits-backfill', 'affected-backfill'];
+    const call = app();
+    const start = (extra: object, kind = 'fix-commits-backfill') =>
+      ops(call, 'POST', '/internal/jobs', { kind, reason: 'x', ...extra });
+    expect((await start({ dryRun: 'yes' })).status).toBe(400);
+    expect((await start({ dryRun: true }, 'affected-backfill')).status).toBe(400);
+    expect((await start({ only: 'malicious' })).status).toBe(400);
+    ids.push(ULID(93));
+    const res = await start({ requestId: ULID(93), dryRun: true });
+    expect(res.status).toBe(201);
+    expect(fake.created.at(-1)?.metadata).toMatchObject({ kind: 'fix-commits-backfill' });
+    const stored = (await (await env.BUCKET.get(`jobs/${ULID(93)}/request.json`))?.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(stored).toMatchObject({ kind: 'fix-commits-backfill', dryRun: true });
+  });
   it('affected-backfill starts as a global job; one active run at a time; its chunks load at steady', async () => {
     enabled = ['echo', 'affected-backfill'];
     const call = app();

@@ -402,6 +402,7 @@ it('(l) each table is read at most once (breach_notices three times): advisories
     'breach_notices',
     'breach_notices',
     'companies',
+    'fix_refs', // stored fix rows of this call's osv/GHSA records, read once by record
     'incidents',
     'signals',
     'techniques',

@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { requireUser } from '../lib/auth';
 import { creditsFor } from '../lib/credits';
 import type { AppEnv } from '../lib/env';
+import { ENTRY_FIX_COMMITS, fixItemsFrom, readFixRows } from '../lib/fixes';
 import { buildAnswer, emptyAnswer } from '../lib/packages-answer';
 import { readCheckBody } from '../lib/packages-input';
 import { loadPackageData } from '../lib/packages-lookup';
@@ -242,6 +243,15 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
     const rangesOf = new Map(
       full.map((r, i) => [`${r.source}\u0000${r.source_id}`, ranges[i]?.results ?? []]),
     );
+    // Fix commits of the vulnerabilities these records belong to, with the entry route's licence filtering.
+    const fixCommits = fixItemsFrom(
+      await readFixRows(
+        env.DB_ADVISORIES,
+        records.map((r) => r.vuln_key),
+      ),
+      (s) => (display.get(s) ?? 'hidden') !== 'hidden',
+      ENTRY_FIX_COMMITS,
+    );
     return c.json({
       asOf: clock().toISOString(),
       id,
@@ -271,7 +281,16 @@ export function createPackagesRoute(deps: PackagesDeps = {}): Hono<AppEnv> {
             }
           : { source: r.source, sourceId: r.source_id, url: r.url },
       ),
-      credits: creditsFor([...new Set(records.map((r) => r.source))].sort(), display),
+      fixCommits,
+      credits: creditsFor(
+        [
+          ...new Set([
+            ...records.map((r) => r.source),
+            ...fixCommits.flatMap((f) => f.evidence.map((e) => e.source)),
+          ]),
+        ].sort(),
+        display,
+      ),
     });
   });
 

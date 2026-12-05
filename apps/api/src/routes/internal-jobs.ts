@@ -47,13 +47,18 @@ const ROWS_DEFAULT_LIMIT = 500;
 const ROWS_MAX_LIMIT = 1000;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const CONTENT_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
-/** Tables a sandbox may page, with their primary keys. Hard-coded: never taken from input. */
-export const ROW_TABLES = ['vulns', 'advisories', 'signals'] as const;
+/**
+ * Tables a sandbox may page (read only), with their primary keys. Hard-coded: never taken from input.
+ * `fix_refs` is read by `fix-commits-backfill` to compare with the rows it would send; `fix_commits` is not
+ * listed (nothing in a sandbox needs it).
+ */
+export const ROW_TABLES = ['vulns', 'advisories', 'signals', 'fix_refs'] as const;
 type RowTable = (typeof ROW_TABLES)[number];
 const ROW_PKS: Record<RowTable, readonly string[]> = {
   vulns: ['key'],
   advisories: ['source', 'source_id'],
   signals: ['vuln_key', 'kind', 'source', 'ref'],
+  fix_refs: ['source', 'source_id', 'repo', 'ref'],
 };
 const MAX_ERROR_CHARS = 1000;
 const SEND_BATCH = 100;
@@ -100,9 +105,14 @@ const globalSchema = z
     /** `affected-backfill` only: the one-off pass that sets the malicious flag on records already loaded. */
     only: z.literal('malicious').optional(),
     sources: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
+    /** `fix-commits-backfill` only: parse and count, write nothing but `jobs/<id>/counts.json`. */
+    dryRun: z.boolean().optional(),
   })
   .refine((r) => r.kind === 'affected-backfill' || (r.only === undefined && r.sources === undefined), {
     message: 'only and sources are for affected-backfill',
+  })
+  .refine((r) => r.kind === 'fix-commits-backfill' || r.dryRun === undefined, {
+    message: 'dryRun is for fix-commits-backfill',
   })
   .refine((r) => r.sources === undefined || r.only !== undefined, { message: 'sources needs only' });
 const startSchema = z.union([jobRequestSchema, echoSchema, globalSchema]);
@@ -690,6 +700,9 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       return c.json({ error: 'invalid_query' }, 400);
     };
     if (!(ROW_TABLES as readonly string[]).includes(table)) return invalid();
+    // fix_refs is read only by the job that compares against it (S3, security review).
+    if (table === 'fix_refs' && auth.kind !== 'fix-commits-backfill')
+      return c.json({ error: 'not_allowed' }, 403);
     const pk = ROW_PKS[table as RowTable];
     const limitText = c.req.query('limit');
     let limit = ROWS_DEFAULT_LIMIT;

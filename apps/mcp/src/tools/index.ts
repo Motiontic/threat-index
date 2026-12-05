@@ -1,6 +1,7 @@
 import { tool as mti_check_packages } from './mti_check_packages';
 import { tool as mti_check_sbom } from './mti_check_sbom';
 import { tool as mti_deep_query } from './mti_deep_query';
+import { tool as mti_find_fixes } from './mti_find_fixes';
 import { tool as mti_get_entry } from './mti_get_entry';
 import { tool as mti_get_software } from './mti_get_software';
 import { tool as mti_get_technique } from './mti_get_technique';
@@ -40,6 +41,7 @@ export const TOOL_ORDER = [
   'mti_stack_list',
   'mti_stack_activity',
   'mti_deep_query',
+  'mti_find_fixes',
 ] as const;
 export type ToolName = (typeof TOOL_ORDER)[number];
 
@@ -64,6 +66,7 @@ export const TOOLS: Record<ToolName, ToolDef<never> | Stub> = {
   mti_stack_list,
   mti_stack_activity,
   mti_deep_query,
+  mti_find_fixes,
 };
 
 /** The one on/off switch the tools above can depend on. */

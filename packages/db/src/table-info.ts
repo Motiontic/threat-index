@@ -57,6 +57,8 @@ const OTHER_RULES: Record<string, WriteRule> = {
   signals: 'keep-first-seen',
   changes: 'insert-ignore',
   affected: 'upsert',
+  fix_refs: 'upsert',
+  fix_commits: 'keep-first-seen',
   tool_terms: 'insert-ignore',
   budget: 'none',
 };
@@ -78,8 +80,11 @@ const RAISE_ON_TIE: Record<string, readonly string[]> = {
   package_advisories: ['malicious'],
 };
 
-/** Only budget.ts writes the meter and only the API writes accounts. */
-const NEVER_WRITTEN = new Set(['budget']);
+/**
+ * Only budget.ts writes the meter, only github-budget.ts writes the GitHub guard tables, and only the API
+ * writes accounts.
+ */
+const NEVER_WRITTEN = new Set(['budget', 'github_budget', 'github_stop']);
 
 const SCHEMAS: [DatabaseName, Record<string, unknown>][] = [
   ['ti_control', control],
@@ -163,6 +168,8 @@ export const WRITE_ORDER: readonly string[] = [
   'advisories',
   'package_advisories',
   'affected',
+  'fix_refs',
+  'fix_commits',
   'tools',
   'tool_names',
   'tool_vulns',

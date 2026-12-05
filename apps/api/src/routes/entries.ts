@@ -6,6 +6,7 @@ import { requireUser } from '../lib/auth';
 import { cachedPublic, guarded, isSignedIn } from '../lib/cache';
 import { creditsFor } from '../lib/credits';
 import type { AppEnv } from '../lib/env';
+import { ENTRY_FIX_COMMITS, evidenceSources, fixItemsFrom, readFixRows } from '../lib/fixes';
 import {
   type AdvisoryRow,
   type DisplayMap,
@@ -105,6 +106,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
           .all<ChangeRow>()
       ).results ?? [])
     : [];
+  const fixRows = full ? await readFixRows(env.DB_ADVISORIES, [key]) : [];
 
   const sources = parseStringArray(row.sources);
   const cvssFrom = cvssCandidates(row);
@@ -116,6 +118,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
     ...realAdvs.map((a) => a.source),
     ...signalRows.map((s) => s.source),
     ...changeRows.flatMap((c) => (c.source ? [c.source] : [])),
+    ...evidenceSources(fixRows),
   ]);
   const visible = (id: string | null) => id !== null && (display.get(id) ?? 'hidden') !== 'hidden';
 
@@ -159,6 +162,8 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
       return out;
     });
 
+  const fixCommits = fixItemsFrom(fixRows, (id) => visible(id), ENTRY_FIX_COMMITS);
+
   const baseIds = [...sources, ...(!cvssHidden && row.cvss !== null ? cvssFrom : [])];
   const creditIds = full
     ? [
@@ -166,6 +171,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
         ...advisories.map((a) => a.source),
         ...signals.map((s) => s.source),
         ...changes.flatMap((c) => (c.source ? [c.source] : [])),
+        ...fixCommits.flatMap((f) => f.evidence.map((e) => e.source)),
       ]
     : baseIds;
   const credits = creditsFor(creditIds, display);
@@ -178,6 +184,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
     advisories,
     signals,
     changes,
+    fixCommits,
     cwe: parseStringArray(row.cwe),
   };
 }
@@ -203,6 +210,7 @@ route.get('/v1/entries/:id', (c) =>
               advisories: e.advisories,
               signals: e.signals,
               changes: e.changes,
+              fixCommits: e.fixCommits,
             } satisfies EntryFull,
           }
         : { access: 'preview', entry: preview };

@@ -1,4 +1,5 @@
 import type { RunStatus } from '@ti/core/control';
+import { githubGuardFor } from '@ti/core/github-budget';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
 import { canIngest, displayMode } from '@ti/core/licence';
@@ -382,6 +383,8 @@ function patternContext(source: SourceConfig, msg: JobMessage, env: Env, deps: S
     now: deps.now,
     runId: msg.runId,
     credentials,
+    // Every request to a GitHub host is reserved in ti_control first (hourly cap, stop on 403/429).
+    githubGuard: githubGuardFor(env.DB_CONTROL),
   };
 }
 

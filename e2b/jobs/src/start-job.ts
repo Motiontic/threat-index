@@ -1,9 +1,11 @@
 /**
  * Starts any job on a deployed ti-api and polls it.
  *   JOB_HMAC_SECRET=… pnpm --filter @ti/e2b-jobs start-job -- --api <origin> --kind <kind>
- *     (kind: first-load, epss-diff, big-file, nightly-fold, search-index, affected-backfill, echo)
+ *     (kind: first-load, epss-diff, big-file, nightly-fold, search-index, affected-backfill,
+ *      fix-commits-backfill, echo)
  *     [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--no-wait]
  *     [--only malicious] [--sources <id>,<id>]   (affected-backfill only)
+ *     [--dry-run]   (fix-commits-backfill only)
  * Prints the job id and status only. Exit 0 only when the job ends `complete` (with --no-wait: when it started).
  */
 import { pathToFileURL } from 'node:url';
@@ -18,6 +20,7 @@ export interface StartArgs {
   day?: string;
   only?: 'malicious';
   sources?: string[];
+  dryRun?: boolean;
   wait: boolean;
 }
 
@@ -28,6 +31,7 @@ export const KINDS = [
   'nightly-fold',
   'search-index',
   'affected-backfill',
+  'fix-commits-backfill',
   'echo',
 ];
 
@@ -37,6 +41,7 @@ export function parseArgs(argv: string[]): StartArgs | string {
     const a = argv[i];
     if (a === '--') continue;
     if (a === '--no-wait') out.wait = false;
+    else if (a === '--dry-run') out.dryRun = true;
     else if (a === '--only') {
       const v = argv[++i];
       if (v !== 'malicious') return '--only must be malicious';
@@ -57,6 +62,8 @@ export function parseArgs(argv: string[]): StartArgs | string {
   if ((out.only || out.sources) && out.kind !== 'affected-backfill')
     return '--only and --sources are for --kind affected-backfill';
   if (out.sources && !out.only) return '--sources needs --only malicious';
+  if (out.dryRun && out.kind !== 'fix-commits-backfill')
+    return '--dry-run is for --kind fix-commits-backfill';
   return out as StartArgs;
 }
 
@@ -72,6 +79,7 @@ export async function startJob(args: StartArgs, secret: string, deps: OpsDeps = 
     ...(args.day ? { day: args.day } : {}),
     ...(args.only ? { only: args.only } : {}),
     ...(args.sources ? { sources: args.sources } : {}),
+    ...(args.dryRun ? { dryRun: true } : {}),
   };
   const start = await send('POST', '/internal/jobs', JSON.stringify(body));
   if (start.status !== 200 && start.status !== 201) {

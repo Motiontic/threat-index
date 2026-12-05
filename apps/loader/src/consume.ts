@@ -4,6 +4,7 @@ import { DataWriteError, databasesFromEnv, writeRows } from '@ti/db/write';
 import { CorruptChunkError, readChunk } from './chunk';
 import { deferDelaySeconds, LOADER_MAX_RETRIES, retryDelaySeconds } from './delays';
 import { recordLoadFailure } from './failure';
+import { deriveFixCommitsFor, fixKeysTouched } from './fix-commits';
 
 /** ti-loader. See docs/IMPLEMENTATION_PLAN.md §7. One message = one inbox chunk (≤ 500 rows). */
 export interface Env {
@@ -75,10 +76,10 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
       return;
     }
     const rows = await readChunk(object, body.rows);
-    const result = await writeRows(databasesFromEnv(env as unknown as Record<string, unknown>), rows, {
-      priority,
-      now,
-    });
+    const dbs = databasesFromEnv(env as unknown as Record<string, unknown>);
+    // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
+    const fixKeys = await fixKeysTouched(dbs, rows);
+    const result = await writeRows(dbs, rows, { priority, now });
     if (result.deferred) {
       // A fresh message, not msg.retry(): a first load lasts about two weeks, so retries would use up
       // max_retries and could outlive message retention.
@@ -88,6 +89,8 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
       msg.ack();
       return;
     }
+    // fix_commits follows the chunk's fix_refs. A failure here retries the chunk; every write is idempotent.
+    const fixes = fixKeys.length > 0 ? await deriveFixCommitsFor(dbs, fixKeys) : null;
     await env.BUCKET.delete(chunkKey);
     log('load_ok', {
       jobId,
@@ -95,6 +98,14 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
       rows: rows.length,
       written: result.written,
       statements: result.statements,
+      ...(fixes
+        ? {
+            fixKeys: fixes.keys,
+            fixUpserts: fixes.upserts,
+            fixDeletes: fixes.deletes,
+            fixRounds: fixes.rounds,
+          }
+        : {}),
     });
     msg.ack();
   } catch (err) {

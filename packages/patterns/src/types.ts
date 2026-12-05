@@ -1,4 +1,5 @@
 import type { JobRequest } from '@ti/core/control';
+import type { GithubGuard } from '@ti/core/github-budget';
 import type { CredentialName, Cursor, Receipt } from '@ti/core/types';
 import type { PatternName, SourceConfig } from '@ti/sources/registry';
 
@@ -29,6 +30,12 @@ export interface PatternContext {
    * A pattern sends a credential only to the origin it belongs to.
    */
   credentials?: Readonly<Partial<Record<CredentialName, string>>>;
+  /**
+   * The shared GitHub request guard (hourly cap and stop, in ti_control). The collector passes one built over
+   * DB_CONTROL. Without it (E2B, tests) http.ts still keeps its per-process limits: at most 2 in flight, no
+   * retry, and no GitHub request after a 403/429 until the stop ends.
+   */
+  githubGuard?: GithubGuard;
 }
 
 export interface RawItem {

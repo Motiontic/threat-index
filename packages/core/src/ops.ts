@@ -1,4 +1,6 @@
 // Shapes and admin checks for the /ops report (ti-api builds it, ti-web renders it).
+import type { GithubUsage } from './github-budget';
+
 export interface OpsReport {
   generatedAt: string;
   sources: {
@@ -21,6 +23,8 @@ export interface OpsReport {
     queueOps: number;
     r2ClassA: number;
   };
+  /** Today's GitHub requests and any active stop (github-budget.ts). Null when it could not be read. */
+  github?: GithubUsage | null;
   queues: { name: 'ti-jobs' | 'ti-jobs-dlq' | 'ti-load'; backlog: number | null; oldest: string | null }[];
   jobs: {
     byStatus: Record<string, number>;

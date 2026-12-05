@@ -32,9 +32,17 @@ export const E2B_REQUEST_TIMEOUT_MS = 30_000;
 export const SOURCE_JOB_KINDS = ['first-load', 'epss-diff', 'big-file'] as const;
 /**
  * Kinds that work on the whole data set. Only `nightly-fold` and `search-index` run on the collector's daily
- * crons (apps/collector/src/daily-jobs.ts); `affected-backfill` is started by an operator.
+ * crons (apps/collector/src/daily-jobs.ts); `affected-backfill` and `fix-commits-backfill` are started by an
+ * operator.
  */
-export const GLOBAL_JOB_KINDS = ['nightly-fold', 'search-index', 'affected-backfill'] as const;
+export const GLOBAL_JOB_KINDS = [
+  'nightly-fold',
+  'search-index',
+  'affected-backfill',
+  'fix-commits-backfill',
+] as const;
+/** The one host besides the API that `fix-commits-backfill` may reach: OSV's bulk zips. Never GitHub. */
+export const OSV_BULK_HOST = 'osv-vulnerabilities.storage.googleapis.com';
 export type GlobalJobKind = (typeof GLOBAL_JOB_KINDS)[number];
 // `echo` exists only in the API and the sandbox
 export type ApiJobKind = JobRequest['kind'] | GlobalJobKind | 'echo' | 'deep-query';
@@ -47,6 +55,7 @@ export const ENABLED_JOB_KINDS: readonly ApiJobKind[] = [
   'nightly-fold',
   'search-index',
   'affected-backfill',
+  'fix-commits-backfill',
   'deep-query',
 ];
 
@@ -128,9 +137,12 @@ export function launcherFromEnv(env: Bindings): JobLauncher | null {
           metadata,
           requestTimeoutMs: E2B_REQUEST_TIMEOUT_MS,
           // These jobs read and write through the MTI API only; the job checks that nothing else answers.
+          // `fix-commits-backfill` may also read OSV's bulk zips; its job checks that GitHub does not answer.
           ...(metadata.kind === 'affected-backfill' || metadata.kind === 'deep-query'
             ? { network: { allowOut: [apiHost], denyOut: ({ allTraffic }) => [allTraffic] } }
-            : {}),
+            : metadata.kind === 'fix-commits-backfill'
+              ? { network: { allowOut: [apiHost, OSV_BULK_HOST], denyOut: ({ allTraffic }) => [allTraffic] } }
+              : {}),
         });
       } catch (err) {
         throw wrap(err);

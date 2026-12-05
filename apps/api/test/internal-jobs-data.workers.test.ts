@@ -351,9 +351,44 @@ describe('GET rows', () => {
     expect(s2.rows.map((r) => r.kind)).toEqual(['ransomware']);
     expect(s2.next).toBeNull();
   });
+  it('pages fix_refs by (source, source_id, repo, ref), read only', async () => {
+    // protects=the read path fix-commits-backfill uses for stored rows; fails_when=fix_refs pages in another
+    // order, skips or repeats a row, or another job kind can read it (S3); no_claim=write access (there is
+    // none: this route only reads)
+    expect((await get(ID, rowsPath('fix_refs'))).status).toBe(403); // a first-load job may not read fix_refs
+    await env.DB_CONTROL.prepare(
+      "UPDATE jobs SET kind = 'fix-commits-backfill', source_id = NULL WHERE id = ?1",
+    )
+      .bind(ID)
+      .run();
+    await env.DB_ADVISORIES.exec('DELETE FROM fix_refs;');
+    for (const [sid, ref] of [
+      ['GHSA-a', 'aaaaaaa'],
+      ['GHSA-a', 'pr:1'],
+      ['GHSA-b', 'bbbbbbb'],
+    ])
+      await env.DB_ADVISORIES.prepare(
+        `INSERT INTO fix_refs (source, source_id, repo, ref, vuln_key, kind, record_modified)
+         VALUES ('github-advisory-db', ?1, 'https://github.com/o/r', ?2, 'CVE-2024-0001', ?3, '2026-01-01')`,
+      )
+        .bind(sid, ref, ref?.startsWith('pr:') ? 'pr' : 'ref_web')
+        .run();
+    const p1 = (await (await get(ID, rowsPath('fix_refs', '?limit=2'))).json()) as {
+      rows: { source_id: string; ref: string }[];
+      next: string;
+    };
+    expect(p1.rows.map((r) => `${r.source_id} ${r.ref}`)).toEqual(['GHSA-a aaaaaaa', 'GHSA-a pr:1']);
+    const p2 = (await (await get(ID, rowsPath('fix_refs', `?limit=2&after=${p1.next}`))).json()) as {
+      rows: { source_id: string }[];
+      next: null;
+    };
+    expect(p2.rows.map((r) => r.source_id)).toEqual(['GHSA-b']);
+    expect(p2.next).toBeNull();
+  });
   it('400 for another table, limit=1001, a bad limit or a bad cursor', async () => {
     for (const p of [
       rowsPath('users'),
+      rowsPath('fix_commits'),
       rowsPath('vulns', '?limit=1001'),
       rowsPath('vulns', '?limit=0'),
       rowsPath('vulns', '?limit=x'),

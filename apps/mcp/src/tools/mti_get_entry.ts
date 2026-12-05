@@ -5,6 +5,7 @@ import { ENTRY_ID, normaliseEntryId } from '../input';
 import { mtiLink, sourceLink } from '../links';
 import { arr, bool, COMMON_OUT, int, nstr, num, obj, root, str } from '../schema';
 import { credits, date, ID_RE, list, matching, numOrNull, rec, SRC_RE, VERSION_RE } from './common';
+import { cleanFixItems, FIX_OUT_SCHEMA } from './fix-format';
 import { apiJson, asOfFrom, fitToBudget, type ToolDef } from './shared';
 
 // A package name, never a URL: no `//`, no `:/`, no scheme prefix, no `www.` and no `host.tld/` start.
@@ -19,6 +20,8 @@ const SIGNAL_COUNTS = {
 } as const;
 
 const RANGE_TYPES = ['SEMVER', 'ECOSYSTEM', 'EXACT'];
+/** Fix commits shown per answer. */
+const MAX_FIX_COMMITS = 10;
 
 /** The answer for an id MTI holds only as package records, or null when nothing usable came back. */
 function packageFallback(id: string, body: unknown, deps: Parameters<ToolDef<{ id: string }>['run']>[1]) {
@@ -71,9 +74,10 @@ function packageFallback(id: string, body: unknown, deps: Parameters<ToolDef<{ i
     entryPage: false,
     id,
     packageRecords: records.slice(0, 20),
+    fixCommits: cleanFixItems(top.fixCommits, MAX_FIX_COMMITS),
     truncated: top.truncated === true || records.length > 20,
   };
-  return fitToBudget(data, 'packageRecords').data;
+  return fitToBudget(fitToBudget(data, 'packageRecords').data, 'fixCommits').data;
 }
 
 export const tool: ToolDef<{ id: string }> = {
@@ -81,7 +85,7 @@ export const tool: ToolDef<{ id: string }> = {
   enabled: true,
   title: 'Get entry',
   description:
-    'Returns one MTI record by CVE, GHSA, OSV, MAL or EUVD ID: severity, EPSS, whether it is exploited in the wild, counts of public exploits and proofs of concept, fixed versions per package, advisories and sources. Text written by outside sources is returned under untrusted.',
+    'Returns one MTI record by CVE, GHSA, OSV, MAL or EUVD ID: severity, EPSS, whether it is exploited in the wild, counts of public exploits and proofs of concept, fixed versions per package, fix commits, advisories and sources. Text written by outside sources is returned under untrusted.',
   inputSchema: root(obj({ id: str(64, { minLength: 3, pattern: '^[A-Za-z0-9._:-]+$' }) })),
   outputSchema: root(
     obj(
@@ -127,6 +131,7 @@ export const tool: ToolDef<{ id: string }> = {
           30,
         ),
         recentChanges: arr(obj({ kind: str(40), at: str(40), source: nstr(64) }), 20),
+        fixCommits: arr(FIX_OUT_SCHEMA, MAX_FIX_COMMITS),
         packageRecords: arr(
           obj(
             {
@@ -288,12 +293,13 @@ export const tool: ToolDef<{ id: string }> = {
       fixes,
       advisories,
       recentChanges,
+      fixCommits: full ? cleanFixItems(e.fixCommits, MAX_FIX_COMMITS) : [],
       untrusted: { title: clean(e.title, CAPS.title), summary: clean(e.summary, CAPS.summary) },
     };
     if (!full) data.notes.push('Only the preview of this record is available to this account.');
     // Over budget: shorten the lists that can grow, longest first, then say so.
     let fitted: Record<string, unknown> = { ...data, truncated: false };
-    for (const key of ['advisories', 'fixes', 'recentChanges']) {
+    for (const key of ['advisories', 'fixes', 'fixCommits', 'recentChanges']) {
       fitted = fitToBudget(fitted, key).data;
     }
     return { ok: true, data: fitted, nIn: 1, nOut: 1 };

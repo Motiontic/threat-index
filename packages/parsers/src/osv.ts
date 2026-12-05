@@ -7,6 +7,7 @@ import type {
   RangeType,
   VulnRecord,
 } from '@ti/core/types';
+import { fixesOf } from './fixes';
 
 /**
  * OSV parser (https://ossf.github.io/osv-schema/). One parser serves OSV.dev, the GitHub Advisory
@@ -19,6 +20,8 @@ export interface OsvProfile {
   source: string;
   /** Whether this profile keeps a record. `ecosystems` are base names (text before the first ':'). */
   keep(id: string, ecosystems: readonly string[]): boolean;
+  /** Whether records keep the fix commits they name (`AdvisoryRecord.fixes`). Off unless the licence allows. */
+  fixes?: boolean;
 }
 
 export const MAX_AFFECTED = 200;
@@ -363,6 +366,10 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
   const severity = severityOf(osv, dbSpecific);
   if (severity) advisory.severity = severity;
   if (isMalicious(profile.source, id, cweOf(osv))) advisory.malicious = true;
+  if (profile.fixes && !withdrawn && !advisory.malicious) {
+    const fixes = fixesOf(osv);
+    if (fixes.length > 0) advisory.fixes = fixes;
+  }
 
   const records: (VulnRecord | AdvisoryRecord)[] = [];
   if (vulnKey === null && !withdrawn) {
@@ -394,8 +401,9 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
  * Linux distributions, container images and vendor feeds (Debian, Ubuntu, Red Hat, Alpine, SUSE, Docker
  * Hardened Images…) have their own sources and licence statuses, or none yet.
  */
-const OSV_PROFILE: OsvProfile = {
+export const OSV_PROFILE: OsvProfile = {
   source: 'osv',
+  fixes: true,
   keep: (id, ecosystems) =>
     !id.startsWith('GHSA-') && ecosystems.length > 0 && ecosystems.every((e) => LANGUAGE_ECOSYSTEMS.has(e)),
 };

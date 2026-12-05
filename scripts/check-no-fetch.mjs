@@ -1,7 +1,9 @@
 // Fails when `fetch(` appears where a request path could turn into URL fetching (SSRF):
 //   - apps/mcp/src, except src/api.ts (the one place ti-mcp calls ti-api, over a service binding) and
 //     src/auth/jwks.ts (one fixed address: the Clerk issuer's JWKS);
-//   - apps/api/src, except the files below, which use it today for fixed, known addresses.
+//   - apps/api/src, except the files below, which use it today for fixed, known addresses;
+//   - packages/parsers/src and packages/linker/src, with no exceptions: extraction code (fix commits among it)
+//     never makes a request, so it can never reach GitHub or anywhere else.
 // Run by `pnpm lint`. Method definitions (`async fetch(request ...)`, the Worker and Durable Object entry
 // points) are not calls and are ignored; comments are ignored.
 //
@@ -17,6 +19,9 @@ export const RULES = [
   { dir: 'apps/mcp/src', allowed: ['api.ts', 'auth/jwks.ts'] },
   // Today: the Clerk Backend API client, which calls one fixed address.
   { dir: 'apps/api/src', allowed: ['lib/clerk-api.ts'] },
+  // Parsers and the linker only transform data they are handed.
+  { dir: 'packages/parsers/src', allowed: [] },
+  { dir: 'packages/linker/src', allowed: [] },
 ];
 
 const SOURCE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;

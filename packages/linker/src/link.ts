@@ -14,9 +14,10 @@ import { affectedRows, type PackagePlan, packageWrites } from './affected';
 import { ALERT_WINDOW_DAYS, ageQuiet, DAY_MS } from './age';
 import { linkNotices, noticeOut } from './breach';
 import { noticeChange, vulnChanges } from './changes';
-import { differs, isoDate, text } from './clean';
+import { differs, isoDate, text, vulnId } from './clean';
 import { isHot } from './detect';
 import { attach, baseFromStored, baseFromSummary, emptyVulnRow, mergeVulnRows, newDraft } from './draft';
+import { FIX_SOURCES, fixRefRows, fixRefWrites } from './fixes';
 import { candidateIds, type HubRecord, resolveHubs } from './hubs';
 import { recordKind } from './kinds';
 import { advisoryRow, aliasRow } from './map/advisory';
@@ -420,6 +421,10 @@ async function packageRowsOf(hubItems: HubItem[], deps: LinkDeps, at: string): P
     if (!have || String(a.modified ?? '') >= String((have.r as AdvisoryRecord).modified ?? ''))
       latest.set(k, it);
   }
+  const fixWrites = await fixRowsOf(
+    [...latest.values()].map((it) => it.r as AdvisoryRecord),
+    deps,
+  );
   const planned: { it: HubItem; plan: PackagePlan }[] = [];
   for (const it of latest.values()) {
     const a = it.r as AdvisoryRecord;
@@ -427,7 +432,7 @@ async function packageRowsOf(hubItems: HubItem[], deps: LinkDeps, at: string): P
     if (typeof plan.advisory.source_id !== 'string') continue;
     if (plan.names > 0 || a.status !== 'active') planned.push({ it, plan });
   }
-  if (planned.length === 0) return [];
+  if (planned.length === 0) return fixWrites;
   planned.sort((x, y) => x.it.idx - y.it.idx);
   const keys = planned.map(({ plan }) => ({
     source: plan.advisory.source,
@@ -464,7 +469,36 @@ async function packageRowsOf(hubItems: HubItem[], deps: LinkDeps, at: string): P
       out.push({ table: 'changes', op: 'upsert', row: change });
     }
   }
-  return out;
+  return [...out, ...fixWrites];
+}
+
+/**
+ * `fix_refs` writes for the newest copy of each record from a fix source, hot or cold (SPEC fix-commits, part B).
+ * Stored rows are read once, by record. A withdrawn record has no rows, so its stored ones are deleted.
+ */
+async function fixRowsOf(records: AdvisoryRecord[], deps: LinkDeps): Promise<InboxRow[]> {
+  const wanted: { rows: ReturnType<typeof fixRefRows>; key: Record<string, unknown> }[] = [];
+  for (const a of records) {
+    if (!FIX_SOURCES.has(a.source)) continue;
+    const sourceId = vulnId(a.sourceId);
+    if (!sourceId) continue;
+    wanted.push({ rows: fixRefRows(a), key: { source: a.source, source_id: sourceId } });
+  }
+  if (wanted.length === 0) return [];
+  const stored = await deps.read(
+    'fix_refs',
+    wanted.map((w) => w.key),
+  );
+  const storedBy = new Map<string, Row[]>();
+  for (const row of stored) {
+    const k = JSON.stringify([row.source, row.source_id]);
+    const list = storedBy.get(k);
+    if (list) list.push(row);
+    else storedBy.set(k, [row]);
+  }
+  return wanted.flatMap((w) =>
+    fixRefWrites(w.rows, storedBy.get(JSON.stringify([w.key.source, w.key.source_id])) ?? []),
+  );
 }
 
 const NEW_ADVISORY_WINDOW_MS = ALERT_WINDOW_DAYS * DAY_MS;

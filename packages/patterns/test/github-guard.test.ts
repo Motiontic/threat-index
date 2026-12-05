@@ -1,0 +1,219 @@
+import { GITHUB_HOURLY_CAP, type GithubGuard, githubStopFor } from '@ti/core/github-budget';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PatternError } from '../src/errors';
+import { request, resetGithubProcessState } from '../src/http';
+import { sourceWith } from './examples';
+import { makeCtx, NOW, reply, route } from './helpers';
+
+const source = sourceWith('cisa-advisories');
+const API = 'https://api.github.com/repos/github/advisory-database/commits/main';
+const RAW = 'https://raw.githubusercontent.com/github/advisory-database/abc/x.json';
+const OTHER = 'https://example.test/data';
+const MIDNIGHT = '2025-05-22T00:00:00.000Z';
+
+beforeEach(resetGithubProcessState);
+afterEach(resetGithubProcessState);
+
+/**
+ * An in-memory stand-in for the ti_control guard (github-budget.ts over D1): same cap, same stop rule. It
+ * counts calls so a test can see whether a request was reserved.
+ */
+function memoryGuard(opts: { refuse?: boolean; throws?: boolean } = {}) {
+  const state = { reserved: 0, refused: 0, recorded: [] as number[], stopUntil: '' };
+  const guard: GithubGuard = {
+    async reserve(now) {
+      if (opts.throws) throw new Error('D1 down');
+      if (opts.refuse || state.reserved >= GITHUB_HOURLY_CAP || state.stopUntil > now.toISOString()) {
+        state.refused++;
+        return false;
+      }
+      state.reserved++;
+      return true;
+    },
+    async record(status, headers, now, body) {
+      state.recorded.push(status);
+      const stop = githubStopFor(status, headers, now, body);
+      if (stop && stop.until > state.stopUntil) state.stopUntil = stop.until;
+    },
+  };
+  return { guard, state };
+}
+
+async function failure(p: Promise<unknown>): Promise<PatternError> {
+  try {
+    await p;
+  } catch (e) {
+    expect(e).toBeInstanceOf(PatternError);
+    return e as PatternError;
+  }
+  throw new Error('expected a PatternError');
+}
+
+describe('GitHub hosts in request()', () => {
+  // protects=AC14: a GitHub 403 fails the step with github-budget (no wait, no retry) and the next GitHub
+  // request is not sent, in this process and, through the shared guard, in a fresh one;
+  // fails_when=the 403 is retried or waited on, or any later GitHub request reaches fetch before midnight;
+  // no_claim=the stop survives in D1 (packages/core/src/github-budget.test.ts and the Workers test cover that).
+  it('a 403 stops GitHub until the next UTC midnight and the next GitHub request is not sent', async () => {
+    const { guard, state } = memoryGuard();
+    const h = makeCtx({ source, routes: [route(API, reply('', 403, { 'retry-after': '1' }))] });
+    h.ctx.githubGuard = guard;
+    const err = await failure(request(h.ctx, API));
+    expect(err).toMatchObject({ code: 'github-budget', retryable: false, status: 403 });
+    expect(err.message).toContain(MIDNIGHT);
+    expect(h.requests).toHaveLength(1);
+    expect(h.waits).toEqual([]);
+    expect(state.recorded).toEqual([403]);
+
+    // Same process, other source, no guard: refused before fetch.
+    const next = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    expect((await failure(request(next.ctx, RAW))).code).toBe('github-budget');
+    expect(next.requests).toHaveLength(0);
+
+    // A fresh process (no local stop) with the shared guard: still refused, still not sent.
+    resetGithubProcessState();
+    const fresh = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    fresh.ctx.githubGuard = guard;
+    expect((await failure(request(fresh.ctx, RAW))).code).toBe('github-budget');
+    expect(fresh.requests).toHaveLength(0);
+    expect(state.refused).toBe(1);
+
+    // Non-GitHub hosts are not affected by the GitHub stop.
+    const other = makeCtx({ source, routes: [route(OTHER, reply('ok'))] });
+    expect((await request(other.ctx, OTHER)).text).toBe('ok');
+  });
+
+  // protects=AC14: a refused reservation (the 1,001st in an hour, or a stop) means the request is never sent;
+  // a failing guard fails closed;
+  // fails_when=fetch is called after the guard said no or threw;
+  // no_claim=the cap is counted correctly in D1 (core test).
+  it('does not send a request the guard refuses, or when the guard fails', async () => {
+    const capped = memoryGuard();
+    const h = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    h.ctx.githubGuard = capped.guard;
+    capped.state.reserved = GITHUB_HOURLY_CAP;
+    const err = await failure(request(h.ctx, RAW));
+    expect(err).toMatchObject({ code: 'github-budget', retryable: false });
+    expect(h.requests).toHaveLength(0);
+
+    const broken = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    broken.ctx.githubGuard = memoryGuard({ throws: true }).guard;
+    expect((await failure(request(broken.ctx, RAW))).code).toBe('github-budget');
+    expect(broken.requests).toHaveLength(0);
+  });
+
+  // protects=AC14: X-RateLimit-Remaining 900 of 5000 stops GitHub until X-RateLimit-Reset, while the response
+  // that carried it is still returned;
+  // fails_when=the next request is sent before the reset, or stays blocked after it;
+  // no_claim=GitHub's reset time is right.
+  it('stops after X-RateLimit-Remaining 900 of 5000 until the reset', async () => {
+    const reset = Math.floor(NOW.getTime() / 1000) + 600;
+    const h = makeCtx({
+      source,
+      routes: [
+        route(
+          API,
+          reply('a'.repeat(40), 200, {
+            'x-ratelimit-remaining': '900',
+            'x-ratelimit-limit': '5000',
+            'x-ratelimit-reset': String(reset),
+          }),
+        ),
+      ],
+    });
+    expect((await request(h.ctx, API)).text).toBe('a'.repeat(40));
+    expect((await failure(request(h.ctx, API))).code).toBe('github-budget');
+    expect(h.requests).toHaveLength(1);
+    const later = makeCtx({ source, now: new Date(reset * 1000), routes: [route(API, reply('b'))] });
+    expect((await request(later.ctx, API)).text).toBe('b');
+  });
+
+  // protects=AC14: at most 2 GitHub requests in flight per process; a third waits and is sent once one ends;
+  // fails_when=three GitHub requests are in flight at once, or the third never goes;
+  // no_claim=a limit across Workers (each isolate keeps its own 2; the hourly cap is the shared limit).
+  it('a third concurrent GitHub request waits for a free slot', async () => {
+    const pending: Array<() => void> = [];
+    const respond = () =>
+      new Promise<Response>((resolve) => {
+        pending.push(() => resolve(new Response('{}')));
+      });
+    const hs = [0, 1, 2].map(() => makeCtx({ source, routes: [route(RAW, respond)] }));
+    const all = hs.map((x) => request(x.ctx, RAW));
+    const sent = () => hs.reduce((n, x) => n + x.requests.length, 0);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toBe(2);
+    pending.shift()?.();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sent()).toBe(3);
+    for (const p of pending.splice(0)) p();
+    await Promise.all(all);
+  });
+
+  // protects=AC14: a 304 answer to the stored ETag costs one reservation and is not retried;
+  // fails_when=the ETag is not sent, the 304 is reserved twice, or a second request goes out;
+  // no_claim=GitHub counts 304s against the rate limit the same way.
+  it('a 304 to the ETag is counted once and not retried', async () => {
+    const { guard, state } = memoryGuard();
+    const h = makeCtx({ source, routes: [route(API, reply(null, 304, { etag: '"abc"' }))] });
+    h.ctx.githubGuard = guard;
+    const r = await request(h.ctx, API, { validator: '"abc"' });
+    expect(r).toMatchObject({ notModified: true, validator: '"abc"' });
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]?.headers['if-none-match']).toBe('"abc"');
+    expect(state).toMatchObject({ reserved: 1, recorded: [304] });
+  });
+
+  // protects=non-GitHub hosts keep today's wait-and-retry on 429, and GitHub hosts never get it;
+  // fails_when=example.test stops retrying, or api.github.com is waited on and sent twice;
+  // no_claim=every other non-GitHub behaviour is unchanged (http.test.ts, run unchanged, covers the rest).
+  it('retries a 429 on a non-GitHub host as before, but never on a GitHub host', async () => {
+    let n = 0;
+    const other = makeCtx({
+      source,
+      routes: [
+        route(OTHER, () =>
+          n++ === 0
+            ? new Response('', { status: 429, headers: { 'retry-after': '2' } })
+            : new Response('fine'),
+        ),
+      ],
+    });
+    const { guard, state } = memoryGuard();
+    other.ctx.githubGuard = guard;
+    expect((await request(other.ctx, OTHER)).text).toBe('fine');
+    expect(other.waits).toEqual([2000]);
+    expect(other.requests).toHaveLength(2);
+    expect(state.reserved).toBe(0);
+
+    let m = 0;
+    const gh = makeCtx({
+      source,
+      routes: [
+        route(API, () =>
+          m++ === 0
+            ? new Response('', { status: 429, headers: { 'retry-after': '2' } })
+            : new Response('fine'),
+        ),
+      ],
+    });
+    const err = await failure(request(gh.ctx, API));
+    expect(err).toMatchObject({ code: 'github-budget', status: 429 });
+    expect(gh.waits).toEqual([]);
+    expect(gh.requests).toHaveLength(1);
+  });
+
+  // protects=AC16: a redirect from any host to a GitHub host is reserved like a direct request;
+  // fails_when=a redirect reaches raw.githubusercontent.com without a reservation;
+  // no_claim=requests made outside http.ts (none in patterns; checked by source-rules.test.ts).
+  it('reserves a redirect hop to a GitHub host', async () => {
+    const { guard, state } = memoryGuard();
+    const h = makeCtx({
+      source,
+      routes: [route(OTHER, reply(null, 302, { location: RAW })), route(RAW, reply('{"ok":1}'))],
+    });
+    h.ctx.githubGuard = guard;
+    expect((await request(h.ctx, OTHER)).text).toBe('{"ok":1}');
+    expect(h.requests.map((r) => r.url)).toEqual([OTHER, RAW]);
+    expect(state.reserved).toBe(1);
+  });
+});

@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.6.0",
+  "id": "PYSEC-2026-9001",
+  "modified": "2026-11-21T09:00:00Z",
+  "published": "2026-11-20T09:00:00Z",
+  "aliases": ["CVE-2026-90001"],
+  "details": "Hand-written for tests: a PYSEC record whose fix is named by a GIT range.",
+  "affected": [
+    {
+      "package": { "ecosystem": "PyPI", "name": "example-pkg" },
+      "ranges": [
+        {
+          "type": "GIT",
+          "repo": "https://github.com/Example-Org/Example-Pkg.git",
+          "events": [
+            { "introduced": "1111111111111111111111111111111111111111" },
+            { "fixed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+            { "introduced": "2222222222222222222222222222222222222222" },
+            { "fixed": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+            { "last_affected": "3333333333333333333333333333333333333333" },
+            { "fixed": "v1.2.3" }
+          ]
+        },
+        {
+          "type": "ECOSYSTEM",
+          "events": [{ "introduced": "0" }, { "fixed": "1.2.3" }]
+        }
+      ],
+      "versions": ["1.0.0", "1.1.0"]
+    }
+  ],
+  "references": [
+    { "type": "FIX", "url": "https://github.com/example-org/example-pkg/commit/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    { "type": "PACKAGE", "url": "https://pypi.org/project/example-pkg" }
+  ]
+}

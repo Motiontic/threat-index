@@ -1,4 +1,5 @@
 import type { DisplayMode } from './licence';
+import type { FixKind } from './types';
 
 /** Shared JSON shapes for the public API and the web pages. Field names are camelCase. */
 
@@ -57,6 +58,33 @@ export interface EntryFull extends EntryPreview {
   advisories: EntryAdvisory[];
   signals: EntrySignal[];
   changes: EntryChange[];
+  /** Fix commits and PRs for this entry: at most 20, high confidence first (SPEC fix-commits). */
+  fixCommits: FixItem[];
+}
+
+/** One commit or PR that fixed a vulnerability, with the source records that name it. */
+export interface FixItem {
+  vulnKey: string;
+  /** Canonical repository URL (`normaliseRepo`). */
+  repo: string;
+  sha?: string;
+  pr?: number;
+  /** Built by MTI from `repo` and the SHA or PR (`fixUrl`), never copied from a source. */
+  url: string;
+  confidence: 'high' | 'medium' | 'low';
+  ecosystems: string[];
+  published?: string;
+  firstSeen: string;
+  /** Only records from sources whose display mode is not hidden. */
+  evidence: { source: string; sourceId: string; kind: FixKind }[];
+}
+
+/** `GET /v1/fixes`. */
+export interface FixesResponse {
+  asOf: string;
+  items: FixItem[];
+  cursor?: string;
+  credits: Credit[];
 }
 
 export type EntryResponse = { access: 'preview'; entry: EntryPreview } | { access: 'full'; entry: EntryFull };
