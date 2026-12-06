@@ -8,7 +8,7 @@
     "dev": "wrangler dev"
   },
   "dependencies": {
-    "@clerk/backend": "3.31.4",
+    "@clerk/backend": "3.33.1",
     "@modelcontextprotocol/core": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@ti/core": "workspace:*",
