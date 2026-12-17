@@ -110,6 +110,19 @@ describe('healthInputs and healthForAll', () => {
     expect(out.get('cisa-vulnrichment')?.state).toBe('live');
     expect(out.get('cisa-vulnrichment')?.reason).toMatch(/^through cve-list/);
     expect(out.get('epss')?.state).toBe('not-built');
+
+    // Paused by its own override: the reason names the operator, not the carrier.
+    const paused = healthForAll(
+      [
+        { id: 'cve-list', cadence: '3h', licence: 'on', built: true },
+        { id: 'cisa-vulnrichment', cadence: 'with-cve-list', licence: 'on', built: false },
+      ],
+      inputs,
+      new Map([['cisa-vulnrichment', { ingest: false }]]),
+      NOW,
+    ).get('cisa-vulnrichment');
+    expect(paused?.state).toBe('paused');
+    expect(paused?.reason).not.toMatch(/through cve-list/);
   });
 
   it('healthCounts: coming = not built + off; paused is neither live nor coming', () => {

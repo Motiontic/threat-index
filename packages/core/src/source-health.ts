@@ -251,7 +251,10 @@ export function healthForAll(
     const h = sourceHealth(source, { ...input, ingestOverride: o.ingest, displayOverride: o.display }, now);
     out.set(s.id, {
       ...h,
-      reason: carrier && h.state !== 'off' ? `through ${carrier.id}: ${h.reason}`.slice(0, 200) : h.reason,
+      reason:
+        carrier && h.state !== 'off' && h.state !== 'paused'
+          ? `through ${carrier.id}: ${h.reason}`.slice(0, 200)
+          : h.reason,
       lastSuccess: input.lastSuccess,
     });
   }

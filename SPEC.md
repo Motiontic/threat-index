@@ -25,16 +25,19 @@ CISSM), and the homepage said "55 public sources". Nothing told the owner.
 ## What changes
 
 1. **R1, source health (one rule everywhere).** `packages/core/src/source-health.ts`: states `live`, `behind`,
-   `failing`, `not-built`, `off`. A successful sync is a run ending `ok`/`unchanged` **or** a completed
-   `first-load`/`big-file` job. A `heavy` run is judged by its job (failed job → failing). Freshness target per
+   `failing`, `not-built`, `off`, `paused` (an operator KV override on a licence that allows ingest; neither live
+   nor "coming"). A successful sync is a run ending `ok`/`unchanged` **or** a completed `first-load`/`big-file`
+   job. The newer of the latest run and the latest load job decides failing (a `heavy` run is judged by its job).
+   Both reads look back 200 days (`runs` and `jobs` are never pruned). Freshness target per
    source: 6 h for 3-hourly sources (upstreams that change several times an hour or day; one missed run), two
    cycles otherwise. `UPSTREAM_CHANGES` records how often each listed upstream changes. CISA Vulnrichment shares
    CVE List's health (it is read from CVE List records). Used by `/v1/sources`, `/ops` and the watchdog.
 2. **R2.** `link()` appends with a loop, no spread.
 3. **R3.** The E2B per-document limit goes from 10 MiB to 32 MiB; documents still over it are skipped and written
-   to `jobs/<id>/skipped.json` (count + refs) instead of failing the job, so the cursor moves.
+   to `jobs/<id>/skipped.json` (count + refs) instead of failing the job, so the cursor moves. The daily watchdog
+   lists every load job of the last day that wrote one.
 4. **R4.** `osv-malicious` skips files whose path is a `MAL-0000-*.json` placeholder and that have no `id`.
-   Any other record without an id still fails.
+   Only a placeholder whose parsed document has no `id` is skipped; any other record without an id still fails.
 5. **R5.** CWE's version check reads 64 KB (`packages/sources/src/sources/cwe.ts`, sensitive path).
 6. **R6.** The stored stop reason names the host that answered (`status 429 from raw.githubusercontent.com`), so
    the next stop is diagnosable. Not changed here, owner decisions: (a) send the GitHub token on raw-file requests
@@ -43,7 +46,8 @@ CISSM), and the homepage said "55 public sources". Nothing told the owner.
    OK) and a freshness-target column; "Never" is replaced by "Not built yet" or "Not ingested". The nine sources
    and EPSS read "Not built yet". Wiring them is out of scope for this loop.
 8. **Alerts.** The daily watchdog report gains a first group, "Missed freshness target": every source that is
-   `failing` or `behind`, with lag, target and reason. `/ops` shows health, reason and lag/target per source,
+   `failing` or `behind`, with lag, target and reason. The older "Late sources" check counts completed load jobs
+   instead of `heavy` runs. `/ops` shows health, reason and lag/target per source,
    failing first.
 9. **Honest count.** The homepage hero reads "Updated every 3 hours from N live public sources, M more coming",
    from `/v1/sources` health; with no health it names no number. The footer drops its hard-coded total. `/sources`

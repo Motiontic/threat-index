@@ -90,7 +90,7 @@ const HEALTH_TONE: Record<Health, string> = {
 /** Last success, or why there is none: a source that is not built yet never shows a bare "Never". */
 function lastSuccessText(r: SourceStatus): string {
   if (r.health === 'not-built') return 'Not built yet';
-  if (r.health === 'off' && !r.lastSuccess) return 'Not ingested';
+  if ((r.health === 'off' || r.health === 'paused') && !r.lastSuccess) return 'Not ingested';
   return formatDateTime(r.lastSuccess);
 }
 

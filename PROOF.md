@@ -1,252 +1,154 @@
-# fix-sources-cve: fix commits from the CVE List (kernel git ranges) and patch-tagged CVE/NVD references, gold and silver grades
+# PROOF — broken-feeds (Lane C)
 
-SPEC: `SPEC.md` (sections F and G record the owner decisions of 2026-12-17). Part 1 (staging numbers and precision for #80)
-is in `docs/evidence/fix-commits-2026-12-17/`.
+One root-cause pass over the failing feeds, one health rule for every source, an alert when a source misses its
+freshness target, and a homepage count computed from that health instead of the hard-coded "55 public sources".
+Spec: `SPEC.md`. Branch `feat/broken-feeds`, base `main` `1caa4a7`.
 
-## What changes
+Evidence lives outside the repo, in the session scratch folder `bf/` (called `$E` below). Every D1 number came
+from a read-only `npx wrangler d1 execute <db> --remote --json --command "SELECT …"`; the output file is named
+next to each number.
 
-- Every `fix_commits` row gets an `origin`:
-  - `advisory`: OSV and GitHub Advisory records, as #80 built them.
-  - `cna_git`: a CVE record's `versionType: "git"` ranges. The Linux kernel CNA gives the fixing commit per stable
-    branch.
-  - `patch_ref`: a CVE List or NVD reference tagged `patch` that is a git commit or PR link.
-  - Each row's confidence comes from its own origin's evidence only.
-- **Grades (owner decisions, SPEC F and G):**
-  - `gold` = `cna_git` commits only (112,225 rows in the 2026-12-17 count).
-  - `silver` = `patch_ref` commits (one tier: the medium/low split is merged), **and** `advisory` `high` commits that
-    do not rest on an OSS-Fuzz bisection alone (7,986 rows). Advisory high measured 56/59 = 94.9%, under the 95% rule,
-    so it left gold.
-  - null otherwise. `bisected` = 1 marks rows that only OSS-Fuzz records name, one by bisection; they keep `high` but
-    are never graded.
-  - **Why silver and not a grade of its own:** silver already means "named by a public record, not measured at 95%".
-    Advisory high (94.9%) sits above the patch links measured in that tier (41/47 and 13/16), so the label understates
-    it rather than overstating it, and `origin` separates the two for a buyer who wants one kind. A new grade would
-    mean a new API and MCP enum value that every client would have to learn, for rows that may return to gold.
-- **Two guards before an advisory row can be gold again** (both stored per row, both fail closed):
-  - (a) `fix_commits.own_record` = 1 when a record naming at most one CVE names the commit. Parsers now record
-    `cveCount`, carried to the new `fix_refs.cves` (NULL for records stored before 0007, until parsed again; NULL
-    fails). This targets the CVE-2021-39216 miss: GHSA-4873 lists three CVEs and was keyed to the first.
-  - (b) `fix_commits.reachable` = 1 when the commit was found in the stored repo; NULL (not checked) fails. The derive
-    keeps the stored value. This targets the Terrapin miss (a SHA not in its repo). **No checker is built**: filling it
-    costs one guarded GitHub fetch per advisory row (about 8,000), which needs the owner's approval of that traffic.
-  - Even with both, `gradeOf` keeps advisory rows silver while `ADVISORY_GOLD_CLEARED` (packages/core) is false. A
-    reviewed PR may set it only with a fresh random sample of guarded rows, judged blind by two judges who never see
-    each other's reasons, whose 95% Wilson lower bound is at least 95% (at 0 errors that is 73 rows).
-  - Neither guard is served by the API or MCP yet.
-- `/v1/fixes` takes `origin` (default `advisory`, so existing callers see what #80 served) and `grade` (`gold`,
-  `silver`, `any` default; a grade without an origin reads every origin). Items carry `origin`, `grade` and
-  `bisected: true`. MCP `mti_find_fixes` takes `origin` and `grade`, returns all three, and drops items that do not
-  match what it asked for (in case it runs against an older API).
-- **#80 defects fixed:**
-  - `fixUrl` builds the commit page on every host in the data (GitLab instances, Gitea, googlesource, cgit and
-    gitweb hosts) and returns null for an unknown host. Such a row is not stored, so `url` is never a bare repo.
-    The API rebuilds `url` for every row it serves, so stored bare-repo URLs stop being served at deploy.
-  - `normaliseRepo` keeps `.git` except on hosts that serve a repo either way. Two spellings of one repo join, and
-    the `.git` spelling is kept.
-  - Only full 40-hex SHAs. Short SHAs that cannot be folded are dropped (`badSha`). `parseRef`, the API and the
-    MCP refuse shorter ones. Migration 0007 deletes the stored ones: 341 staging rows were non-40-character on
-    2026-12-17, including the 39-character syncope SHA.
-  - Vuln-key split: an OSV or GHSA record with no CVE alias but exactly one linked NVD, cve.org or MITRE CVE page
-    keys its fix rows by that CVE (`fixVulnKey`). `vuln=<id>` and the record's entry page still find them
-    (`fixVulnKey` route lookup, `fixKeysFor`).
-- Parsers: `cve-json5` and `nvd` emit fixes. NVD emits an active `nvd` advisory record for a CVE with a patch git
-  link. Kernel URL forms are recognised for CVE records only.
-- Migration `advisories/0007_fix_origin.sql` (not applied anywhere yet):
-  - columns `origin`, `grade`, `bisected`;
-  - an `UPDATE` that grades the stored rows by the loader's rule;
-  - a `DELETE` of short-SHA rows;
-  - no new index.
-- New E2B job `fix-commits-backfill-cve`. Inputs: the kernel CNA's vulns.git snapshot from git.kernel.org and NVD's
-  yearly feeds.
-  - It never reaches GitHub. Its egress is the API plus those two hosts, and it refuses to start if github.com or
-    1.1.1.1 answers.
-  - Own state, a daily cap of 300,000 units, and a dry run that now also reports a grade split.
+## Root cause
+
+There is no single shared fault in the heavy hand-off path (collector `heavy.ts` → `/internal/jobs` → E2B job → R2
+inbox → loader). Instead there are five separate faults: one in how success is counted, plus one data-shape bug
+per feed. A sixth problem is the GitHub guard on staging. All of them show the same symptom: a cursor that never
+moves, while `/sources` still shows "On".
+
+| # | Fault | Evidence (file in `$E`) | Fix |
+|---|---|---|---|
+| R1 | A run that hands work to E2B ends `heavy`. `/v1/sources` never counted that as a success, so Nuclei, JVN and Red Hat showed "Never" or a stale date even while their E2B jobs completed. `/ops` and the watchdog counted the hand-off itself as success, which hid failed jobs. | Production `jobs`: nuclei-templates 104 completed first-loads, red-hat 30 completed big-files, jvn 23 completed first-loads (`q1.json`–`q4.json`, `sources.html` / `rows.json`). | A single rule in `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog. |
+| R2 | `link()` built its rows with `rows.push(...array)`. An Ubuntu batch yields ~275k rows, which is over V8's argument limit (~110k). | Production: 140 Ubuntu job failures with "Maximum call stack size exceeded", 28 Nov 21:01 → 17 Dec 06:01. The cursor has been stuck at 2026-11-24T14:53:27Z. Sample of 25 Ubuntu records (`random.seed(17)`): `affected` per record has mean 55, median 8, max 258 (`ubuntu-sample-stats.txt`). | `packages/linker/src/link.ts` appends rows in a loop. |
+| R3 | When every document in a Red Hat change-list window was over 10 MiB, the job threw "every document was over the size limit". The cursor stayed put, so every run retried the same documents. | Production: 69 failures, 4–15 Dec. Staging: 54 failures; cursor stuck at 2026-12-11T17:38:18 `2024/cve-2024-28752.json`. The next documents are kernel VEX files of 10.7–13.0 MB. | Limit raised to 32 MiB (`e2b/jobs/src/lib/http.ts`). Documents still over the limit are written to `jobs/<id>/skipped.json`, the job completes, and the watchdog lists them. |
+| R4 | Since 7 Dec, upstream commits `MAL-0000-*` placeholder files with no `id`. The parser threw on the missing id, the step failed permanently and the cursor stopped. | Production and staging cursors stuck at `5266c4b`. Next commit `a0f7bf4` adds only id-less placeholders (`ossf-sample.json`). | `packages/parsers/src/osv-malicious.ts` skips a placeholder path only when the parsed document itself has no `id`. |
+| R5 | The CWE version check read the first 4 KB of `downloads.html`. "CWE List Version 5.1" sits at byte 10,702. | 182 production failures; production holds 0 CWE techniques. First 4,096 bytes give NOT FOUND, first 65,536 give 5.1 (`cwe-version-check.txt`). | `packages/sources/src/sources/cwe.ts` reads 64 KB. **Sensitive path.** |
+| R6 | Staging only: PR #80's guard stops every GitHub request until UTC midnight on any 403/429. The stop on 17 Dec was a 429 at 00:00:26, while the API budget still had 4,975 of 5,000 requests. Raw-file fetches go out without a token, so the likely source is raw.githubusercontent.com, but the stored reason doesn't name the host, so this is not proven. | Staging `github_stop` and `github_budget` (`s1.json`–`s9.json`). Production runs the 30 Nov build, which has no guard (migrations 0001–0002 only). **PR #80 did not break production feeds.** On staging it stops all ten git sources on most days. | The stop reason now names the host (`status 429 from raw.githubusercontent.com`). Changing the guard's behaviour is left to the owner (below). |
+| R7 | Ten sources with licence on/ask but no pull config showed "On · Never". | Registry. | Shown as "Not built yet" and counted as "coming". |
+| R8 | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none"). | Production `runs`. | See "R8" below. |
+
+## What changed
+
+- **Source health** (`packages/core/src/source-health.ts`). Each source gets one of these states:
+  - `live`
+  - `behind`: last success older than its freshness target
+  - `failing`: the newer of the latest run and latest load job failed
+  - `not-built`
+  - `off`: the licence keeps it off
+  - `paused`: an operator KV override
+
+  A successful sync is a run ending `ok`/`unchanged` or a completed `first-load`/`big-file` job. Freshness target: 6 h for 3-hourly sources, otherwise two cadence cycles. Both reads look back 200 days.
+- **`/v1/sources`** gains `health` and `freshnessTargetHours`. Error text stays on `/ops`. If the KV settings read fails, health is omitted rather than guessed.
+- **`/sources` page:**
+  - Status column (Live / Behind its target / Failing / Not built yet / Off until written OK / Paused).
+  - Freshness-target column.
+  - Headline counts.
+  - "Never" is gone.
+- **`/ops`:** Health column with reason and lag/target; failing sources first.
+- **Watchdog:**
+  - New first group, "Missed freshness target" (state, lag, target, reason).
+  - "Late sources" counts completed load jobs, not `heavy` runs.
+  - New list of load jobs that skipped oversize documents.
+- **Homepage hero:** "Updated every 3 hours from N live public sources, M more coming", computed from `/v1/sources` health. With no health it names no number. The footer drops its hard-coded total. The nav badge still shows the length of the /sources list.
+- **Fixes:** R2–R5 as above. R6: the stop reason names the host.
 
 ## Testing
 
-- **Witness (CI since #85): deployment MTI-1, attempt 6, on `3f9698f` (this branch rebased on main `15cab93`): all 6
-  steps pass.** Unit tests: 172 files, 2120 passed, 2 skipped. Workers: 64 files, 1177 passed, including
-  `fix-origin-migration` (AC8), `fixes-plan` and the MCP tests. The logs are `proof/fix-sources-cve/witness-MTI-1-attempt6.txt` and
-  `-part2.txt` (`witness logs`, colour codes stripped).
-  - Its gate lists `biome.json` as a file that differs from main and needs a person's review (the `!docs/evidence`
-    line; see Risk).
-  - The 500 in the log for `/v1/entries/CVE-1900-0500` is a stub in the web smoke test: it must make the page answer
-    502, and it does.
-  - Attempts 1–5 failed before #85 merged (main had no `scripts/ci/run.sh`). Attempt 7 (a PROOF-only push) also
-    passed.
-  - After that, the branch was rebased again on main `14b91ec` (#89, EPSS and Vulnrichment). It conflicted in
-    `DATA_LICENSES.md`, `internal-jobs.ts`, `e2b/jobs/src/client.ts` and `entries.ts` (both sides kept), and in the
-    MCP tools-list snapshot. The snapshot was merged per tool, 3-way against #80's version, with no field changed by
-    both sides. #89 also added `proof/ci-e2b-run1.txt` and `run2.txt`, so this branch's logs moved to
-    `proof/fix-sources-cve/`. **Witness MTI-1 attempt 8 on `607d662`: all 6 steps pass**. Unit tests: 179 files passed, 1 skipped;
-    2157 tests passed, 3 skipped. Workers: 64 files, 1178 passed, including `fix-origin-migration` and `fixes-plan`.
-    Logs: `proof/fix-sources-cve/witness-MTI-1-attempt8.txt` and `-tail.txt`. Later commits touch only `PROOF.md`
-    and `proof/`.
-- **Before the rebase, `make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on
-  tree `4249e14` (before the advisory cut).
-  The log is `proof/fix-sources-cve/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
-  - Method, as in #85 and #89: template `ti-loop-runner`, Node 22.23.3, pnpm 10.34.9, Linux x86_64,
-    `TI_LOOP_SANDBOX=1`. #85's `Makefile` and `scripts/ci/run.sh` (pr85 `546edfb`) are laid over a fresh HTTPS
-    clone of this branch.
-  - The app's E2B key from `.env` only creates the sandbox; it never enters it. The sandbox is killed at the end.
-  - Results: unit 169 files, 2102 passed and 2 skipped; Workers 64 files, 1177 passed. Among the Workers tests:
-    - the new `packages/db/test/fix-origin-migration.workers.test.ts` (AC8: 0007 on a table of #80-style rows);
-    - `packages/db/test/schema.workers.test.ts` (Drizzle matches the migrated D1);
-    - `apps/api/test/fixes-plan.workers.test.ts` (3, the query plans);
-    - `apps/api/test/fixes.workers.test.ts` (8);
-    - `apps/mcp/test/{fixes,definitions,skills,tools}.workers.test.ts`.
-  - Run 1 (`proof/fix-sources-cve/ci-e2b-run1.txt`, tree `f8c6e44`): 5 steps passed and test-workers **failed 4 of 1176**.
-    - Fixed in `8dd29ee`:
-      - `schema.workers.test.ts`: Drizzle had listed `origin`, `grade` and `bisected` before `changed_at`.
-        `ALTER TABLE` appends columns, so the Drizzle table now lists them last.
-      - `definitions.workers.test.ts`: the `mti_find_fixes` description was over the 600-character limit. It is
-        now 578.
-    - Fixed in `b4a01bb`: the two MCP snapshots. These are listed under the changed expectations below.
-  - Run 2 (`proof/fix-sources-cve/ci-e2b-run2.txt`, tree `b4a01bb`): all 6 steps passed. Workers: 63 files, 1176 tests.
-  - Run 3 (`proof/fix-sources-cve/ci-e2b-run3.txt`, tree `03fc223`, which added the AC8 test): lint failed on that test's
-    formatting; every other step passed, including the new test. Fixed in `4249e14`.
-- `pnpm build` on the Mac after the rebase on main `14b91ec` (#89) and the cut (Biome, check-no-fetch, `tsc`, vitest):
-  **179 files passed, 1 skipped; 2157 tests passed, 3 skipped, 0 failed**.
-- New tests in this round:
-  - `packages/core/src/fix-commits-grade.test.ts` (13): commit page per host type; no url for an unknown host and
-    the row deleted; `.git` kept or dropped per host and idempotent; short SHAs refused and stored ones deleted;
-    gold, silver, null and bisected; the two `.git` spellings joining.
-  - `packages/parsers/test/osv-linked-cve.test.ts` (3) and `packages/linker/src/fixes-vulnkey.test.ts` (2): the
-    vuln-key rule.
-  - `apps/api/test/fixes-grade.test.ts` (4): grade parameter and SQL; `toFixItem` grade and bisected; a short SHA,
-    a bare-repo url and an unknown host not served; url rebuilt.
-  - `apps/mcp/test/fix-format-grade.test.ts` (2).
-  - Workers (run in E2B, above): `packages/db/test/fix-origin-migration.workers.test.ts` (AC8: on rows stored the
-    #80 way, 0007 sets `origin = 'advisory'`, grades gold, null and bisected by the loader's rule, deletes 7- and
-    39-character SHAs, keeps a PR row, and rejects a bad origin, grade or `bisected`);
-    `apps/api/test/fixes-plan.workers.test.ts` (each page query reads its sort
-    index or the primary key, never a temp sort), and an MCP case that drops items not matching the asked origin
-    or grade.
-- **Changed expectations in existing tests (each on its own line; owner-approved behaviour changes):**
-  - `packages/parsers/test/fixes.test.ts` (#80): an unfoldable short SHA (`other/r aaaaaaa`) is now dropped and
-    counted, not kept (defect 3).
-  - `packages/parsers/test/fixes.test.ts` (#80): `fixUrl` on an unknown host is now `null`, not the bare repo
-    (defect 1).
-  - `packages/core/src/fix-commits.test.ts` (#80 built-row test): the row gains `grade: 'gold', bisected: 0`.
-  - `apps/api/test/fixes-params.test.ts` (#80 defaults): gains `grade: 'any'`.
-  - `apps/mcp/test/fix-format.test.ts` and `apps/mcp/test/fixes.workers.test.ts` (#80 canonical item): gain
-    `origin: 'advisory', grade: null, bisected: false`.
-  - `packages/core/src/fix-commits.test.ts` (this branch's AC6): four `patch_ref` commits in one repo are now
-    `medium`, not `low` (silver is one tier).
-  - `e2b/jobs/src/jobs/fix-commits-backfill-cve.test.ts` (this branch): units per row 2+3 instead of 2+4, because
-    0007 no longer adds an index.
-  - `apps/mcp/test/__snapshots__/tools.workers.test.ts.snap` (tools list): regenerated in E2B with `vitest -u` on
-    that one file.
-    - The only diff is in `mti_get_entry`'s output schema: `fixCommits` items gain `origin` (enum advisory, cna_git,
-      patch_ref), `grade` (gold, silver or null) and `bisected` (boolean).
-    - The `mti_find_fixes` entry carries the new description.
-    - Tool order is unchanged and nothing was removed.
-  - `apps/mcp/test/__snapshots__/skills.workers.test.ts.snap` (server instructions): one line, edited by hand to
-    match `instructions.ts`. It now reads "…by date, ecosystem, origin, grade, confidence or ID."
-  - Advisory cut (SPEC G), each an owner-decided behaviour change:
-    - `packages/core/src/fix-commits-grade.test.ts`: advisory high is `silver`, not `gold` (two cases), and the
-      grade-change case now ends `silver/0`.
-    - `packages/core/src/fix-commits.test.ts` (#80 built-row test): `grade: 'silver'`, plus `own_record: 0` and
-      `reachable: null`.
-    - `packages/db/test/fix-origin-migration.workers.test.ts` (AC8, this branch): stored advisory high rows grade
-      `silver`; the guard columns start closed; it now also rebuilds `fix_refs` because 0007 adds a column to it.
-    - `packages/linker/src/fixes.test.ts` (#80 row shape): gains `cves: null`.
-    - `packages/parsers/test/osv-sources.test.ts` (GHSA-9x82 record): gains `cveCount: 1`.
-    - `apps/mcp/test/__snapshots__/tools.workers.test.ts.snap`: the `mti_find_fixes` description line, edited by hand
-      to match the source ("Grade gold: cna_git; silver: patch_ref, and advisory high …").
-  - New tests: `packages/core/src/fix-commits-guards.test.ts` (8: the flag is false; guarded rows stay silver; each
-    guard fails closed; `reachable` kept across derives without a rewrite), `packages/parsers/test/osv-cve-count.test.ts`
-    (3), and 2 cases in `packages/linker/src/fixes-vulnkey.test.ts`.
-  - No assertion was removed or loosened.
-- **Gold precision** (`docs/evidence/fix-sources-cve/gold/`):
-  - Population and sample: gold has 120,211 rows (112,225 `cna_git` and 7,986 advisory). Excluded: 4,655 bisected
-    rows and 33 PR or short-SHA rows. Simple random sample, n = 60, seed 20261217 (55 kernel, 5 advisory).
-  - Two judges: the operator, and a fresh-context agent that saw only the packets. Agreement **60/60**, no
-    disagreements.
-  - **Precision 60/60 = 100%, 95% Wilson interval 94.0–100%.** The point estimate clears 95%; the lower bound does
-    not (that needs 73/73).
-  - The kernel commits were read from the commit pages MTI serves (all 55 resolved); no `.patch` or `.diff` page.
-- Earlier hand check of the new origins: `cna_git` 100/100 (96.3–100%). `patch_ref` commits were 41/47 in the
-  former medium tier and 13/16 in the former low tier; the low tier also held 33/34 PRs.
-- **Advisory gold precision** (`docs/evidence/fix-sources-cve/advgold/`). The first sample held only 5 advisory
-  rows, so the advisory part was measured on its own.
-  - Population: 7,986 advisory gold rows, minus the 5 already judged.
-  - Sample: simple random, n = 60, seed 20261218 (`draw_advgold.py`); all 60 are CVEs on github.com.
-  - Commits: 60 anonymous shallow `git fetch`es, 2 at a time and 2 s apart. One failed: row 28's SHA is not in its
-    repo.
-  - Judges: the same two judges. They agree on all 60 rows: 56 Y, 1 P, 2 N, 1 U.
-  - Judge 1 was **not blind**: the operator had seen judge 2's counts and its reasons for the 4 non-Y rows before
-    judging. The agreement is therefore not an independent measure.
-  - **Advisory: 56/59 = 94.9%, 95% Wilson 86.1–98.3%. This is under 95%.** Pooled with the 5 advisory rows of the
-    first sample, it is 61/64 = 95.3% (87.1–98.4%).
-  - The four non-Y rows have four different causes:
-    - a commit without its code (Mattermost);
-    - a SHA not in the repo (Terrapin, from 3 records that copy one reference list);
-    - the commit that introduced the bug (Strawberry);
-    - an OSV alias group: CVE-2021-39216 was keyed to GHSA-4873's commit, while its own advisory names a different
-      one.
-  - None of the four is tied to an evidence kind.
+- `pnpm build` from the repo root: 2,080 passed, 2 skipped, **1 failed** (`$E/pnpm-build-2.log`).
+  - The failure is `e2b/jobs/src/launch.test.ts › a real out-of-memory abort under a small heap is reported as such` (SIGABRT instead of "(out of memory)").
+  - It also fails on `main` `1caa4a7` in the root checkout: `npx vitest run e2b/jobs/src/launch.test.ts`, 1 failed / 15 passed (`$E/launch-test-main.log`).
+  - Not touched by this branch.
+- New tests:
+  - `link()` over 120,000 rows (`packages/linker/src/link.test.ts`). It fails on the old code with "RangeError: Maximum call stack size exceeded" and passes with the fix.
+  - OpenSSF placeholders, 4 cases (`packages/parsers/test/osv-malicious-placeholder.test.ts`).
+  - E2B change-item over the limit is skipped and `skipped.json` written; a 13 MB item parses (`e2b/jobs/src/load-shapes.test.ts`).
+  - Source-health states, including run/job ordering, paused, carried source and counts (`packages/core/src/source-health.test.ts`).
+  - Live/coming copy (`apps/web/test/source-counts.test.ts`, `home.test.tsx`).
+  - GitHub stop reason names the host (`packages/core/src/github-budget.test.ts`).
+- **CWE end to end on the real file:**
+  - The new 64 KB window finds 5.1.
+  - Parsing `cwec_v5.1.xml` gives 957 records: 985 Weakness elements minus 28 Deprecated (`$E/cwe-parse-result.txt`, script `$E/scripts/cwe-parse.ts`).
+- **Health rule over today's data:** read-only D1 reads of the two health queries, bound to 2026-05-31 (200 days back), evaluated at 2026-12-17T08:00Z with `$E/scripts/health-report.ts`. KV overrides were not read; an empty map was used.
 
-  | Stratum                    | Measured                    | Precision | 95% Wilson   |
-  | -------------------------- | --------------------------- | --------- | ------------ |
-  | kernel `cna_git` (112,225) | 55/55 (gold sample)         | 100%      | 93.5–100%    |
-  | kernel `cna_git`           | 155/155 (+ earlier 100/100) | 100%      | 97.6–100%    |
-  | advisory (7,986)           | 56/59                       | 94.9%     | 86.1–98.3%   |
-  | **gold, weighted by size** | 55/55 and 56/59             | **99.7%** | 93.0–99.9%\* |
-  | **gold, weighted by size** | 155/155 and 61/64           | **99.7%** | 96.9–99.9%\* |
+  | Env | Live | Behind | Failing | Coming |
+  |---|---|---|---|---|
+  | Production | 28 | 1 (nvd, 6.8 h vs 6 h) | 8 | 18 |
+  | Staging | 25 | 0 | 12 | 18 |
 
-  \* Each stratum's Wilson bounds are weighted by stratum size. This is conservative, not a joint interval.
-  The numbers are in `advgold/precision-advgold.json`.
+  - Production failing: cwe, red-hat, cisa-kev, metasploit, nuclei-templates, poc-in-github, openssf-malicious-packages, ubuntu (`$E/health2-ti_control.txt`).
+  - Staging failing: ubuntu, red-hat, cwe, plus nine git sources stopped by `github-budget` (`$E/health2-ti_control_staging.txt`).
+- **Workers-runtime tests** (`*.workers.test.ts`, including the watchdog) were **not run**: they need Miniflare, which is not allowed on this Mac. They run in CI and in loop sandboxes.
+
+### Test changes (each on its own line)
+
+- `packages/parsers/test/sources-cve-nvd.test.ts`: the expected CWE pull config now includes `bytes: 65_536`. It asserts the config; the change follows the R5 fix.
+- `apps/web/test/footer.test.tsx`: expects the new footer copy, plus a new assertion that no `\d+ public sources` remains.
+- `apps/web/test/home.test.tsx`: loader data gains `sources: null`; hero copy is "Updated every 3 hours from public sources" when there is no health. Adds a test for the computed count.
+- `apps/web/test/docs-all.test.tsx`, `docs-mcp.test.tsx`, `privacy.test.tsx`: `<Footer sourceCount={1} />` → `<Footer />` (the prop was removed; type fix only).
+- No assertion was loosened and no threshold or gate was changed.
+
+## Measured numbers (before the fix; production unless noted)
+
+| Source | Rows now | Upstream total | Freshness lag (08:00Z 17 Dec) | Command / file |
+|---|---|---|---|---|
+| Ubuntu | 11,649 advisories (staging 2,736) | `modified_id.csv` 80,662 lines; cursor 49,975 changes behind | 445.6 h | `m-adv.json`, `ubuntu-modified.csv` |
+| Red Hat | 33,320 advisories (staging 31,176) | `changes.csv` 82,761 lines | 10.9 h (staging 121.9 h) | `m-adv*.json`, `redhat-changes.csv` |
+| OpenSSF malicious | 226,085 advisories, newest 7 Dec | 242,695 `osv/malicious` JSON at `e8b373c`, 364 withdrawn, 288 commits behind | 230.0 h | `ossf-upstream.txt`, `ossf-compare.json` |
+| CWE | 0 techniques | 957 non-deprecated weaknesses in v5.1 | never | `m-tech.json`, `cwe-parse-result.txt` |
+| Nuclei | 2,791 detection signals (staging 2,780) | 5,074 CVE templates / 5,069 distinct CVEs at `8433345` | 10.9 h | `m-sig*.json`, `nuclei-upstream.txt` |
+| JVN | 3,943 advisories (both envs) | RSS update feed, not a full mirror | live (target 48 h) | `m-adv*.json` |
+
+- **Nuclei gap:** 2,278 CVEs have templates but no signal. The cause is **not verified**: possibly signals are kept only for CVEs already in the index.
+- **Red Hat size sample:** n=60 (seed 17) returned sizes for only 14 documents, so it is not used for any claim.
+
+**Post-fix numbers on staging are not measured yet.** Measuring them needs:
+1. Merge to `main` (staging deploys after CI).
+2. A person rebuilds the E2B template (`build-template.mjs`), because the R2 and R3 fixes run inside the E2B job.
+3. At least one 3-hourly cycle.
+
+`pnpm preview` uploads only the API and gets no cron or queue events, so it cannot show cursors moving. Once those three steps are done, re-run the queries above.
+
+## R8 (production dead-letters)
+
+PENDING — filled in from `wrangler tail ti-collector` on the 09:00 UTC run.
+
+## Reviews
+
+The loop's stages were run by hand, because `gloop run` needs a `claude` CLI that this Mac doesn't have.
+
+| Review | Over | Findings | Outcome |
+|---|---|---|---|
+| Security | `ef03228` | 3 non-blocking | All fixed in `6d53a4c` |
+| Code | `ef03228` | 8 non-blocking | 7 fixed; nav badge kept on purpose (it is the size of the /sources list) |
+| Fresh-context re-review | `6d53a4c` | 4 non-blocking, 0 blocking | Paused carried-source reason and "Not ingested" for paused fixed; 60 s degraded cache and public `paused` signal kept, see Risk |
 
 ## Risk
 
-- **Sensitive paths (need the owner; `gloop risk` lists 7):**
-  - `packages/db/migrations/advisories/0007_fix_origin.sql`: five `fix_commits` columns and one `fix_refs` column, an
-    `UPDATE` over every stored row (advisory high → `silver`) and a `DELETE` of short-SHA rows. Not applied anywhere,
-    so it was changed in place for the cut.
-  - `apps/api/src/lib/e2b.ts`: egress to `git.kernel.org` and `nvd.nist.gov`, for the new job kind only.
-  - `apps/api/src/lib/presign.ts`: the job's state prefix.
-  - `apps/api/src/routes/internal-jobs.ts`: the new kind may read `fix_refs` and take `dryRun`.
-  - `apps/mcp/src/instructions.ts`, `apps/mcp/src/tools/fix-format.ts`, `apps/mcp/src/tools/mti_find_fixes.ts`: the
-    origin and grade inputs and outputs.
-- **Shared file:** `biome.json` gains `!docs/evidence`.
-- **The migration's `bisected` rule reads `evidence`, which names at most 20 records.** The loader's rule reads every
-  record, so a row named by more than 20 records could differ until it is re-derived.
-- **Commit pages not seen to load:** ghostscript, sourceforge, freedesktop cgit, gnupg, savannah, drupalcode,
-  edugit and lab.louiz refused or failed the 2026-12-17 probe. Their URLs follow each host's page form.
-- **Vuln-key change:** some GO or GHSA fix rows move to their CVE key on the next derive. The API now reads
-  `fix_refs` before the hot key for `vuln=`, and entry pages read one more small `fix_refs` query. How many records
-  move was not measured.
-- **Visible change:** entry pages show an active `nvd` advisory row for CVEs with an NVD patch git link, and a
-  `cve-list` one for kernel CVEs (about 35,000 + 21,000 when backfilled). Review finding 6; kept as briefed.
-- **Dates:** backfilled kernel rows carry NVD dates. The 3-hourly `cve-list` run may rewrite them once with
-  cvelistV5 dates. Review finding 7; one rewrite per record, kept.
-- **Volume:** about 128,000 `fix_refs` rows at 5 units each, roughly 640,000 units, about 3 days at the daily cap.
-- GitHub: no new code path requests a GitHub host; `check-no-fetch` passes.
-  - Operator traffic from this machine: the first hand check made 97 shallow fetches and 3 `.patch` page reads
-    (recorded against rule 3); the gold round made 5 shallow fetches; the advisory-gold round made 60. No GitHub
-    API, `.patch` or `.diff` page was used in either round.
-  - Row 45 was checked with 3 reads of `api.osv.dev` (not GitHub).
-  - The 2026-12-17 host probe made one request per non-GitHub host.
+- **Sensitive path:** `packages/sources/src/sources/cwe.ts` (version window 4 KB → 64 KB). Needs a human reviewer.
+- **E2B memory:** the per-document limit is now 32 MiB, with up to 8 fetches in flight. The worst case is about 256 MiB of bodies plus parse copies. The real Red Hat files are 10.7–13 MB, and the sandbox template has far more memory, but this was not load-tested.
+- **Health query cost:** `jobs` has no `source_id` index and neither table is pruned. The reads are bounded to 200 days, and `/v1/sources` is cached (`SOURCES_TTL`). A `jobs(source_id, created_at)` index would need a migration, which is a sensitive path, so it is proposed to the owner rather than added here.
+- **Public API:** `/v1/sources` adds `health` and `freshnessTargetHours` only. Error text is not exposed.
+  - `paused` is a new public signal: it says the operator switched a source off. That is kept on purpose; the
+    reason stays on `/ops`.
+  - If the KV settings read fails, the response without health is cached like any other for `SOURCES_TTL` (60 s).
+    The homepage then names no number for at most a minute. `apps/api/src/lib/cache.ts` is shared, so it was
+    left unchanged.
+- **Copy:** third person, no "we/I/us", no "best". Tested in `source-counts.test.ts`.
 
 ## How to revert
 
-- Revert the PR. Migration 0007's columns stay; code without this change ignores them. Rows it deleted were
-  short-SHA rows that are no longer served.
-- To remove the new rows from staging, run a new migration with `DELETE FROM fix_refs WHERE source IN
-  ('cve-list','nvd')` and `DELETE FROM fix_commits WHERE origin <> 'advisory'`.
-- Stop starting `fix-commits-backfill-cve` and delete `lake/state/fix-commits-backfill-cve/`.
+`git revert` the PR's commits. No migration, no new binding, no new secret. A revert restores:
+- the 10 MiB E2B limit (an E2B template rebuild is then needed to take effect);
+- the 4 KB CWE window;
+- the hard-coded copy.
 
-## Open for the owner
+## Needs the owner
 
-1. Approve the sensitive paths and the Witness gate file `biome.json` (migration 0007 now also adds `fix_refs.cves`, `fix_commits.own_record` and
-   `fix_commits.reachable`; the MCP description changed again).
-2. On staging: `pnpm preview --migrate`, deploy, a dry run of `fix-commits-backfill-cve`, then the fill. Re-running
-   `fix-commits-backfill` (#80) then fills `fix_refs.cves` for advisory records (it rewrites each stored advisory
-   `fix_refs` row once; how many units that costs was not measured).
-3. Guard (b) has no checker. Building one means about 8,000 GitHub fetches through the request guard (2 at a time,
-   under the hourly cap). Say whether to build it; until then no advisory row can return to gold.
-4. Non-kernel CVE List patch links are not backfilled (the cvelistV5 archive is on GitHub); they arrive through
-   the live `cve-list` run.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+1. Approve the `cwe.ts` sensitive-path change.
+2. After merge, rebuild the E2B template (`build-template.mjs`). The Ubuntu and Red Hat fixes run there.
+3. Deploy production from a tag: production still runs the 30 Nov build (no #80, no migration 0003).
+4. GitHub guard (staging, and production once #80 ships):
+   - (a) send the token on raw.githubusercontent.com requests. A test pins "token to api.github.com only", so this is a policy call.
+   - (b) scope the day-long stop to the host that answered.
+5. Check that OPS_EMAIL watchdog mail is configured in production. Not verified: the collector secrets list E2B_API_KEY, GITHUB_TOKEN and JOB_HMAC_SECRET; the email vars come from `TI_OPS_EMAIL` at deploy time.
+6. Optional migration: a `jobs(source_id, created_at)` index.
+7. Build the nine not-built sources: CPE dictionary, Oracle, CERT-In, Shadowserver, MIT AI Risk, UK ICO, state AGs, CSIS, UMD CISSM. EPSS is lane B. Until then each shows "Not built yet" and is counted as "coming".
