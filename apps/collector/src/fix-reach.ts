@@ -6,16 +6,19 @@
  *
  * Runs on its own hourly cron in the collector, a bounded slice per tick, so it can run across hours and days:
  *   - What is left to do lives in the rows themselves (reach_checked_at NULL, or a failed check older than
- *     REACH_RETRY_MS), so a tick that dies, a guard stop or a deploy loses nothing; the next tick goes on from there.
- *     One check covers every row naming the same (repo, commit).
+ *     REACH_RETRY_MS, at most REACH_MAX_ATTEMPTS times), so a guard stop or a deploy loses nothing; the next tick goes
+ *     on from there. One check covers every advisory silver row naming the same (repo, commit). No row is started
+ *     after REACH_TICK_MS, so the tick ends (and saves its spend) well inside the cron's wall time.
  *   - GitHub: every request goes through the patterns HTTP client with the shared GitHub guard (hourly cap across
  *     every Worker, per-host stops on 403/429, at most 2 in flight, stop all hosts when the token runs low). A
  *     refused reservation or a stop ends the GitHub part of the tick; the row is left for later.
  *   - The total is capped at REACH_GITHUB_TOTAL_CAP GitHub requests (the owner's approval, about 8,000), kept in
- *     ti_control.fix_reach_spend, which can also pause the job.
+ *     ti_control.fix_reach_spend, which can also pause the job. A 401 (a bad token) pauses it, so a broken token
+ *     cannot use up the budget; any other unexpected 4xx ends the tick and leaves the row unchecked.
  *
  * How one commit is checked:
- *   - github.com: `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1`, reading only `status`. `behind` or `identical`
+ *   - github.com: `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1`, of which only `status` is used; at most
+ *     COMPARE_MAX_BYTES is read (a larger answer carries changed files, so it is `off_default`). `behind` or `identical`
  *     means the commit is in the default branch's history (reachable 1); `ahead` or `diverged` means it exists but not
  *     on the default branch (reachable 0: another branch, a tag, a fork, or force-pushed away). For a commit on the
  *     default branch the comparison holds no commits and no files, so no change is read. A 404 is checked once more
@@ -48,8 +51,17 @@ export const REACH_GITHUB_HOUR_CEILING = GITHUB_HOURLY_CAP - 1000;
 export const REACH_RETRY_MS = 7 * 86_400_000;
 /** Results written per batch, so a tick that dies loses at most this many checks. */
 export const REACH_SAVE_EVERY = 10;
-/** Bytes read of a compare answer; `status` comes before the commit list. */
-const COMPARE_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * Bytes read of a compare answer. A commit on the default branch gives a small answer (no commits, no files); one
+ * off it carries the changed files, so an answer larger than this is `off_default` without reading it all.
+ */
+const COMPARE_MAX_BYTES = 256 * 1024;
+/** No new row is started after this long, well inside the cron's wall time, so the spend is always saved. */
+export const REACH_TICK_MS = 8 * 60_000;
+/** A commit whose check failed this many times is not tried again (it stays `error`, reachable NULL). */
+export const REACH_MAX_ATTEMPTS = 3;
+/** GitHub answers that mean the repo cannot be read at all: empty (409), gone (410), blocked (451). */
+const REPO_GONE = new Set([409, 410, 451]);
 const GIT_MAX_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 20_000;
 const MAX_GIT_REDIRECTS = 3;
@@ -97,7 +109,10 @@ export interface ReachStore {
   spend(): Promise<ReachSpend>;
   /** GitHub requests already reserved this UTC hour (github_budget). */
   githubHourUsed(now: Date): Promise<number>;
+  /** Commits to check: never checked, or failed fewer than REACH_MAX_ATTEMPTS times and not for REACH_RETRY_MS. */
   todo(host: 'github' | 'other', limit: number, now: Date): Promise<ReachTodo[]>;
+  /** Sets `paused`: GitHub refused the token, and a person has to look before the job sends anything more. */
+  pause(now: Date): Promise<void>;
   /** Writes the results and adds the requests spent, in that order. */
   save(results: readonly ReachResult[], spent: { github: number; other: number }, now: Date): Promise<void>;
 }
@@ -138,7 +153,15 @@ const REACH_SOURCE = {
   credit: '',
 } as unknown as SourceConfig;
 
-class GithubStopped extends Error {}
+class GithubStopped extends Error {
+  constructor(
+    message: string,
+    /** GitHub refused the token (401): the job pauses itself. */
+    readonly badToken = false,
+  ) {
+    super(message);
+  }
+}
 
 /** One tick: GitHub rows first, then the other hosts. Never throws for one row's failure. */
 export async function runFixReach(store: ReachStore, deps: ReachDeps): Promise<ReachSummary> {
@@ -164,9 +187,11 @@ export async function runFixReach(store: ReachStore, deps: ReachDeps): Promise<R
     await flush(false);
   };
 
+  const deadline = deps.now().getTime() + REACH_TICK_MS;
+  const late = () => deps.now().getTime() >= deadline;
   try {
-    await githubPart(store, deps, spend, summary, unsaved, done);
-    await otherPart(store, deps, spend, summary, unsaved, done);
+    await githubPart(store, deps, spend, summary, unsaved, done, late);
+    if (!late()) await otherPart(store, deps, spend, summary, unsaved, done, late);
   } finally {
     await flush(true);
   }
@@ -175,6 +200,7 @@ export async function runFixReach(store: ReachStore, deps: ReachDeps): Promise<R
 }
 
 type Done = (r: ReachResult) => Promise<void>;
+type Late = () => boolean;
 
 async function githubPart(
   store: ReachStore,
@@ -183,6 +209,7 @@ async function githubPart(
   summary: ReachSummary,
   unsaved: { github: number; other: number },
   done: Done,
+  late: Late,
 ): Promise<void> {
   const left = Math.min(REACH_GITHUB_PER_TICK, REACH_GITHUB_TOTAL_CAP - spend.github);
   if (left <= 0) {
@@ -225,12 +252,20 @@ async function githubPart(
       summary.githubStopped ??= 'tick share used';
       break;
     }
+    if (late()) {
+      summary.githubStopped = 'tick time used';
+      break;
+    }
     try {
       const status = await gh.check(row);
       await done({ ...row, status, method: 'github-compare' });
     } catch (err) {
       if (err instanceof GithubStopped) {
         summary.githubStopped = shareUsed ? 'tick share used' : err.message;
+        if (err.badToken) {
+          await store.pause(deps.now());
+          deps.log('fix-reach: GitHub refused the token; job paused');
+        }
         break;
       }
       throw err;
@@ -285,7 +320,12 @@ class GithubChecker {
       const { code, status } = codeOf(err);
       if (code === 'github-budget' || code === 'rate-limited')
         throw new GithubStopped((err as Error).message.slice(0, 200));
-      if (code === 'http' && (status === 404 || status === 422)) return { status, text: '' };
+      if (code === 'http' && status !== undefined) {
+        if (status === 404 || status === 422 || REPO_GONE.has(status)) return { status, text: '' };
+        // A 401 is a bad token: every later request would fail the same way. Any other 4xx is unexpected: stop the
+        // tick rather than spend the budget on it, and leave the row unchecked.
+        throw new GithubStopped(`GitHub answered ${status}`, status === 401);
+      }
       throw err;
     }
   }
@@ -316,8 +356,16 @@ class GithubChecker {
 
   /** null for a 404 or 422 (commit not found against this base). */
   private async compare(slug: string, base: string, sha: string): Promise<ReachStatus | null> {
-    const res = await this.get(`/repos/${slug}/compare/${base}...${sha}?per_page=1`, COMPARE_MAX_BYTES);
+    let res: { status: number; text: string };
+    try {
+      res = await this.get(`/repos/${slug}/compare/${base}...${sha}?per_page=1`, COMPARE_MAX_BYTES);
+    } catch (err) {
+      // Only a comparison with commits and files gets this large: the commit is not on the default branch.
+      if (codeOf(err).code === 'too-large') return 'off_default';
+      throw err;
+    }
     if (res.status === 404 || res.status === 422) return null;
+    if (REPO_GONE.has(res.status)) return 'repo_missing';
     let status: unknown;
     try {
       status = (JSON.parse(res.text) as { status?: unknown }).status;
@@ -334,7 +382,7 @@ class GithubChecker {
     if (this.branches.has(slug)) return this.branches.get(slug);
     const res = await this.get(`/repos/${slug}`, 1024 * 1024);
     let branch: string | null | undefined;
-    if (res.status === 404 || res.status === 422) branch = null;
+    if (res.status === 404 || res.status === 422 || REPO_GONE.has(res.status)) branch = null;
     else {
       try {
         const b = (JSON.parse(res.text) as { default_branch?: unknown }).default_branch;
@@ -355,23 +403,26 @@ async function otherPart(
   summary: ReachSummary,
   unsaved: { github: number; other: number },
   done: Done,
+  late: Late,
 ): Promise<void> {
   let budget = Math.min(REACH_OTHER_PER_TICK, REACH_OTHER_TOTAL_CAP - spend.other);
   if (budget < 2) return;
   const rows = await store.todo('other', Math.ceil(budget / 2), deps.now());
-  /** Hosts that refused this tick (401, 403, 418, 429): no more requests to them until the next tick. */
+  /** Hosts that refused this tick (403, 418, 429): no more requests to them until the next tick. */
   const refused = new Set<string>();
-  /** Capabilities per repo for this tick. */
-  const caps = new Map<string, GitCaps | null>();
-  const send = async (url: string, init: RequestInit): Promise<Response | null> => {
-    if (budget <= 0) return null;
+  /** What each repo's info/refs said, for this tick. */
+  const caps = new Map<string, RepoCaps>();
+  /** Every fetch, each redirect hop included, takes one from the budget. */
+  const take = (): boolean => {
+    if (budget <= 0) return false;
     budget--;
     summary.otherRequests++;
     unsaved.other++;
-    return gitFetch(deps, url, init);
+    return true;
   };
+  const send: Send = (url, init) => gitFetch(deps, url, init, take);
   for (const row of rows) {
-    if (budget < 1) break;
+    if (budget < 1 || late()) break;
     let host: string;
     try {
       host = new URL(row.repo).hostname;
@@ -402,10 +453,26 @@ interface GitCaps {
   objectFormat: string | null;
 }
 
-/** One fetch to a non-GitHub git host: redirects followed by hand (https only, never to GitHub), a timeout. */
-async function gitFetch(deps: ReachDeps, start: string, init: RequestInit): Promise<Response> {
+/** A repo's info/refs answer: where it was served from, its v2 capabilities (null: not v2) and its v0 tips. */
+interface RepoCaps {
+  base: string;
+  caps: GitCaps | null;
+  tips: ReadonlySet<string>;
+}
+
+/**
+ * One fetch to a non-GitHub git host: redirects followed by hand (https only, never to GitHub, each hop counted by
+ * `take`), a timeout. Returns the answer and the address that gave it.
+ */
+async function gitFetch(
+  deps: ReachDeps,
+  start: string,
+  init: RequestInit,
+  take: () => boolean,
+): Promise<{ res: Response; url: string }> {
   let url = start;
   for (let hops = 0; ; hops++) {
+    if (!take()) throw new OutOfBudget();
     const u = new URL(url);
     if (u.protocol !== 'https:' || isGithubUrl(url)) throw new Error('fix-reach: refused URL');
     const headers = new Headers(init.headers);
@@ -423,34 +490,46 @@ async function gitFetch(deps: ReachDeps, start: string, init: RequestInit): Prom
       url = new URL(res.headers.get('location') as string, url).href;
       continue;
     }
-    return res;
+    return { res, url };
   }
 }
 
-type Send = (url: string, init: RequestInit) => Promise<Response | null>;
+type Send = (url: string, init: RequestInit) => Promise<{ res: Response; url: string }>;
 
-async function checkGit(row: ReachTodo, send: Send, caps: Map<string, GitCaps | null>): Promise<ReachStatus> {
+const INFO_REFS = '/info/refs?service=git-upload-pack';
+const ADVERTISEMENT = 'application/x-git-upload-pack-advertisement';
+
+async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>): Promise<ReachStatus> {
   if (isGithubUrl(row.repo) || !FULL_SHA.test(row.ref) || !row.repo.startsWith('https://'))
     return 'unsupported';
-  const base = row.repo.replace(/\/+$/, '');
-  let cap = caps.get(base);
-  if (cap === undefined) {
-    const res = await send(`${base}/info/refs?service=git-upload-pack`, { method: 'GET' });
-    if (!res) throw new OutOfBudget();
+  const repo = row.repo.replace(/\/+$/, '');
+  let info = caps.get(repo);
+  if (info === undefined) {
+    const { res, url } = await send(`${repo}${INFO_REFS}`, { method: 'GET' });
     refusedCheck(res);
+    // The fetch goes where info/refs was served from (a moved repo, a canonical `.git` address).
+    const base = url.endsWith(INFO_REFS) ? url.slice(0, -INFO_REFS.length) : repo;
     if (res.status !== 200) {
       await res.body?.cancel().catch(() => {});
       // A 404 may only mean this web address is not where the repo is cloned from: not proof the commit is missing.
-      if (res.status === 404 || res.status === 401 || res.status === 410) cap = null;
+      if (res.status === 404 || res.status === 401 || res.status === 410)
+        info = { base, caps: null, tips: new Set() };
       else return 'error';
+    } else if (!(res.headers.get('content-type') ?? '').startsWith(ADVERTISEMENT)) {
+      // A web page or the dumb HTTP protocol: not a smart git server.
+      await res.body?.cancel().catch(() => {});
+      info = { base, caps: null, tips: new Set() };
     } else {
       const lines = pktLines(await readCapped(res, GIT_MAX_BYTES));
-      cap = parseCaps(lines);
-      // Protocol v0 lists only branch and tag tips; a SHA that is one of them is there.
-      if (cap === null && lines.some((l) => l.startsWith(row.ref))) return 'exists';
+      const v2 = parseCaps(lines);
+      // Protocol v0 lists only branch and tag tips: a SHA that is one of them is there.
+      const tips = new Set(v2 ? [] : lines.map((l) => l.slice(0, 40)).filter((t) => FULL_SHA.test(t)));
+      info = { base, caps: v2, tips };
     }
-    caps.set(base, cap);
+    caps.set(repo, info);
   }
+  if (info.tips.has(row.ref)) return 'exists';
+  const cap = info.caps;
   if (cap === null || !cap.shallow || !cap.filter) return 'unsupported';
   const body =
     pkt('command=fetch\n') +
@@ -462,7 +541,7 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, GitCaps | 
     pkt(`want ${row.ref}\n`) +
     pkt('done\n') +
     '0000';
-  const res = await send(`${base}/git-upload-pack`, {
+  const { res } = await send(`${info.base}/git-upload-pack`, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-git-upload-pack-request',
@@ -470,7 +549,6 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, GitCaps | 
     },
     body,
   });
-  if (!res) throw new OutOfBudget();
   refusedCheck(res);
   const lines = pktLines(await readUntilPackfile(res));
   if (lines.some((l) => /not our ref/i.test(l))) return 'missing';
@@ -585,21 +663,37 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
     async todo(host, limit, now) {
       if (limit <= 0) return [];
       const retryBefore = new Date(now.getTime() - REACH_RETRY_MS).toISOString();
+      // A partial index row per commit still to do (or to retry); see 0008_fix_reach.sql.
       // The first three conditions repeat the partial index's WHERE (fix_commits_reach_todo) so SQLite uses it.
       const { results } = await advisories
         .prepare(
           `SELECT repo, ref, MAX(own_record) AS own FROM fix_commits
            WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
-             AND (reach_checked_at IS NULL OR reach_checked_at < ?1)
+             AND (reach_checked_at IS NULL OR (reach_checked_at < ?1 AND reach_attempts < ?3))
              AND sha IS NOT NULL
              AND ${host === 'github' ? '' : 'NOT '}(repo LIKE 'https://github.com/%')
            GROUP BY repo, ref
            ORDER BY own DESC, repo, ref
            LIMIT ?2`,
         )
-        .bind(retryBefore, limit)
+        .bind(retryBefore, limit, REACH_MAX_ATTEMPTS)
         .all<{ repo: string; ref: string }>();
       return results.map((r) => ({ repo: r.repo, ref: r.ref }));
+    },
+    async pause(now) {
+      await control.batch([
+        control
+          .prepare(
+            `INSERT INTO fix_reach_spend (id, paused, updated_at) VALUES ('total', 1, ?1)
+             ON CONFLICT (id) DO UPDATE SET paused = 1, updated_at = excluded.updated_at`,
+          )
+          .bind(now.toISOString()),
+        control
+          .prepare(
+            'INSERT INTO budget (day, d1_writes) VALUES (?1, 1) ON CONFLICT (day) DO UPDATE SET d1_writes = d1_writes + 1',
+          )
+          .bind(now.toISOString().slice(0, 10)),
+      ]);
     },
     async save(results, spent, now) {
       const at = now.toISOString();
@@ -609,8 +703,12 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
           results.map((r) =>
             advisories
               .prepare(
-                `UPDATE fix_commits SET reachable = ?3, reach_status = ?4, reach_method = ?5, reach_checked_at = ?6
-                 WHERE repo = ?1 AND ref = ?2`,
+                // The index's own conditions, so this finds the rows through fix_commits_reach_todo instead of
+                // scanning the table, and touches only the advisory silver rows the job is for.
+                `UPDATE fix_commits SET reachable = ?3, reach_status = ?4, reach_method = ?5, reach_checked_at = ?6,
+                   reach_attempts = reach_attempts + (CASE WHEN ?4 = 'error' THEN 1 ELSE 0 END)
+                 WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
+                   AND repo = ?1 AND ref = ?2`,
               )
               .bind(r.repo, r.ref, REACHABLE_OF[r.status], r.status, r.method, at),
           ),

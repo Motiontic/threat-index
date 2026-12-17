@@ -8,12 +8,14 @@
 --   missing         the host says the commit is not in the repo                                   -> reachable 0
 --   repo_missing    GitHub: the repo itself is gone                                               -> reachable 0
 --   unsupported     the host cannot be asked cheaply (no git protocol v2 with shallow and filter) -> reachable NULL
---   error           the check failed (timeout, 5xx, a refusing host); tried again after 7 days    -> reachable NULL
+--   error           the check failed (timeout, 5xx, a refusing host); tried again after 7 days,
+--                   at most 3 times in all (reach_attempts)                                       -> reachable NULL
 -- None of this changes a grade: advisory rows stay silver until ADVISORY_GOLD_CLEARED is set by a reviewed PR.
 ALTER TABLE fix_commits ADD COLUMN reach_status TEXT CHECK (reach_status IN
   ('default_branch', 'exists', 'off_default', 'missing', 'repo_missing', 'unsupported', 'error'));
 ALTER TABLE fix_commits ADD COLUMN reach_method TEXT CHECK (reach_method IN ('github-compare', 'git-upload-pack'));
 ALTER TABLE fix_commits ADD COLUMN reach_checked_at TEXT;
+ALTER TABLE fix_commits ADD COLUMN reach_attempts INTEGER NOT NULL DEFAULT 0 CHECK (reach_attempts >= 0);
 
 -- The job's to-do list: advisory silver commits not checked yet, or whose last check failed. A partial index, so only
 -- those rows cost an index write; the job's query repeats this WHERE so SQLite can use it.

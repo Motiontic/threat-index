@@ -95,9 +95,9 @@ Neither guard column is served by the API yet.
 ## Reachability check
 
 `apps/collector/src/fix-reach.ts` runs on the collector's hourly cron (`20 * * * *`) and checks advisory `silver`
-commits, rows with `own_record = 1` first. One check covers every row naming the same repo and commit. It writes
-`reachable`, `reach_status`, `reach_method` and `reach_checked_at` (migration `advisories/0008_fix_reach.sql`) and
-never a grade.
+commits, rows with `own_record = 1` first. One check covers every advisory silver row naming the same repo and
+commit. It writes `reachable`, `reach_status`, `reach_method`, `reach_checked_at` and `reach_attempts` (migration
+`advisories/0008_fix_reach.sql`) and never a grade.
 
 | `reach_status`   | Meaning                                                                                                        | `reachable` |
 | ---------------- | -------------------------------------------------------------------------------------------------------------- | ----------- |
@@ -107,22 +107,28 @@ never a grade.
 | `missing`        | the host says the commit is not in the repo (on GitHub also: it shares no history with the default branch)     | 0           |
 | `repo_missing`   | GitHub: the repo is gone                                                                                       | 0           |
 | `unsupported`    | the host has no git protocol v2 with shallow and filter, so it cannot be asked cheaply                         | NULL        |
-| `error`          | timeout, 5xx or a refusing host; tried again after 7 days                                                      | NULL        |
+| `error`          | timeout, 5xx or a refusing host; tried again after 7 days, 3 times at most                                     | NULL        |
 
 `off_default` is 0 on purpose: one request cannot tell a backport on a release branch from a force-pushed or
 fork-only commit, and guard (b) fails closed.
 
-- **GitHub:** `GET /repos/{owner}/{repo}/compare/HEAD...{sha}?per_page=1`, of which only `status` is read; for a
-  commit on the default branch the answer holds no commits and no files. A 404 is asked once more against the
-  default branch named by `GET /repos/{owner}/{repo}`. Every request goes through the GitHub guard (rule 4 below:
+- **GitHub:** `GET /repos/{owner}/{repo}/compare/HEAD...{sha}?per_page=1`, of which only `status` is used; for a
+  commit on the default branch the answer holds no commits and no files. At most 256 KB is read: a larger answer
+  carries changed files, so it is `off_default`. A 404 is asked once more against the default branch named by
+  `GET /repos/{owner}/{repo}`. 409, 410 and 451 (empty, gone, blocked) are `repo_missing`. A 401 (bad token)
+  pauses the job; any other unexpected 4xx ends the tick and leaves the row unchecked. Every request goes through the GitHub guard (rule 4 below:
   the hourly cap, per-host stops, at most 2 in flight). The job also stops for the hour once the hour has used
   3,000 of the 4,000, takes at most 150 GitHub requests per tick, and stops for good at 8,000 in all (the owner's
   approval; `REACH_GITHUB_TOTAL_CAP`). The running total is `fix_reach_spend` in ti_control.
 - **Other hosts:** git protocol v2 over HTTPS, no credentials: `info/refs` for the capabilities, then one
   `git-upload-pack` fetch of the one SHA with `deepen 1` and `filter tree:0`, read only up to its `packfile` line.
-  A host answering 403, 418 or 429 gets no more requests that tick. At most 60 requests per tick, 2,000 in all.
+  The fetch goes to wherever `info/refs` was served from after redirects. A server that is not protocol v2 is asked
+  nothing more: a SHA that is one of its branch or tag tips is `exists`, any other is `unsupported` (as are an
+  `info/refs` answering 401, 404 or 410, and an answer that is not a git advertisement). A host answering 403, 418
+  or 429 gets no more requests that tick. At most 60 requests per tick, 2,000 in all, every redirect hop counted.
 - **Resuming:** the to-do list is the rows themselves (`reach_checked_at` NULL, or a failed check older than 7
-  days), saved every 10 checks, so a stop, a crash or a deploy loses at most those. To pause: `UPDATE
+  days, at most 3 failures in all), saved every 10 checks. A tick starts no row after 8 minutes, so it always ends
+  and saves inside the cron's time. To pause: `UPDATE
   fix_reach_spend SET paused = 1`.
 - The loader never writes `reachable` (a derive keeps what the job wrote).
 

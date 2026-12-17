@@ -176,6 +176,7 @@ export const fixCommits = sqliteTable(
     reachStatus: text('reach_status'),
     reachMethod: text('reach_method'),
     reachCheckedAt: text('reach_checked_at'),
+    reachAttempts: integer('reach_attempts').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),

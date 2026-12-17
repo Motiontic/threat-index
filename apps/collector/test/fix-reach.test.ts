@@ -6,6 +6,7 @@ import {
   pktLines,
   REACH_GITHUB_PER_TICK,
   REACH_GITHUB_TOTAL_CAP,
+  REACH_MAX_ATTEMPTS,
   REACH_RETRY_MS,
   type ReachDeps,
   type ReachResult,
@@ -25,7 +26,7 @@ const GITLAB_MISSING = sha('e');
 
 /** An in-memory store with the same rules as d1ReachStore: rows to check stay until a result is saved for them. */
 class MemoryStore implements ReachStore {
-  results = new Map<string, ReachResult & { at: string }>();
+  results = new Map<string, ReachResult & { at: string; attempts: number }>();
   spent: ReachSpend = { github: 0, other: 0, paused: false };
   hourUsed = 0;
   saves = 0;
@@ -42,15 +43,24 @@ class MemoryStore implements ReachStore {
       .filter((r) => r.repo.startsWith('https://github.com/') === (host === 'github'))
       .filter((r) => {
         const done = this.results.get(`${r.repo} ${r.ref}`);
-        return !done || (done.status === 'error' && done.at < retryBefore);
+        return (
+          !done || (done.status === 'error' && done.at < retryBefore && done.attempts < REACH_MAX_ATTEMPTS)
+        );
       })
       .slice(0, limit);
   }
   async save(results: readonly ReachResult[], spent: { github: number; other: number }, now: Date) {
     this.saves++;
-    for (const r of results) this.results.set(`${r.repo} ${r.ref}`, { ...r, at: now.toISOString() });
+    for (const r of results) {
+      const before = this.results.get(`${r.repo} ${r.ref}`)?.attempts ?? 0;
+      const attempts = before + (r.status === 'error' ? 1 : 0);
+      this.results.set(`${r.repo} ${r.ref}`, { ...r, at: now.toISOString(), attempts });
+    }
     this.spent.github += spent.github;
     this.spent.other += spent.other;
+  }
+  async pause() {
+    this.spent.paused = true;
   }
   statusOf(repo: string, ref: string) {
     return this.results.get(`${repo} ${ref}`)?.status;
@@ -107,14 +117,19 @@ function gitHost(calls: string[], opts: { v2?: boolean } = {}) {
     expect(headers.get('git-protocol')).toBe('version=2');
     expect(headers.get('authorization')).toBeNull();
     if (url.endsWith('/info/refs?service=git-upload-pack')) {
+      const advert = { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } };
       if (opts.v2 === false)
         return new Response(
-          `${pkt('# service=git-upload-pack\n')}0000${pkt(`${sha('f')} HEAD\0multi_ack\n`)}0000`,
+          `${pkt('# service=git-upload-pack\n')}0000${pkt(`${sha('f')} HEAD\0multi_ack\n`)}${pkt(
+            `${KERNEL_SHA} refs/tags/v1\n`,
+          )}0000`,
+          advert,
         );
       return new Response(
         `${pkt('# service=git-upload-pack\n')}0000${pkt('version 2\n')}${pkt('ls-refs=unborn\n')}${pkt(
           'fetch=shallow wait-for-done filter\n',
         )}${pkt('object-format=sha1\n')}0000`,
+        advert,
       );
     }
     if (url.endsWith('/git-upload-pack')) {
@@ -300,6 +315,102 @@ describe('fix-reach: GitHub', () => {
     expect(out.githubStopped).toBeDefined();
   });
 
+  it('a 401 (bad token) pauses the job before it spends the budget, and leaves the row unchecked', async () => {
+    const store = new MemoryStore([
+      { repo: LIB, ref: ON_MAIN },
+      { repo: LIB, ref: FORCE_PUSHED },
+    ]);
+    const calls: string[] = [];
+    const out = await runFixReach(
+      store,
+      deps((url) => {
+        calls.push(url);
+        return json({ message: 'Bad credentials' }, 401);
+      }, fakeGuard().guard),
+    );
+    expect(calls).toHaveLength(1);
+    expect(out.githubStopped).toMatch(/401/);
+    expect(store.spent.paused).toBe(true);
+    expect(store.results.size).toBe(0);
+    // Paused: the next tick sends nothing at all.
+    await runFixReach(store, deps(github(calls), fakeGuard().guard));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('an unexpected 4xx stops the tick without marking the row or pausing', async () => {
+    const store = new MemoryStore([{ repo: LIB, ref: ON_MAIN }]);
+    const out = await runFixReach(
+      store,
+      deps(() => json({}, 400), fakeGuard().guard),
+    );
+    expect(out.githubStopped).toMatch(/400/);
+    expect(store.results.size).toBe(0);
+    expect(store.spent.paused).toBe(false);
+  });
+
+  it('a compare too large to read (many changed files) is `off_default`, read no further', async () => {
+    const store = new MemoryStore([{ repo: LIB, ref: FORCE_PUSHED }]);
+    await runFixReach(
+      store,
+      deps(
+        () =>
+          new Response(`{"status":"diverged","files":[${'"x",'.repeat(100_000)}"x"]}`, {
+            status: 200,
+            headers: { 'content-length': '500001' },
+          }),
+        fakeGuard().guard,
+      ),
+    );
+    expect(store.statusOf(LIB, FORCE_PUSHED)).toBe('off_default');
+  });
+
+  it('`ahead` (a commit beyond the default branch) is off_default; an empty or gone repo is repo_missing', async () => {
+    const store = new MemoryStore([
+      { repo: LIB, ref: ON_MAIN },
+      { repo: 'https://github.com/acme/empty', ref: ON_MAIN },
+    ]);
+    await runFixReach(
+      store,
+      deps(
+        (url) =>
+          url.includes('/acme/empty/')
+            ? json({ message: 'Git Repository is empty.' }, 409)
+            : json({ status: 'ahead' }),
+        fakeGuard().guard,
+      ),
+    );
+    expect(store.statusOf(LIB, ON_MAIN)).toBe('off_default');
+    expect(store.statusOf('https://github.com/acme/empty', ON_MAIN)).toBe('repo_missing');
+  });
+
+  it('stops starting rows once the tick has run its time, and saves what it did', async () => {
+    const rows = [ON_MAIN, FORCE_PUSHED, sha('1')].map((ref) => ({ repo: LIB, ref }));
+    const store = new MemoryStore(rows);
+    let t = NOW.getTime();
+    const d = deps(github([]), fakeGuard().guard);
+    const out = await runFixReach(store, {
+      ...d,
+      // Each read of the clock moves it 3 minutes on.
+      now: () => {
+        t += 3 * 60_000;
+        return new Date(t);
+      },
+    });
+    expect(out.githubStopped).toBe('tick time used');
+    expect(out.checked).toBeLessThan(3);
+    expect(store.spent.github).toBe(out.githubRequests);
+  });
+
+  it('a commit that keeps failing is tried at most REACH_MAX_ATTEMPTS times', async () => {
+    const store = new MemoryStore([{ repo: LIB, ref: ON_MAIN }]);
+    let at = NOW.getTime();
+    for (let i = 0; i < REACH_MAX_ATTEMPTS + 2; i++) {
+      await runFixReach(store, { ...deps(() => json({}, 502), fakeGuard().guard), now: () => new Date(at) });
+      at += REACH_RETRY_MS + 60_000;
+    }
+    expect(store.results.get(`${LIB} ${ON_MAIN}`)?.attempts).toBe(REACH_MAX_ATTEMPTS);
+  });
+
   it('a 5xx marks the row as an error, tried again after the retry delay', async () => {
     const store = new MemoryStore([{ repo: LIB, ref: ON_MAIN }]);
     await runFixReach(
@@ -336,13 +447,71 @@ describe('fix-reach: other git hosts', () => {
     expect(store.spent.other).toBe(3);
   });
 
-  it('a server without protocol v2 is `unsupported` (nothing large is downloaded)', async () => {
-    const store = new MemoryStore([{ repo: GITLAB, ref: KERNEL_SHA }]);
+  it('a server without protocol v2: a branch or tag tip `exists`, anything else is `unsupported`', async () => {
+    const store = new MemoryStore([
+      { repo: GITLAB, ref: GITLAB_MISSING },
+      { repo: GITLAB, ref: KERNEL_SHA },
+    ]);
     const calls: string[] = [];
     await runFixReach(store, deps(gitHost(calls, { v2: false }), fakeGuard().guard));
-    expect(store.statusOf(GITLAB, KERNEL_SHA)).toBe('unsupported');
+    expect(store.statusOf(GITLAB, GITLAB_MISSING)).toBe('unsupported');
+    expect(store.statusOf(GITLAB, KERNEL_SHA)).toBe('exists');
+    // One info/refs for the repo, and no fetch (nothing large is downloaded).
     expect(calls).toEqual([`GET ${GITLAB}/info/refs?service=git-upload-pack`]);
   });
+
+  it('a web page instead of a git advertisement is `unsupported`', async () => {
+    const store = new MemoryStore([{ repo: GITLAB, ref: KERNEL_SHA }]);
+    await runFixReach(
+      store,
+      deps(() => new Response('<html>0123</html>', { status: 200 })),
+    );
+    expect(store.statusOf(GITLAB, KERNEL_SHA)).toBe('unsupported');
+  });
+
+  it('a repo whose info/refs redirects is fetched from where it was served, and each hop is counted', async () => {
+    const store = new MemoryStore([{ repo: GITLAB, ref: KERNEL_SHA }]);
+    const calls: string[] = [];
+    const host = gitHost(calls);
+    const out = await runFixReach(
+      store,
+      deps((url, init) => {
+        if (url === `${GITLAB}/info/refs?service=git-upload-pack`) {
+          calls.push(`GET ${url}`);
+          return new Response(null, {
+            status: 301,
+            headers: { location: `${GITLAB}.git/info/refs?service=git-upload-pack` },
+          });
+        }
+        return host(url, init);
+      }),
+    );
+    expect(store.statusOf(GITLAB, KERNEL_SHA)).toBe('exists');
+    expect(calls).toEqual([
+      `GET ${GITLAB}/info/refs?service=git-upload-pack`,
+      `GET ${GITLAB}.git/info/refs?service=git-upload-pack`,
+      `POST ${GITLAB}.git/git-upload-pack`,
+    ]);
+    expect(out.otherRequests).toBe(3);
+  });
+
+  for (const refusal of [403, 418]) {
+    it(`a host that answers ${refusal} is left alone for the tick`, async () => {
+      const store = new MemoryStore([
+        { repo: GITLAB, ref: KERNEL_SHA },
+        { repo: `${GITLAB}2`, ref: KERNEL_SHA },
+      ]);
+      const calls: string[] = [];
+      await runFixReach(
+        store,
+        deps((url) => {
+          calls.push(url);
+          return new Response('no', { status: refusal });
+        }),
+      );
+      expect(calls).toHaveLength(1);
+    });
+  }
 
   it('a host that answers 429 gets no more requests this tick; its rows are tried again later', async () => {
     const store = new MemoryStore([

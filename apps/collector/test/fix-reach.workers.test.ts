@@ -1,7 +1,7 @@
 import { githubGuardFor } from '@ti/core/github-budget';
 import { resetGithubProcessState } from '@ti/patterns/http';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { d1ReachStore, REACH_RETRY_MS, runFixReach } from '../src/fix-reach';
+import { d1ReachStore, REACH_MAX_ATTEMPTS, REACH_RETRY_MS, runFixReach } from '../src/fix-reach';
 import { E, reset } from './helpers';
 
 // protects=the D1 side of fix-reach: the to-do query (advisory silver commits only, own_record first, failed checks
@@ -177,5 +177,63 @@ describe('fix-reach over D1', () => {
       0,
     );
     expect(calls).toEqual([]);
+  });
+
+  it('the to-do query and the result UPDATE go through the partial index, not a table scan', async () => {
+    const plan = async (sql: string, ...binds: unknown[]) =>
+      (
+        await E.DB_ADVISORIES.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+          .bind(...binds)
+          .all<{ detail: string }>()
+      ).results
+        .map((r) => r.detail)
+        .join(' | ');
+    const update = await plan(
+      `UPDATE fix_commits SET reachable = 1
+       WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
+         AND repo = ?1 AND ref = ?2`,
+      LIB,
+      sha('a'),
+    );
+    expect(update).toMatch(/fix_commits_reach_todo/);
+    expect(update).not.toMatch(/SCAN fix_commits\b(?! USING)/);
+    const todo = await plan(
+      `SELECT repo, ref FROM fix_commits
+       WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
+         AND (reach_checked_at IS NULL OR (reach_checked_at < ?1 AND reach_attempts < ?2))`,
+      NOW.toISOString(),
+      3,
+    );
+    expect(todo).toMatch(/fix_commits_reach_todo/);
+  });
+
+  it('counts failed attempts and gives up after REACH_MAX_ATTEMPTS; a 401 pauses the job', async () => {
+    await seed({ ref: sha('a') });
+    const store = d1ReachStore(E.DB_ADVISORIES, E.DB_CONTROL);
+    let at = NOW.getTime();
+    for (let i = 0; i < REACH_MAX_ATTEMPTS + 1; i++) {
+      await runFixReach(store, {
+        ...deps(fakeGithub([], () => new Response('{}', { status: 502 }))),
+        now: () => new Date(at),
+      });
+      at += REACH_RETRY_MS + 60_000;
+    }
+    expect((await E.DB_ADVISORIES.prepare('SELECT reach_attempts AS n FROM fix_commits').first())?.n).toBe(
+      REACH_MAX_ATTEMPTS,
+    );
+    expect(await store.todo('github', 10, new Date(at))).toEqual([]);
+
+    await seed({ vuln_key: 'CVE-2026-9', ref: sha('9') });
+    const calls: string[] = [];
+    await runFixReach(store, {
+      ...deps(fakeGithub(calls, () => new Response('{}', { status: 401 }))),
+      now: () => new Date(at),
+    });
+    expect(calls).toHaveLength(1);
+    expect(
+      await E.DB_CONTROL.prepare("SELECT paused FROM fix_reach_spend WHERE id = 'total'").first(),
+    ).toEqual({
+      paused: 1,
+    });
   });
 });
