@@ -26,7 +26,10 @@ host answered.
    - `recordGithubResponse(…, host)` stops only that host, and the reason names it
      ("status 429 from raw.githubusercontent.com").
    - The per-process stop in `http.ts` is a per-host map.
-   - The hourly cap (1,000 requests) stays one total across all hosts.
+   - The hourly cap goes from 1,000 to 4,000 requests (owner decision, 17 Dec 2026), still one total across
+     all hosts.
+   - The low-remaining stop (`X-RateLimit-Remaining` below 20%) stays and stops every GitHub host (key `*`),
+     because the token now goes to raw too.
    - `github_stop` is no longer read or written. It stays in place so that reverting the code still works.
 3. **Ops.** `githubUsage` returns every active host stop (`stops`). `stop` is kept as the one that ends last, so
    /ops and the watchdog keep working, and they list each host.
@@ -34,7 +37,7 @@ host answered.
 ## Out of scope
 
 - The E2B jobs' downloads: they run outside the guard and carry no token.
-- Changing the cap, the in-flight limit or the midnight rule.
+- Changing the in-flight limit or the midnight rule.
 
 ## Acceptance
 

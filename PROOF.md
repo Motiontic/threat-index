@@ -9,7 +9,25 @@ The owner approved this on 17 Dec 2026, after the broken-feeds investigation (PR
 Spec: `SPEC.md`. Branch `feat/github-guard-host`, base `main` `1caa4a7`.
 
 **Sensitive path:** `packages/db/migrations/control/0004_github_host_stop.sql`, a new migration that adds one
-table. It needs the owner's approval. Staging applies it on merge. No applied migration is edited.
+table. The owner approved it on 17 Dec 2026. Staging applies it on merge. No applied migration is edited.
+
+**Migration numbering (checked 17 Dec 2026):** D1 records applied migrations per database, by file name.
+
+| Database (staging)   | Folder                            | Applied (`SELECT id, name, applied_at FROM d1_migrations`)                       | Evidence                         |
+| -------------------- | --------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
+| `ti_control_staging` | `packages/db/migrations/control/` | 0001_init, 0002_run_alerts, 0003_github_budget                                   | `$E/mig-ti_control_staging.json` |
+| `ti_vulns_staging`   | `packages/db/migrations/vulns/`   | 0001–0003, and `0004_epss_vulnrichment.sql` (17 Dec 07:57, from the EPSS branch) | `$E/mig-ti_vulns_staging.json`   |
+
+- The EPSS migration is `packages/db/migrations/vulns/0004_epss_vulnrichment.sql`, applied to the vulns
+  database. This one is `packages/db/migrations/control/0004_github_host_stop.sql`, for the control database.
+- The next free number in `control/` is 0004: no other branch on GitHub, and no local loop, adds a control
+  migration.
+- Every tool reads migrations per folder: `wrangler d1 migrations apply` with each database's
+  `migrations_dir`, `scripts/deploy.mjs`, and the Workers test pools (`test/workers-project.mts`,
+  `apps/collector/vitest.workers.mts`).
+- So the two never clash, and they can land in either order. The file name is unchanged.
+- Production has applied control 0001–0002 and vulns 0001–0003 (`$E/mig-ti_control.json`,
+  `$E/mig-ti_vulns.json`).
 
 Evidence lives outside the repo, in the session scratch folder `gh/` (called `$E`). Every staging number comes
 from a read-only `npx wrangler d1 execute ti_control_staging --remote --json --command "SELECT …"`; the output
@@ -24,8 +42,17 @@ file is named next to each number.
 - `recordGithubResponse(…, host)` stops only that host, and the reason reads `status 429 from
   raw.githubusercontent.com`.
 - A host's stop is still only ever extended, never shortened.
-- The hourly cap (1,000 requests) stays one total across every host.
+- **The hourly cap is now 4,000 requests (was 1,000), owner decision of 17 Dec 2026.** It stays one total
+  across every host.
+- **GitHub's own budget still stops us.** When `X-RateLimit-Remaining` drops below 20% of `X-RateLimit-Limit`
+  (`GITHUB_STOP_AT_REMAINING`), requests stop until `X-RateLimit-Reset`, as before. This stop now covers
+  **every** GitHub host, stored under the host key `*`. The token's budget is shared by every host it is sent
+  to, and raw requests now carry it. 403/429, secondary-limit and Retry-After stops stay per host.
 - `github_stop` (0003) is no longer read or written. It stays, so that reverting the code still works.
+
+**`docs/fix-commits.md`** (shared with the fix-commits lane): rule 4 said the fix-commit fetcher uses "the same
+limits" as this guard, so it now reads 4,000 an hour across hosts, with every host stopped at 20% remaining.
+Rule 5 now stops the host that answered.
 
 **`packages/patterns/src/http.ts`:**
 
@@ -152,13 +179,33 @@ output `$E/replay.txt`).
 
 - `packages/patterns/test/git.test.ts`: the "token goes to api.github.com only" assertion becomes "api.github.com and raw.githubusercontent.com both carry it". Deliberate behaviour change, owner decision, reason above.
 - `packages/patterns/test/github-guard.test.ts`: "a 403 stops GitHub" now expects the stop on the host that answered (its refusals use the same host) and a new assertion that raw.githubusercontent.com is still sent; the in-memory guard keeps stops per host. Two tests added.
-- `packages/core/src/github-budget.test.ts`: the fake D1 keeps stops per host. Every existing assertion now passes a host, and reasons end in "from <host>". The cap test reserves over two hosts and checks that both are refused at 1,000. Three tests added: raw-only stop, `githubHostOf`, host in the reason.
+- `packages/core/src/github-budget.test.ts`: the fake D1 keeps stops per host. Every existing assertion now passes a host, and reasons end in "from <host>". The cap test reserves over two hosts and checks that both are refused at the cap. Three tests added: raw-only stop, `githubHostOf`, host in the reason.
+- **Cap 1,000 → 4,000 (owner decision), deliberate:**
+  - `github-budget.test.ts`: the constants test expects `[4000, 2, 0.2]`; the cap test is now "refuses the 4,001st reservation" and counts 4,000; usage reports `hourlyCap: 4000`.
+  - `packages/db/test/github-budget.workers.test.ts`: the race test starts at cap − 10 and expects exactly 10 more, and pins the cap at 4,000.
+  - `apps/collector/test/watchdog.workers.test.ts`: the capped hour holds 4,000 requests (4,005 today) instead of 1,000.
+- **Low remaining budget stops every host, deliberate:**
+  - `github-budget.test.ts` "stops until X-RateLimit-Reset" adds: raw is refused too, the stop row is `*`, its reason says every host, and both hosts open at the reset.
+  - "Never shortens an active stop" now uses a shorter Retry-After stop on the same host, since the low-remaining stop is stored under `*`; it also checks the `*` stop.
+  - `github-budget.workers.test.ts` gets the same Retry-After change, plus a new real-D1 test that a low budget stops both hosts until the reset.
+  - `packages/patterns/test/github-guard.test.ts` "stops after X-RateLimit-Remaining 900 of 5000" adds that raw is refused in the same process and both hosts open at the reset.
+- These cap and low-budget assertions fail on the previous commit's code: 6 tests failed when the new tests ran against `92f4b15`'s `github-budget.ts` and `http.ts`.
 - `packages/db/test/github-budget.workers.test.ts`: the stop test uses `github_host_stop`, and adds that another host still reserves. "Keeps one stop row" becomes "one row per host" (a duplicate host insert is rejected). Usage includes `stops`.
 - `apps/collector/test/watchdog.workers.test.ts`, `apps/collector/test/helpers.ts`: insert and clear `github_host_stop`; the finding must name the host.
 - `packages/db/src/tables.test.ts`, `test/db-tables.test.ts`: the table count goes from 41 to 42, and `github_host_stop` gets rule `none`. These change with every new table.
 - No assertion was loosened. Each changed test still checks the same refusal, now for the host that answered, and adds a check that the other host stays open.
 
 ## CI
+
+**Run 2, after the cap and low-budget change:** commit `5383b4b`, same sandbox template and runner, console
+`$E/ci-run-2/console.txt`.
+
+- **All 6 steps passed**, exit 0. The sandbox was killed after 215 s.
+- test: 162 files, 2,064 passed, 2 skipped.
+- test-workers: 62 files, 1,173 passed, one more than run 1: the new real-D1 low-budget test.
+- The commit after it only changes PROOF and SPEC.
+
+Run 1 (before the cap change):
 
 `make ci` ran in an E2B `ti-loop-runner` sandbox on Linux, Node 22.23.3, at commit `272d141` (the code; the
 later commit only adds this PROOF and SPEC). Runner: `$E/e2b/ci-run.mjs`; console: `$E/ci-run-1/console.txt`;
@@ -186,11 +233,15 @@ step logs: `$E/ci-run-1/evidence.tgz`.
     cross-origin redirect.
   - The token is never logged and never written to a receipt (tested).
   - raw.githubusercontent.com is operated by GitHub.
-  - Raw downloads now count against the token's 5,000-an-hour budget. Staging used at most 1,000 an hour
-    (our own cap), and the API stayed above 4,489 of 5,000.
+  - Raw downloads may now count against the token's 5,000-an-hour budget, which is not documented for public
+    repositories. Staging used at most 1,000 an hour (the old cap), and the API stayed above 4,489 of 5,000.
+- **Cap 4,000:** up to 4,000 GitHub requests an hour across hosts. GitHub's own limit is the backstop: below
+  20% remaining (1,000 of 5,000), every GitHub host stops until the reset. Only `api.github.com` sends
+  `X-RateLimit-*` headers, so the backstop reads the token's budget from API responses. Raw responses don't
+  report it, so a raw-only burst is limited by our cap and by raw's own 403/429.
 - **Per-host stops:**
-  - A stop on one host no longer protects the others. GitHub's limits are reported per response, so each host
-    still stops itself on its own 403/429, secondary-limit message or low remaining.
+  - A 403/429 on one host no longer stops the others. Each host still stops itself on its own 403/429,
+    secondary-limit message or Retry-After, and a low token budget stops them all.
   - The hourly cap still covers every host together.
   - Rows are keyed by the GitHub host a request or redirect reached. Only GitHub hosts, at most a handful;
     `githubUsage` reads at most 20.
