@@ -1,0 +1,19 @@
+# E2B make ci, run 1 (commit a6438a4): 4 Workers failures
+ti-ci: commit a6438a401a07ef73f2cab020f3c29108f843792d
+ti-ci: runner from this tree
+ti-ci: step node: pass (0s)
+ti-ci: step lint: pass (1s)
+ti-ci: step no-fetch: pass (0s)
+ti-ci: step typecheck: pass (28s)
+ Test Files  169 passed | 1 skipped (170)
+      Tests  2094 passed | 3 skipped (2097)
+ti-ci: step test: pass (56s)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL   api  test/launch.workers.test.ts > GET /v1/admin/ops > gives an admin the report, never cached
+ FAIL   api  test/packages-check.workers.test.ts > scale > 500 names in one ecosystem: 5 advisory statements in one batch, one batch each for vulns and signals
+ FAIL   api  test/public-api.workers.test.ts > 5. credits > Credit shape, single NVD notice, unknown source not credited
+ FAIL   mcp  test/tools.workers.test.ts > off switch and tools/list > the list is the thirteen tools in TOOL_ORDER order, with hints and cache hints on 2026-07-28
+ Test Files  4 failed | 58 passed (62)
+      Tests  4 failed | 1169 passed (1173)
+ti-ci: step test-workers: FAIL (77s)
+ti-ci: FAILED: test-workers

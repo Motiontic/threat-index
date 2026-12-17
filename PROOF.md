@@ -20,15 +20,37 @@ shows "Never". Spec: `SPEC.md`.
 
 ## Testing
 
-- **`pnpm build`** on this Mac (node v22.24.0, final commit of this branch): Biome, `tsc` and the unit tests run.
+- **`pnpm build`** on this Mac (node v22.24.0, a6438a4): Biome, `tsc` and the unit tests run.
   - Result: 2,093 passed, 1 failed, 3 skipped.
   - The one failure is `e2b/jobs/src/launch.test.ts` "a real out-of-memory abort under a small heap is reported as
     such". It fails the same way on base `1caa4a7` on this Mac, and this branch doesn't touch it.
   - Evidence: `proof/build-threat-index.txt`, `proof/base-failures.txt`.
-- **Workers-runtime tests (`*.workers.test.ts`) were NOT run.** This Mac may not run Miniflare, and no E2B or Witness
-  CLI or credentials are available here. CI or a loop sandbox must run them. Two Workers test files changed:
-  - `apps/collector/test/source-gaps.workers.test.ts`
-  - `apps/collector/test/planner.workers.test.ts`
+- **Full `make ci` in E2B: all 6 steps pass.**
+  - Setup: template `ti-loop-runner`, Linux x86_64, Node 22.23.3, `TI_LOOP_SANDBOX=1`. This is the way PR #85 ran it:
+    #85's `Makefile` and `scripts/ci/run.sh` (546edfb, not yet on `main`) laid over this branch's tree, which went
+    in as a git bundle. The app's E2B key started the sandbox and never entered it, and the sandbox was killed
+    after the run.
+  - Results:
+    - node, lint, no-fetch and typecheck pass.
+    - Unit tests: 169 files, **2,096 passed, 3 skipped, 0 failed**. The launch OOM test passes on Linux, as in #85.
+    - Workers tests: 62 files, **1,173 passed**.
+    - `@ti/web` smoke: 32 routes pass (fixtures and api).
+  - Evidence: `proof/ci-e2b-run2.txt` (commit 59e3781 plus the regenerated snapshot committed after it).
+- **The first E2B run (a6438a4) failed 4 Workers tests**, all fixed (`proof/ci-e2b-run1.txt`):
+  1. `/v1/admin/ops`: a running `first-load` job overrode its run's `ok`.
+     - Cause: my rule let any job at or after the latest run set the status.
+     - **Code fixed, test unchanged.** A job decides the last-run status only for a source loaded by its own daily
+       job (EPSS) or one with no run. A heavy hand-off keeps its run's status. Same rule in `/v1/sources`.
+  2. Package check "one batch each for vulns": my EPSS/SSVC read was a second round trip to `ti_vulns`.
+     - **Code fixed, test unchanged.** The risk columns now ride in the existing vulns statement as LEFT JOINs by
+       primary key, so the query-plan test still finds `SEARCH vulns USING PRIMARY KEY`.
+  3. Entry credits: EPSS was credited for the legacy `vulns.epss` value.
+     - **Code fixed, test unchanged.** EPSS is credited only for a score from the `epss` table, as main does for
+       the legacy column, which is NULL in all loaded data.
+  4. MCP tool-list snapshot: `mti_get_entry` has a new description and two new output fields, `epssDetail` and
+     `ssvc`.
+     - **Snapshot regenerated** in E2B (`vitest -u`) and checked: only `mti_get_entry` changed (description and
+       `outputSchema`, fields added, none removed), and the tool order is unchanged.
 - **New unit tests:**
   - `packages/core/src/epss.test.ts`
   - `packages/parsers/test/vulnrichment.test.ts`, with two real upstream files as fixtures
@@ -113,6 +135,10 @@ shows "Never". Spec: `SPEC.md`.
   becomes `epss` / "loaded by its daily job". cisa-vulnrichment now has a pull, so that reason no longer exists.
 - `apps/collector/test/planner.workers.test.ts`: one new case (no cron plans `epss`; a never-run
   `cisa-vulnrichment` is due).
+- `apps/mcp/test/__snapshots__/tools.workers.test.ts.snap`: regenerated for `mti_get_entry`'s new description and
+  output fields (see the first E2B run above).
+- `apps/api/test/source-runs.test.ts`: a test new in this PR. The osv case now expects its run's `heavy` status,
+  following the narrowed job rule. Two cases were added.
 
 ## Not yet measured
 
