@@ -54,7 +54,7 @@ Check `TI_LOOP_SANDBOX`: it is `1` inside a loop sandbox and unset on a laptop.
   `make ci` (`scripts/ci/run.sh`: Biome, check-no-fetch, `tsc`, unit tests and Workers tests, on Node 22).
   The GitHub workflows are a dormant fallback: disabled, kept in step with `make ci` so they can be
   switched back on.
-- Staging deploys only a `main` commit whose Witness build (`TI-0`) is green; its resources end in
+- Staging deploys only a `main` commit whose Witness base-deploy build (`MTI-<n>`) is green; its resources end in
   `_staging` or `-staging`. Production ships only with the owner's approval. Never deploy production from a
   laptop or a loop. How to deploy: `docs/deploy.md`.
 - In each `wrangler.jsonc`, the top level is production and `env.staging` is staging. D1, R2 and Queues

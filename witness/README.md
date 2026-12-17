@@ -19,6 +19,7 @@ merge that changes this file, the owner loads `main`'s copy with the command abo
 One service, `ti-ci`, on port 8000, public and primary:
 
 - **install:** `pnpm install --frozen-lockfile`.
+- **COREPACK prefix:** install, build and start begin with `export COREPACK_HOME="$HOME/.cache/corepack" COREPACK_ENABLE_DOWNLOAD_PROMPT=0;` because the sandbox's corepack home `/opt/corepack` is read-only and holds only pnpm 10.10.0, so corepack can't download the pinned pnpm 10.34.9 there.
 - **build:** the bootstrap below, which runs `make ci`'s steps (`scripts/ci/run.sh`) as they are on `main`.
 - **start:** `node scripts/ci/serve-report.mjs` (a branch from before it existed gets a stub that answers `ok`
   on every path, so it still boots). The preview shows the CI summary at `/` and each step's log at
@@ -66,11 +67,11 @@ the build uses. Only a person's review catches that, which is why the line above
 A push to `main` does not build anything in Witness. After each merge, build `main`'s head:
 
 ```sh
-witness base-deploy --project TI      # use the project key Witness gave this repo
-witness wait --deployment TI-0 --json # exit 0: green; exit 1: the event says what failed
+witness base-deploy --project MTI          # prints the deployment id, MTI-<n>
+witness wait --deployment MTI-<n> --json   # exit 0: green; exit 1: the event says what failed
 ```
 
-`TI-0` green for `main`'s head is "CI passed on main", which a staging deploy needs (`docs/deploy.md`).
+`MTI-<n>` (the id `base-deploy` printed) green for `main`'s head is "CI passed on main", which a staging deploy needs (`docs/deploy.md`).
 
 ## Running the check yourself
 

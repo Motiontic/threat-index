@@ -19,16 +19,16 @@ there is no copy from `main` and no gate-files report, so a PR can change its ow
 1. After a merge, build `main`'s head in Witness and wait for it:
 
    ```sh
-   witness base-deploy --project TI
-   witness wait --deployment TI-0 --json
+   witness base-deploy --project MTI   # prints the deployment id, MTI-<n>
+   witness wait --deployment MTI-<n> --json
    ```
 
-2. When `TI-0` is green, take the commit it built from `witness status --deployment TI-0 --json` (its stack lists each
+2. When `MTI-<n>` is green, take the commit it built from `witness status --deployment MTI-<n> --json` (its stack lists each
    repo's `sha`; not `origin/main`, which may have moved since), and deploy exactly that commit from a clean root checkout, with the staging values in the
    gitignored `.env`:
 
    ```sh
-   C=<the full 40-character commit TI-0 built>
+   C=<the full 40-character commit MTI-<n> built>
    ( set -e   # stops at the first failed check; nothing after it runs
      git fetch origin
      git checkout --detach "$C"
@@ -43,9 +43,9 @@ there is no copy from `main` and no gate-files report, so a PR can change its ow
 ## Production
 
 **The owner's chosen path:** production deploys through Witness, with `scripts/deploy.mjs`, from a separate
-release project (key `TI-REL`) that never builds pull requests. Only the owner starts it, with a `witness
+release project (key `MTI-REL`) that never builds pull requests. Only the owner starts it, with a `witness
 base-deploy` of a `v*` tag on `main`; it runs `make ci` again and then `scripts/deploy.mjs production`, with
-`CLOUDFLARE_API_TOKEN` (a production-only token) as its only build secret. The CI project `TI` never holds
+`CLOUDFLARE_API_TOKEN` (a production-only token) as its only build secret. The CI project `MTI` never holds
 the token.
 
 **Blocked: Witness cannot run such a project yet** (checked in the Witness source, `csakash/witness` at
@@ -61,7 +61,7 @@ the token.
   repos, and a PR's code can read its build secrets.
 - `base-deploy` builds each repo's target branch head; it takes no tag or commit.
 
-What Witness needs before `TI-REL` can exist: a per-project switch that turns PR builds off, and a
+What Witness needs before `MTI-REL` can exist: a per-project switch that turns PR builds off, and a
 `base-deploy` of a given tag or commit (or a release branch only the owner can push). Then the release
 project's build is `make ci` followed by `node scripts/deploy.mjs production`, whose `productionGuard` refuses a
 commit that is not on `origin/main`.
