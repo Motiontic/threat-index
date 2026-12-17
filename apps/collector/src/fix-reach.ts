@@ -31,7 +31,12 @@
  *     (reachable 1, `exists`: protocol v2 does not say from which branch); `not our ref` means it does not. A server
  *     without v2, shallow and filter is `unsupported` (reachable NULL): asking it would mean a large download.
  */
-import { GITHUB_HOURLY_CAP, type GithubGuard, isGithubUrl } from '@ti/core/github-budget';
+import {
+  GITHUB_HOURLY_CAP,
+  type GithubGuard,
+  isGithubUrl,
+  namesSecondaryRateLimit,
+} from '@ti/core/github-budget';
 import { request } from '@ti/patterns/http';
 import type { PatternContext } from '@ti/patterns/types';
 import type { SourceConfig } from '@ti/sources/registry';
@@ -99,6 +104,8 @@ export interface ReachResult extends ReachTodo {
   method: ReachMethod;
   /** An `error` that is never tried again (its attempts are set to REACH_MAX_ATTEMPTS). */
   final?: boolean;
+  /** With `final`: every commit of the repo still to check gets the same result (GitHub refused the repo). */
+  wholeRepo?: boolean;
 }
 
 export interface ReachSpend {
@@ -164,7 +171,8 @@ class GithubStopped extends Error {
     /**
      * GitHub answered 403. The guard stops api.github.com for every source until UTC midnight on any 403 (rule 5 in
      * docs/fix-commits.md), and a 403 can also mean that one repo is blocked or needs SSO: the row is never asked
-     * about again, so one such repo cannot stop GitHub every day.
+     * about again, nor is any other commit of that repo, so one such repo costs at most one day's stop. A 403 that is a
+     * rate limit (secondary limit, remaining 0, Retry-After) leaves the row for later.
      */
     readonly forbidden = false,
   ) {
@@ -236,6 +244,7 @@ async function githubPart(
   const guard = deps.githubGuard;
   let budget = left;
   let shareUsed = false;
+  let repoForbidden = false;
   // Every reservation the guard grants is one request sent; count those, and refuse once this tick's share is used.
   const counted: GithubGuard = {
     reserve: async (now, host) => {
@@ -251,7 +260,15 @@ async function githubPart(
       }
       return ok;
     },
-    record: (status, headers, now, body, host) => guard.record(status, headers, now, body, host),
+    record: (status, headers, now, body, host) => {
+      // A 403 that is not a rate limit is about the repo (blocked, SSO): see GithubStopped.forbidden.
+      repoForbidden =
+        status === 403 &&
+        !namesSecondaryRateLimit(body) &&
+        headers.get('x-ratelimit-remaining') !== '0' &&
+        !headers.has('retry-after');
+      return guard.record(status, headers, now, body, host);
+    },
   };
   // Each commit costs at least one request, three at most; take no more rows than could be checked.
   const rows = await store.todo('github', left, deps.now());
@@ -271,7 +288,10 @@ async function githubPart(
     } catch (err) {
       if (err instanceof GithubStopped) {
         summary.githubStopped = shareUsed ? 'tick share used' : err.message;
-        if (err.forbidden) await done({ ...row, status: 'error', method: 'github-compare', final: true });
+        // A rate-limit 403 leaves the row for later; a 403 about the repo closes every commit of it, so one blocked
+        // repo costs at most one day's stop of GitHub.
+        if (err.forbidden && repoForbidden)
+          await done({ ...row, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
         if (err.badToken) {
           await store.pause(deps.now());
           deps.log('fix-reach: GitHub refused the token; job paused');
@@ -732,7 +752,7 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
                    reach_attempts = CASE WHEN ?7 = 1 THEN MAX(reach_attempts, ?8)
                      ELSE reach_attempts + (CASE WHEN ?4 = 'error' THEN 1 ELSE 0 END) END
                  WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
-                   AND repo = ?1 AND ref = ?2`,
+                   AND repo = ?1 AND (?9 = 1 OR ref = ?2)`,
               )
               .bind(
                 r.repo,
@@ -743,6 +763,7 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
                 at,
                 r.final ? 1 : 0,
                 REACH_MAX_ATTEMPTS,
+                r.final && r.wholeRepo ? 1 : 0,
               ),
           ),
         );

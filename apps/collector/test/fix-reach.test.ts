@@ -52,6 +52,15 @@ class MemoryStore implements ReachStore {
   async save(results: readonly ReachResult[], spent: { github: number; other: number }, now: Date) {
     this.saves++;
     for (const r of results) {
+      if (r.final && r.wholeRepo)
+        for (const o of this.rows)
+          if (o.repo === r.repo && o.ref !== r.ref && !this.results.has(`${o.repo} ${o.ref}`))
+            this.results.set(`${o.repo} ${o.ref}`, {
+              ...r,
+              ref: o.ref,
+              at: now.toISOString(),
+              attempts: REACH_MAX_ATTEMPTS,
+            });
       const before = this.results.get(`${r.repo} ${r.ref}`)?.attempts ?? 0;
       const attempts = r.final ? REACH_MAX_ATTEMPTS : before + (r.status === 'error' ? 1 : 0);
       this.results.set(`${r.repo} ${r.ref}`, { ...r, at: now.toISOString(), attempts });
@@ -262,7 +271,7 @@ describe('fix-reach: GitHub', () => {
     expect(calls).toHaveLength(n);
   });
 
-  it('a 403 (a stop for every source until midnight) ends the tick, and that row is never asked again', async () => {
+  it('a rate-limit 403 ends the tick and leaves the row for later', async () => {
     const store = new MemoryStore([
       { repo: LIB, ref: ON_MAIN },
       { repo: LIB, ref: FORCE_PUSHED },
@@ -277,14 +286,43 @@ describe('fix-reach: GitHub', () => {
         return github([])(url, init);
       }, guard),
     );
+    expect(out.checked).toBe(1);
     expect(out.githubStopped).toMatch(/403/);
     expect(g.recorded).toEqual([200, 403]);
-    // A 403 can be one repo's own (blocked, SSO): without this, the same row would stop GitHub every day.
-    expect(store.results.get(`${LIB} ${FORCE_PUSHED}`)).toMatchObject({
-      status: 'error',
-      attempts: REACH_MAX_ATTEMPTS,
-    });
-    expect(await store.todo('github', 10, new Date(NOW.getTime() + 2 * REACH_RETRY_MS))).toEqual([]);
+    expect(store.statusOf(LIB, FORCE_PUSHED)).toBeUndefined();
+  });
+
+  it('a 403 about the repo (SSO, blocked) closes every commit of that repo, so it stops GitHub once', async () => {
+    const SSO = 'https://github.com/acme/sso';
+    const store = new MemoryStore([
+      { repo: SSO, ref: ON_MAIN },
+      { repo: SSO, ref: FORCE_PUSHED },
+      { repo: SSO, ref: MISSING },
+      { repo: LIB, ref: ON_MAIN },
+    ]);
+    const calls: string[] = [];
+    const answer = (url: string) => {
+      calls.push(url);
+      return url.includes('/acme/sso/')
+        ? json({ message: 'Resource protected by organization SAML enforcement.' }, 403)
+        : json({ status: 'behind' });
+    };
+    const out = await runFixReach(store, deps(answer, fakeGuard().guard));
+    expect(calls).toHaveLength(1);
+    expect(out.githubStopped).toMatch(/403/);
+    for (const ref of [ON_MAIN, FORCE_PUSHED, MISSING])
+      expect(store.results.get(`${SSO} ${ref}`)).toMatchObject({
+        status: 'error',
+        attempts: REACH_MAX_ATTEMPTS,
+      });
+    // The next day: only the other repo is asked about.
+    resetGithubProcessState();
+    const later = new Date(NOW.getTime() + 2 * REACH_RETRY_MS);
+    await runFixReach(store, { ...deps(answer, fakeGuard().guard), now: () => later });
+    expect(calls.slice(1)).toEqual([
+      `https://api.github.com/repos/acme/lib/compare/HEAD...${ON_MAIN}?per_page=1`,
+    ]);
+    expect(store.statusOf(LIB, ON_MAIN)).toBe('default_branch');
   });
 
   it('sends nothing to GitHub without a token, past the total cap, while paused, or in a busy hour', async () => {

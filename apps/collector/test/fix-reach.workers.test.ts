@@ -152,6 +152,7 @@ describe('fix-reach over D1', () => {
   it('a 403 stops the host in ti_control for every Worker, and its row is not asked again', async () => {
     await seed({ ref: sha('a') });
     await seed({ vuln_key: 'CVE-2026-2', ref: sha('b') });
+    await seed({ vuln_key: 'CVE-2026-3', repo: 'https://github.com/acme/other', ref: sha('c') });
     const store = d1ReachStore(E.DB_ADVISORIES, E.DB_CONTROL);
     const calls: string[] = [];
     await runFixReach(store, deps(fakeGithub(calls, () => new Response('{}', { status: 403 }))));
@@ -159,7 +160,8 @@ describe('fix-reach over D1', () => {
     expect(
       await E.DB_CONTROL.prepare('SELECT host FROM github_host_stop').all<{ host: string }>(),
     ).toMatchObject({ results: [{ host: 'api.github.com' }] });
-    // The row that got the 403 is never asked again (a 403 stops every GitHub source until midnight); the other waits.
+    // A 403 about the repo (not a rate limit) closes every commit of that repo: a 403 stops every GitHub source
+    // until midnight, so the repo must not do it again. The other repo's commit waits.
     expect(
       (
         await E.DB_ADVISORIES.prepare(
@@ -167,6 +169,7 @@ describe('fix-reach over D1', () => {
         ).all()
       ).results,
     ).toEqual([
+      { reach_status: 'error', reach_attempts: REACH_MAX_ATTEMPTS },
       { reach_status: 'error', reach_attempts: REACH_MAX_ATTEMPTS },
       { reach_status: null, reach_attempts: 0 },
     ]);
