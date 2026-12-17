@@ -9,6 +9,7 @@ import type {
   SignalRecord,
   TechniqueRecord,
   VulnRecord,
+  VulnrichmentRecord,
 } from '@ti/core/types';
 import { affectedRows, type PackagePlan, packageWrites } from './affected';
 import { ALERT_WINDOW_DAYS, ageQuiet, DAY_MS } from './age';
@@ -25,6 +26,7 @@ import { incidentRow } from './map/incident';
 import { applySignal, signalRow } from './map/signal';
 import { techniqueRow } from './map/technique';
 import { applyVuln } from './map/vuln';
+import { vulnrichmentRows } from './map/vulnrichment';
 import {
   ADVISORY_STATUSES,
   ALIAS_SOURCE,
@@ -105,9 +107,13 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
   const notices: Item<NoticeRecord>[] = [];
   const incidents: Item<IncidentRecord>[] = [];
   const techniques: Item<TechniqueRecord>[] = [];
+  const vulnrichment: VulnrichmentRecord[] = [];
   records.forEach((rec, idx) => {
     const kind = kinds[idx];
-    if (kind === 'notice') {
+    if (kind === 'vulnrichment') {
+      // Hot or cold: one row per CVE, no hub. Bad keys and dates are dropped in `vulnrichmentRows`.
+      vulnrichment.push(rec as VulnrichmentRecord);
+    } else if (kind === 'notice') {
       const r = rec as NoticeRecord;
       if (text(r.source) && text(r.noticeId) && text(r.rawName) && text(r.countUnit))
         notices.push({ idx, r });
@@ -401,11 +407,14 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
   const packageRows = await packageRowsOf(hubItems, deps, at);
   const newAdvisories = packageRows.filter((r) => r.table === 'changes').length;
 
+  const adpRows = vulnrichmentRows(vulnrichment, at);
+
   const rows: InboxRow[] = [];
   for (const table of ROW_ORDER) {
     if (table === 'changes') rows.push(...packageRows);
     if (table === 'vulns') rows.push(...vulnDeletes);
     rows.push(...buckets[table].sort((a, b) => a.idx - b.idx).map((b) => b.row)); // stable
+    if (table === 'vulns') rows.push(...adpRows);
   }
   return { rows, docs: [...docHubs].sort(), skipped, ...(newAdvisories > 0 ? { newAdvisories } : {}) };
 }

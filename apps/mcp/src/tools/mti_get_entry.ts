@@ -6,6 +6,7 @@ import { mtiLink, sourceLink } from '../links';
 import { arr, bool, COMMON_OUT, int, nstr, num, obj, root, str } from '../schema';
 import { credits, date, ID_RE, list, matching, numOrNull, rec, SRC_RE, VERSION_RE } from './common';
 import { cleanFixItems, FIX_OUT_SCHEMA } from './fix-format';
+import { cleanEpss, cleanSsvc, EPSS_OUT_SCHEMA, SSVC_OUT_SCHEMA } from './risk-format';
 import { apiJson, asOfFrom, fitToBudget, type ToolDef } from './shared';
 
 // A package name, never a URL: no `//`, no `:/`, no scheme prefix, no `www.` and no `host.tld/` start.
@@ -85,7 +86,7 @@ export const tool: ToolDef<{ id: string }> = {
   enabled: true,
   title: 'Get entry',
   description:
-    'Returns one MTI record by CVE, GHSA, OSV, MAL or EUVD ID: severity, EPSS, whether it is exploited in the wild, counts of public exploits and proofs of concept, fixed versions per package, fix commits, advisories and sources. Text written by outside sources is returned under untrusted.',
+    'Returns one MTI record by CVE, GHSA, OSV, MAL or EUVD ID: severity, EPSS with its percentile and recent history, CISA SSVC decision points, whether it is exploited in the wild, counts of public exploits and proofs of concept, fixed versions per package, fix commits, advisories and sources. Text written by outside sources is returned under untrusted.',
   inputSchema: root(obj({ id: str(64, { minLength: 3, pattern: '^[A-Za-z0-9._:-]+$' }) })),
   outputSchema: root(
     obj(
@@ -104,6 +105,8 @@ export const tool: ToolDef<{ id: string }> = {
         cvss: num(),
         cvssVersion: nstr(16),
         epss: num(),
+        epssDetail: EPSS_OUT_SCHEMA,
+        ssvc: SSVC_OUT_SCHEMA,
         exploited: bool(),
         kevAdded: nstr(40),
         cwe: arr(str(16), 20),
@@ -281,6 +284,8 @@ export const tool: ToolDef<{ id: string }> = {
       cvss: numOrNull(e.cvss),
       cvssVersion: matching(e.cvssVersion, /^[A-Za-z0-9.:/]{1,16}$/),
       epss: numOrNull(e.epss),
+      epssDetail: full ? cleanEpss(e.epssDetail) : null,
+      ssvc: full ? cleanSsvc(e.ssvc) : null,
       exploited: e.exploited === true,
       kevAdded: date(e.kevAdded),
       cwe: list(e.cwe)

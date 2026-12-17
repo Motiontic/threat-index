@@ -18,6 +18,7 @@ import {
   type VulnRow,
 } from '../lib/preview';
 import { resolveKey, validId } from '../lib/resolve-key';
+import { readRisk, toEntryEpss, toEntrySsvc } from '../lib/risk';
 
 const route = new Hono<AppEnv>();
 
@@ -25,6 +26,8 @@ const ENTRY_TTL = 300;
 const CHANGES_WINDOW_MS = 90 * 24 * 3600 * 1000;
 const RECEIPT_SOURCES_MAX = 10;
 const RUNS_PER_SOURCE = 2;
+const EPSS_SOURCE = 'epss';
+const ADP_SOURCE = 'cisa-vulnrichment';
 
 interface SignalRow {
   kind: string;
@@ -107,6 +110,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
       ).results ?? [])
     : [];
   const fixRows = full ? await readFixRows(env.DB_ADVISORIES, [key]) : [];
+  const risk = await readRisk(env.DB_VULNS, key);
 
   const sources = parseStringArray(row.sources);
   const cvssFrom = cvssCandidates(row);
@@ -119,6 +123,8 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
     ...signalRows.map((s) => s.source),
     ...changeRows.flatMap((c) => (c.source ? [c.source] : [])),
     ...evidenceSources(fixRows),
+    ...(risk.epss || (row.epss ?? null) !== null ? [EPSS_SOURCE] : []),
+    ...(risk.adp ? [ADP_SOURCE] : []),
   ]);
   const visible = (id: string | null) => id !== null && (display.get(id) ?? 'hidden') !== 'hidden';
 
@@ -138,7 +144,18 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
 
   // An unknown delivering source (ambiguous old row) is hidden, like a hidden one.
   const cvssHidden = !cvssShown(row, (id) => visible(id));
-  const base: VulnRow = cvssHidden ? { ...row, cvss: null, cvss_version: null, cvss_source: null } : row;
+  // EPSS comes from the `epss` table, shown only if its source is.
+  const epssShown = risk.epss !== null && visible(EPSS_SOURCE);
+  const adpShown = risk.adp !== null && visible(ADP_SOURCE);
+  const base: VulnRow = {
+    ...(cvssHidden ? { ...row, cvss: null, cvss_version: null, cvss_source: null } : row),
+    // vulns.epss is the legacy column (always NULL in loaded data); it is only a fallback.
+    epss: risk.epss ? (epssShown ? risk.epss.epss : null) : visible(EPSS_SOURCE) ? row.epss : null,
+  };
+  // The detail blocks need display mode `full` (SPEC part E); the bare score only needs the source shown.
+  const isFull = (id: string) => display.get(id) === 'full';
+  const epssDetail = full && epssShown && isFull(EPSS_SOURCE) ? toEntryEpss(risk, new Date()) : undefined;
+  const ssvc = full && adpShown && isFull(ADP_SOURCE) ? toEntrySsvc(risk.adp) : undefined;
 
   const advisories: EntryAdvisory[] = realAdvs
     .map((a) => toAdvisory(a, display.get(a.source) ?? 'hidden'))
@@ -164,7 +181,13 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
 
   const fixCommits = fixItemsFrom(fixRows, (id) => visible(id), ENTRY_FIX_COMMITS);
 
-  const baseIds = [...sources, ...(!cvssHidden && row.cvss !== null ? cvssFrom : [])];
+  const baseIds = [
+    ...sources,
+    ...(!cvssHidden && row.cvss !== null ? cvssFrom : []),
+    // Credited when the score comes from the `epss` table; the legacy vulns.epss column (NULL in loaded data) never
+    // was, and the entry credit contract keeps it that way.
+    ...(epssShown ? [EPSS_SOURCE] : []),
+  ];
   const creditIds = full
     ? [
         ...baseIds,
@@ -172,6 +195,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
         ...signals.map((s) => s.source),
         ...changes.flatMap((c) => (c.source ? [c.source] : [])),
         ...fixCommits.flatMap((f) => f.evidence.map((e) => e.source)),
+        ...(ssvc ? [ADP_SOURCE] : []),
       ]
     : baseIds;
   const credits = creditsFor(creditIds, display);
@@ -186,6 +210,8 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
     changes,
     fixCommits,
     cwe: parseStringArray(row.cwe),
+    epssDetail,
+    ssvc,
   };
 }
 
@@ -211,6 +237,8 @@ route.get('/v1/entries/:id', (c) =>
               signals: e.signals,
               changes: e.changes,
               fixCommits: e.fixCommits,
+              ...(e.epssDetail ? { epssDetail: e.epssDetail } : {}),
+              ...(e.ssvc ? { ssvc: e.ssvc } : {}),
             } satisfies EntryFull,
           }
         : { access: 'preview', entry: preview };

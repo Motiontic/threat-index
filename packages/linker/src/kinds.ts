@@ -6,6 +6,7 @@ import type {
   SignalRecord,
   TechniqueRecord,
   VulnRecord,
+  VulnrichmentRecord,
 } from '@ti/core/types';
 
 /**
@@ -23,10 +24,19 @@ export const isTechniqueRecord = (r: ParsedRecord): r is TechniqueRecord =>
   has(r, 'framework') && has(r, 'id');
 export const isVulnRecord = (r: ParsedRecord): r is VulnRecord =>
   has(r, 'key') && Array.isArray((r as unknown as Loose).aliases);
+export const isVulnrichmentRecord = (r: ParsedRecord): r is VulnrichmentRecord =>
+  has(r, 'vulnKey') && has(r, 'adpUpdated');
 export const isSignalRecord = (r: ParsedRecord): r is SignalRecord =>
   has(r, 'vulnKey') && has(r, 'ref') && has(r, 'firstSeen');
 
-export type RecordKind = 'vuln' | 'advisory' | 'signal' | 'notice' | 'incident' | 'technique';
+export type RecordKind =
+  | 'vuln'
+  | 'advisory'
+  | 'signal'
+  | 'notice'
+  | 'incident'
+  | 'technique'
+  | 'vulnrichment';
 
 export function recordKind(r: ParsedRecord): RecordKind {
   if (r && typeof r === 'object') {
@@ -35,6 +45,7 @@ export function recordKind(r: ParsedRecord): RecordKind {
     if (isAdvisoryRecord(r)) return 'advisory';
     if (isTechniqueRecord(r)) return 'technique';
     if (isVulnRecord(r)) return 'vuln';
+    if (isVulnrichmentRecord(r)) return 'vulnrichment';
     if (isSignalRecord(r)) return 'signal';
   }
   throw new Error('linker: unrecognised record');

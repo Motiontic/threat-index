@@ -359,7 +359,7 @@ function logQuiet(
 /** Why a source with no pull config is skipped: say what the source is, not that something is missing. */
 function notConfiguredReason(source: SourceConfig): string {
   if (source.licence === 'link') return 'link only: not ingested';
-  if (source.id === 'cisa-vulnrichment') return 'read from CVE List records';
+  if (source.loadedBy === 'daily-job') return 'loaded by its daily job';
   return 'source has no pull config yet';
 }
 

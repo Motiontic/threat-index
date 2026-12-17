@@ -19,6 +19,8 @@ Notes:
 - **AI Incident Database:** even after permission, report article text is never stored.
 - **Exploit sources** (Exploit-DB, Metasploit, PoC collectors): metadata only (ID, date, URL, CVE). Exploit code is never fetched.
 - **Fix commits:** taken only from OSV.dev and GitHub Advisory Database records (CC BY 4.0, some OSV feeds CC0). A row holds a repo URL, a SHA or PR number and the ids of the records that named it; no advisory text and no code. The code behind a commit is under its own project's licence and is never fetched. Anything that republishes fix rows must credit the source in each row's `evidence[].source`. Ubuntu (CC BY-SA) and Chainguard/Wolfi records give no fix rows. See `docs/fix-commits.md`.
+- **EPSS (FIRST):** still `ask`: FIRST names no licence. Its pages (read 17 December 2026) say scores are "published freely via CSV download and API with no registration required" and "Attribution is requested when EPSS data is used in publications or products" (first.org/epss/faq), and that the API "should not be used for bulk downloads" (first.org/epss/data). MTI reads the daily CSV only and credits "Source: EPSS (FIRST)" wherever a score is shown. The site footer's "All Rights Reserved" is a site copyright line, not a data licence; written confirmation is still sought.
+- **CISA Vulnrichment:** CC0 1.0 (the `cisagov/vulnrichment` LICENSE). MTI stores CISA's ADP container per CVE (SSVC decision points, KEV date, CVSS, CWE) with its `dateUpdated`, and credits CISA.
 
 ## Every source
 

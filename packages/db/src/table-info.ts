@@ -60,6 +60,8 @@ const OTHER_RULES: Record<string, WriteRule> = {
   fix_refs: 'upsert',
   fix_commits: 'keep-first-seen',
   tool_terms: 'insert-ignore',
+  epss_history: 'upsert',
+  epss_days: 'upsert',
   budget: 'none',
 };
 
@@ -165,6 +167,11 @@ export const WRITE_ORDER: readonly string[] = [
   'signals',
   'changes',
   'vulns',
+  'epss',
+  'epss_history',
+  'vulnrichment',
+  // Last of the EPSS tables: the day row says the day's scores are in.
+  'epss_days',
   'advisories',
   'package_advisories',
   'affected',

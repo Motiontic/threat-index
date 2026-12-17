@@ -82,6 +82,11 @@ export interface SourceConfig {
   rateLimit?: { perMinute: number };
   /** How the source's pattern pulls it. Filled per source by later work. */
   pull?: PullConfig;
+  /**
+   * Set when a daily E2B job (`apps/collector/src/daily-jobs.ts`) loads the source instead of a collector step.
+   * The planner never queues a step for it; its last success comes from its completed jobs.
+   */
+  loadedBy?: 'daily-job';
 }
 
 // The `src()` helper lives in ./define so source files can use it without an import cycle.

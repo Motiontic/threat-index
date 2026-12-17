@@ -170,7 +170,7 @@ describe('skip reasons', () => {
   it.each([
     ['zdi', 'link only: not ingested'],
     ['databreaches-net', 'link only: not ingested'],
-    ['cisa-vulnrichment', 'read from CVE List records'],
+    ['epss', 'loaded by its daily job'],
   ])('%s is skipped with "%s"', async (id, reason) => {
     const body = msgBody(id);
     expect(await runStep(body, 1, E, mkDeps({ patternFor }))).toEqual({ ack: true, status: 'skipped' });

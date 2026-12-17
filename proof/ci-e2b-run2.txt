@@ -1,0 +1,24 @@
+# E2B make ci, run 2 (commit 59e3781 + regenerated MCP tool-list snapshot), template ti-loop-runner, TI_LOOP_SANDBOX=1
+# runner: PR #85's Makefile and scripts/ci/run.sh (546edfb) laid over this tree
+sandbox i4n23sf6ibytdqa0g4oma
+v22.23.3
+Linux x86_64
+ti-ci: commit 59e378184a56c06d22921860511c1dec80c57edc
+ti-ci: runner from this tree
+ti-ci: step node: pass (0s)
+ti-ci: step lint: pass (2s)
+ti-ci: step no-fetch: pass (0s)
+ti-ci: step typecheck: pass (28s)
+ti-ci: step test: pass (56s)
+ti-ci: step test-workers: pass (102s)
+ti-ci: all 6 steps passed
+ Test Files  1 passed (1)
+      Tests  49 passed (49)
+ ✓ test/smoke-staging.test.ts (10 tests) 97ms
+ Test Files  169 passed | 1 skipped (170)
+      Tests  2096 passed | 3 skipped (2099)
+ Test Files  62 passed (62)
+      Tests  1173 passed (1173)
+> react-router build && node scripts/smoke.mjs
+✓ smoke (fixtures): 32 routes and the build checks passed
+✓ smoke (api): 32 routes and the build checks passed

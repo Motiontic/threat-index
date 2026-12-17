@@ -348,7 +348,64 @@ export function guardEntryFull(value: unknown): EntryFullView | null {
     put(out, 'source', optStr(c, 'source', 'change'));
     return out;
   });
-  return { ...base, cwe: strList(e, 'cwe', 'entry'), advisories, signals, changes };
+  const out: EntryFullView = { ...base, cwe: strList(e, 'cwe', 'entry'), advisories, signals, changes };
+  // Optional blocks: a malformed one is left out, never fatal to the page.
+  try {
+    put(out, 'epssDetail', e.epssDetail === undefined ? undefined : guardEpss(e.epssDetail));
+  } catch (err) {
+    if (!(err instanceof GuardError)) throw err;
+  }
+  try {
+    put(out, 'ssvc', e.ssvc === undefined ? undefined : guardSsvc(e.ssvc));
+  } catch (err) {
+    if (!(err instanceof GuardError)) throw err;
+  }
+  return out;
+}
+
+function guardEpss(value: unknown): NonNullable<EntryFullView['epssDetail']> {
+  const o = obj(value, 'epss');
+  const out: NonNullable<EntryFullView['epssDetail']> = {
+    score: num(o, 'score', 'epss'),
+    percentile: num(o, 'percentile', 'epss'),
+    model: str(o, 'model', 'epss'),
+    scoreDate: str(o, 'scoreDate', 'epss'),
+    history: arr(o, 'history', 'epss')
+      .slice(-60)
+      .map((raw) => {
+        const p = obj(raw, 'epss.point');
+        return {
+          day: str(p, 'day', 'epss.point'),
+          score: num(p, 'score', 'epss.point'),
+          percentile: num(p, 'percentile', 'epss.point'),
+          model: str(p, 'model', 'epss.point'),
+        };
+      }),
+  };
+  put(out, 'asOf', optStr(o, 'asOf', 'epss'));
+  return out;
+}
+
+function guardSsvc(value: unknown): NonNullable<EntryFullView['ssvc']> {
+  const o = obj(value, 'ssvc');
+  const out: NonNullable<EntryFullView['ssvc']> = {
+    cwe: strList(o, 'cwe', 'ssvc'),
+    updated: str(o, 'updated', 'ssvc'),
+    fetchedAt: str(o, 'fetchedAt', 'ssvc'),
+  };
+  for (const k of [
+    'exploitation',
+    'automatable',
+    'technicalImpact',
+    'version',
+    'decidedAt',
+    'kevAdded',
+    'cvssVersion',
+    'cvssVector',
+  ] as const)
+    put(out, k, optStr(o, k, 'ssvc'));
+  put(out, 'cvss', optNum(o, 'cvss', 'ssvc'));
+  return out;
 }
 
 const HOME_MAX = 10;

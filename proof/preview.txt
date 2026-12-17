@@ -1,0 +1,25 @@
+        - CLERK_PUBLISHABLE_KEY
+        - ADMIN_USER_IDS
+ ⛅️ wrangler 4.166.0 (update available 4.175.0)
+───────────────────────────────────────────────
+Resource location: remote 
+✅ No migrations to apply!
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProcessing apps/api/wrangler.deploy.jsonc configuration:[0m
+    - "env.staging" environment configuration
+      - The following vars exist at the top level, but not on "env.staging.vars".
+        This is probably not what you want, since "vars" configuration is not inherited by environments.
+        Please add these vars to "env.staging.vars":
+        - CLERK_PUBLISHABLE_KEY
+        - ADMIN_USER_IDS
+ ⛅️ wrangler 4.166.0 (update available 4.175.0)
+───────────────────────────────────────────────
+Resource location: remote 
+✅ No migrations to apply!
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProcessing apps/api/wrangler.deploy.jsonc configuration:[0m
+    - "env.staging" environment configuration
+      - The following vars exist at the top level, but not on "env.staging.vars".
+        This is probably not what you want, since "vars" configuration is not inherited by environments.
+        Please add these vars to "env.staging.vars":
+        - CLERK_PUBLISHABLE_KEY
+        - ADMIN_USER_IDS
+https://epss-vulnrichment-ti-api-staging.intraface.workers.dev

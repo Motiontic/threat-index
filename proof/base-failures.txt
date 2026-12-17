@@ -1,0 +1,5 @@
+# base 1caa4a7 (main), node v22.24.0, this Mac: npx vitest run e2b/jobs/src/launch.test.ts
+     × a real out-of-memory abort under a small heap is reported as such 77ms
+AssertionError: expected 'job process killed by SIGABRT' to match /\(out of memory\)$/
+"job process killed by SIGABRT"
+      Tests  1 failed | 15 passed (16)

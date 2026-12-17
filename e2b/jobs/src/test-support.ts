@@ -52,10 +52,10 @@ export function fakeApi(tables: Partial<Record<RowTable, Record<string, unknown>
         if (key.startsWith(prefix)) yield { key, size: bytes.byteLength };
     },
     async rows(table) {
-      return { rows: all[table], next: null };
+      return { rows: all[table] ?? [], next: null };
     },
     async *allRows(table) {
-      for (const r of all[table]) yield r;
+      for (const r of all[table] ?? []) yield r;
     },
   };
   return api;

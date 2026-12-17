@@ -1,7 +1,7 @@
 import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { beforeEach, describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { dueSources, plan } from '../src/planner';
+import { CADENCE_BY_CRON, dueSources, plan } from '../src/planner';
 import { E, fakeJobs, HOUR, NOW, reset, seedCursor, seedRun } from './helpers';
 
 const CRON = '0 */3 * * *';
@@ -55,6 +55,13 @@ describe('dueSources', () => {
       etag: 'e0',
     });
     expect(due.find((d) => d.source.id === 'cve-list')?.from).toBeNull();
+  });
+
+  it('never plans a source loaded by its daily job (EPSS), on any cron, even never run', async () => {
+    for (const cron of Object.keys(CADENCE_BY_CRON)) {
+      expect((await dueSources(E, cron, NOW)).map((d) => d.source.id)).not.toContain('epss');
+    }
+    expect(await ids()).toContain('cisa-vulnrichment'); // has a git pull now; never run
   });
 
   it('the nightly cron has no sources', async () => {

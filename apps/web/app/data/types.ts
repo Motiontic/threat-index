@@ -13,8 +13,10 @@ import type {
 import type {
   EntryAdvisory,
   EntryChange,
+  EntryEpss,
   EntryPreview,
   EntrySignal,
+  EntrySsvc,
   HomeResponse,
   IndexLetterResponse,
   SearchResponse,
@@ -111,6 +113,8 @@ export interface EntryFullView extends EntryPreview {
   advisories: EntryAdvisory[];
   signals: EntrySignal[];
   changes: EntryChange[];
+  epssDetail?: EntryEpss;
+  ssvc?: EntrySsvc;
 }
 
 export type { DeleteAccountResponse, Me, SavedSearch, SavedSearchListResponse, WatchItem, WatchListResponse };

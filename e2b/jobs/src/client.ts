@@ -11,7 +11,7 @@ export const ROWS_PAGE = 1000;
 const RETRIES = 3;
 
 /** D1 tables a sandbox may page (read only). `fix_refs` is for `fix-commits-backfill`. */
-export type RowTable = 'vulns' | 'advisories' | 'signals' | 'fix_refs';
+export type RowTable = 'vulns' | 'advisories' | 'signals' | 'fix_refs' | 'epss';
 export interface UploadFile {
   key: string;
   body: string | Uint8Array;
