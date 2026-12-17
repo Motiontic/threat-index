@@ -69,8 +69,10 @@ graded.
 range: the commit was found by automated bisection, which is often a nearby commit rather than the fix. Such a row
 keeps confidence `high` (as #80 shipped it) but is never gold; drop it with `grade=gold` or by its flag.
 
-Gold is claimed only while its measured precision is at least 95%. The measurement (sample, seed, two judges,
-interval) is in `docs/evidence/fix-sources-cve/gold/`.
+Gold is claimed only while its measured precision is at least 95%. The measurements (sample, seed, two judges,
+interval) are in `docs/evidence/fix-sources-cve/gold/` (all of gold) and `docs/evidence/fix-sources-cve/advgold/`
+(the advisory part alone). On 2026-12-17 the kernel part measured 55/55 and the advisory part 56/59 (94.9%, under
+95%). What to do about the advisory part is open with the owner.
 
 ## Commit addresses and repos
 
