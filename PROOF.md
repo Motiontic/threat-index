@@ -83,7 +83,7 @@ shows "Never". Spec: `SPEC.md`.
   - Round 2 re-checked the fix commit. Evidence: `proof/review-2.md`.
   - Security review: no blocking findings. Of the 4 non-blocking, 2 were fixed, 1 is a follow-up and 1 is intended.
     Evidence: `proof/security-review.md`.
-- **Staging preview** (`pnpm preview --migrate`, `proof/preview.txt`):
+- **Staging preview** (`pnpm preview --migrate`, `proof/preview.txt`, uploaded at 4159e15, before the two small round-2 fixes):
   - Migration `0004_epss_vulnrichment.sql` is applied to `ti_vulns_staging`; it was the only pending migration on
     any staging DB.
   - On https://epss-vulnrichment-ti-api-staging.intraface.workers.dev:
