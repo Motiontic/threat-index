@@ -15,16 +15,16 @@ inbox → loader). Instead there are five separate faults: one in how success is
 per feed. A sixth problem is the GitHub guard on staging. All of them show the same symptom: a cursor that never
 moves, while `/sources` still shows "On".
 
-| # | Fault | Evidence (file in `$E`) | Fix |
-|---|---|---|---|
-| R1 | A run that hands work to E2B ends `heavy`. `/v1/sources` never counted that as a success, so Nuclei, JVN and Red Hat showed "Never" or a stale date even while their E2B jobs completed. `/ops` and the watchdog counted the hand-off itself as success, which hid failed jobs. | Production `jobs`: nuclei-templates 104 completed first-loads, red-hat 30 completed big-files, jvn 23 completed first-loads (`q1.json`–`q4.json`, `sources.html` / `rows.json`). | A single rule in `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog. |
-| R2 | `link()` built its rows with `rows.push(...array)`. An Ubuntu batch yields ~275k rows, which is over V8's argument limit (~110k). | Production: 140 Ubuntu job failures with "Maximum call stack size exceeded", 28 Nov 21:01 → 17 Dec 06:01. The cursor has been stuck at 2026-11-24T14:53:27Z. Sample of 25 Ubuntu records (`random.seed(17)`): `affected` per record has mean 55, median 8, max 258 (`ubuntu-sample-stats.txt`). | `packages/linker/src/link.ts` appends rows in a loop. |
-| R3 | When every document in a Red Hat change-list window was over 10 MiB, the job threw "every document was over the size limit". The cursor stayed put, so every run retried the same documents. | Production: 69 failures, 4–15 Dec. Staging: 54 failures; cursor stuck at 2026-12-11T17:38:18 `2024/cve-2024-28752.json`. The next documents are kernel VEX files of 10.7–13.0 MB. | Limit raised to 32 MiB (`e2b/jobs/src/lib/http.ts`). Documents still over the limit are written to `jobs/<id>/skipped.json`, the job completes, and the watchdog lists them. |
-| R4 | Since 7 Dec, upstream commits `MAL-0000-*` placeholder files with no `id`. The parser threw on the missing id, the step failed permanently and the cursor stopped. | Production and staging cursors stuck at `5266c4b`. Next commit `a0f7bf4` adds only id-less placeholders (`ossf-sample.json`). | `packages/parsers/src/osv-malicious.ts` skips a placeholder path only when the parsed document itself has no `id`. |
-| R5 | The CWE version check read the first 4 KB of `downloads.html`. "CWE List Version 5.1" sits at byte 10,702. | 182 production failures; production holds 0 CWE techniques. First 4,096 bytes give NOT FOUND, first 65,536 give 5.1 (`cwe-version-check.txt`). | `packages/sources/src/sources/cwe.ts` reads 64 KB. **Sensitive path.** |
-| R6 | Staging only: PR #80's guard stops every GitHub request until UTC midnight on any 403/429. The stop on 17 Dec was a 429 at 00:00:26, while the API budget still had 4,975 of 5,000 requests. Raw-file fetches go out without a token, so the likely source is raw.githubusercontent.com, but the stored reason doesn't name the host, so this is not proven. | Staging `github_stop` and `github_budget` (`s1.json`–`s9.json`). Production runs the 30 Nov build, which has no guard (migrations 0001–0002 only). **PR #80 did not break production feeds.** On staging it stops all ten git sources on most days. | The stop reason now names the host (`status 429 from raw.githubusercontent.com`). Changing the guard's behaviour is left to the owner (below). |
-| R7 | Ten sources with licence on/ask but no pull config showed "On · Never". | Registry. | Shown as "Not built yet" and counted as "coming". |
-| R8 | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none"). | Production `runs`. | See "R8" below. |
+| #   | Fault                                                                                                                                                                                                                                                                                                                                                        | Evidence (file in `$E`)                                                                                                                                                                                                                                                                         | Fix                                                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R1  | A run that hands work to E2B ends `heavy`. `/v1/sources` never counted that as a success, so Nuclei, JVN and Red Hat showed "Never" or a stale date even while their E2B jobs completed. `/ops` and the watchdog counted the hand-off itself as success, which hid failed jobs.                                                                              | Production `jobs`: nuclei-templates 104 completed first-loads, red-hat 30 completed big-files, jvn 23 completed first-loads (`q1.json`–`q4.json`, `sources.html` / `rows.json`).                                                                                                                | A single rule in `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog.                                                                       |
+| R2  | `link()` built its rows with `rows.push(...array)`. An Ubuntu batch yields ~275k rows, which is over V8's argument limit (~110k).                                                                                                                                                                                                                            | Production: 140 Ubuntu job failures with "Maximum call stack size exceeded", 28 Nov 21:01 → 17 Dec 06:01. The cursor has been stuck at 2026-11-24T14:53:27Z. Sample of 25 Ubuntu records (`random.seed(17)`): `affected` per record has mean 55, median 8, max 258 (`ubuntu-sample-stats.txt`). | `packages/linker/src/link.ts` appends rows in a loop.                                                                                                                        |
+| R3  | When every document in a Red Hat change-list window was over 10 MiB, the job threw "every document was over the size limit". The cursor stayed put, so every run retried the same documents.                                                                                                                                                                 | Production: 69 failures, 4–15 Dec. Staging: 54 failures; cursor stuck at 2026-12-11T17:38:18 `2024/cve-2024-28752.json`. The next documents are kernel VEX files of 10.7–13.0 MB.                                                                                                               | Limit raised to 32 MiB (`e2b/jobs/src/lib/http.ts`). Documents still over the limit are written to `jobs/<id>/skipped.json`, the job completes, and the watchdog lists them. |
+| R4  | Since 7 Dec, upstream commits `MAL-0000-*` placeholder files with no `id`. The parser threw on the missing id, the step failed permanently and the cursor stopped.                                                                                                                                                                                           | Production and staging cursors stuck at `5266c4b`. Next commit `a0f7bf4` adds only id-less placeholders (`ossf-sample.json`).                                                                                                                                                                   | `packages/parsers/src/osv-malicious.ts` skips a placeholder path only when the parsed document itself has no `id`.                                                           |
+| R5  | The CWE version check read the first 4 KB of `downloads.html`. "CWE List Version 5.1" sits at byte 10,702.                                                                                                                                                                                                                                                   | 182 production failures; production holds 0 CWE techniques. First 4,096 bytes give NOT FOUND, first 65,536 give 5.1 (`cwe-version-check.txt`).                                                                                                                                                  | `packages/sources/src/sources/cwe.ts` reads 64 KB. **Sensitive path.**                                                                                                       |
+| R6  | Staging only: PR #80's guard stops every GitHub request until UTC midnight on any 403/429. The stop on 17 Dec was a 429 at 00:00:26, while the API budget still had 4,975 of 5,000 requests. Raw-file fetches go out without a token, so the likely source is raw.githubusercontent.com, but the stored reason doesn't name the host, so this is not proven. | Staging `github_stop` and `github_budget` (`s1.json`–`s9.json`). Production runs the 30 Nov build, which has no guard (migrations 0001–0002 only). **PR #80 did not break production feeds.** On staging it stops all ten git sources on most days.                                             | The stop reason now names the host (`status 429 from raw.githubusercontent.com`). Changing the guard's behaviour is left to the owner (below).                               |
+| R7  | Ten sources with licence on/ask but no pull config showed "On · Never".                                                                                                                                                                                                                                                                                      | Registry.                                                                                                                                                                                                                                                                                       | Shown as "Not built yet" and counted as "coming".                                                                                                                            |
+| R8  | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none").                                                                                                                                                                                                                                | Production `runs`.                                                                                                                                                                                                                                                                              | See "R8" below.                                                                                                                                                              |
 
 ## What changed
 
@@ -69,13 +69,22 @@ moves, while `/sources` still shows "On".
   - Parsing `cwec_v5.1.xml` gives 957 records: 985 Weakness elements minus 28 Deprecated (`$E/cwe-parse-result.txt`, script `$E/scripts/cwe-parse.ts`).
 - **Health rule over today's data:** read-only D1 reads of the two health queries, bound to 2026-05-31 (200 days back), evaluated at 2026-12-17T08:00Z with `$E/scripts/health-report.ts`. KV overrides were not read; an empty map was used.
 
-  | Env | Live | Behind | Failing | Coming |
-  |---|---|---|---|---|
-  | Production | 28 | 1 (nvd, 6.8 h vs 6 h) | 8 | 18 |
-  | Staging | 25 | 0 | 12 | 18 |
-
+  | Env        | Live | Behind                | Failing | Coming |
+  | ---------- | ---- | --------------------- | ------- | ------ |
+  | Production | 28   | 1 (nvd, 6.8 h vs 6 h) | 8       | 18     |
+  | Staging    | 25   | 0                     | 12      | 18     |
   - Production failing: cwe, red-hat, cisa-kev, metasploit, nuclei-templates, poc-in-github, openssf-malicious-packages, ubuntu (`$E/health2-ti_control.txt`).
   - Staging failing: ubuntu, red-hat, cwe, plus nine git sources stopped by `github-budget` (`$E/health2-ti_control_staging.txt`).
+- **Preview against staging:** `pnpm preview` uploaded this branch's API to
+  `https://broken-feeds-ti-api-staging.intraface.workers.dev`. `GET /v1/sources` returned 200
+  (`$E/preview-sources.json`, `$E/preview.log`), with real KV overrides applied:
+
+  | Live | Failing | Not built | Off | Paused |
+  | ---- | ------- | --------- | --- | ------ |
+  | 25   | 12      | 10        | 8   | 0      |
+
+  This matches the offline rule above. Example: `nuclei-templates` is `failing` (its last run hit the staging
+  GitHub stop), with `freshnessTargetHours: 6`.
 - **Workers-runtime tests** (`*.workers.test.ts`, including the watchdog) were **not run**: they need Miniflare, which is not allowed on this Mac. They run in CI and in loop sandboxes.
 
 ### Test changes (each on its own line)
@@ -88,19 +97,20 @@ moves, while `/sources` still shows "On".
 
 ## Measured numbers (before the fix; production unless noted)
 
-| Source | Rows now | Upstream total | Freshness lag (08:00Z 17 Dec) | Command / file |
-|---|---|---|---|---|
-| Ubuntu | 11,649 advisories (staging 2,736) | `modified_id.csv` 80,662 lines; cursor 49,975 changes behind | 445.6 h | `m-adv.json`, `ubuntu-modified.csv` |
-| Red Hat | 33,320 advisories (staging 31,176) | `changes.csv` 82,761 lines | 10.9 h (staging 121.9 h) | `m-adv*.json`, `redhat-changes.csv` |
-| OpenSSF malicious | 226,085 advisories, newest 7 Dec | 242,695 `osv/malicious` JSON at `e8b373c`, 364 withdrawn, 288 commits behind | 230.0 h | `ossf-upstream.txt`, `ossf-compare.json` |
-| CWE | 0 techniques | 957 non-deprecated weaknesses in v5.1 | never | `m-tech.json`, `cwe-parse-result.txt` |
-| Nuclei | 2,791 detection signals (staging 2,780) | 5,074 CVE templates / 5,069 distinct CVEs at `8433345` | 10.9 h | `m-sig*.json`, `nuclei-upstream.txt` |
-| JVN | 3,943 advisories (both envs) | RSS update feed, not a full mirror | live (target 48 h) | `m-adv*.json` |
+| Source            | Rows now                                | Upstream total                                                               | Freshness lag (08:00Z 17 Dec) | Command / file                           |
+| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------- |
+| Ubuntu            | 11,649 advisories (staging 2,736)       | `modified_id.csv` 80,662 lines; cursor 49,975 changes behind                 | 445.6 h                       | `m-adv.json`, `ubuntu-modified.csv`      |
+| Red Hat           | 33,320 advisories (staging 31,176)      | `changes.csv` 82,761 lines                                                   | 10.9 h (staging 121.9 h)      | `m-adv*.json`, `redhat-changes.csv`      |
+| OpenSSF malicious | 226,085 advisories, newest 7 Dec        | 242,695 `osv/malicious` JSON at `e8b373c`, 364 withdrawn, 288 commits behind | 230.0 h                       | `ossf-upstream.txt`, `ossf-compare.json` |
+| CWE               | 0 techniques                            | 957 non-deprecated weaknesses in v5.1                                        | never                         | `m-tech.json`, `cwe-parse-result.txt`    |
+| Nuclei            | 2,791 detection signals (staging 2,780) | 5,074 CVE templates / 5,069 distinct CVEs at `8433345`                       | 10.9 h                        | `m-sig*.json`, `nuclei-upstream.txt`     |
+| JVN               | 3,943 advisories (both envs)            | RSS update feed, not a full mirror                                           | live (target 48 h)            | `m-adv*.json`                            |
 
 - **Nuclei gap:** 2,278 CVEs have templates but no signal. The cause is **not verified**: possibly signals are kept only for CVEs already in the index.
 - **Red Hat size sample:** n=60 (seed 17) returned sizes for only 14 documents, so it is not used for any claim.
 
 **Post-fix numbers on staging are not measured yet.** Measuring them needs:
+
 1. Merge to `main` (staging deploys after CI).
 2. A person rebuilds the E2B template (`build-template.mjs`), because the R2 and R3 fixes run inside the E2B job.
 3. At least one 3-hourly cycle.
@@ -115,10 +125,10 @@ PENDING — filled in from `wrangler tail ti-collector` on the 09:00 UTC run.
 
 The loop's stages were run by hand, because `gloop run` needs a `claude` CLI that this Mac doesn't have.
 
-| Review | Over | Findings | Outcome |
-|---|---|---|---|
-| Security | `ef03228` | 3 non-blocking | All fixed in `6d53a4c` |
-| Code | `ef03228` | 8 non-blocking | 7 fixed; nav badge kept on purpose (it is the size of the /sources list) |
+| Review                  | Over      | Findings                   | Outcome                                                                                                                         |
+| ----------------------- | --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Security                | `ef03228` | 3 non-blocking             | All fixed in `6d53a4c`                                                                                                          |
+| Code                    | `ef03228` | 8 non-blocking             | 7 fixed; nav badge kept on purpose (it is the size of the /sources list)                                                        |
 | Fresh-context re-review | `6d53a4c` | 4 non-blocking, 0 blocking | Paused carried-source reason and "Not ingested" for paused fixed; 60 s degraded cache and public `paused` signal kept, see Risk |
 
 ## Risk
@@ -137,6 +147,7 @@ The loop's stages were run by hand, because `gloop run` needs a `claude` CLI tha
 ## How to revert
 
 `git revert` the PR's commits. No migration, no new binding, no new secret. A revert restores:
+
 - the 10 MiB E2B limit (an E2B template rebuild is then needed to take effect);
 - the 4 KB CWE window;
 - the hard-coded copy.
