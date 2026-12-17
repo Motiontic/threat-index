@@ -6,7 +6,7 @@ import { Footer, SAMPLE_BAND_TEXT } from '../app/components/shell';
 
 const rendered = renderToString(
   <StaticRouter location="/">
-    <Footer sourceCount={55} />
+    <Footer />
   </StaticRouter>,
 );
 
@@ -15,7 +15,11 @@ const html = rendered.replace(/<!-- -->/g, '').replace(/ data-discover="true"/g,
 
 describe('footer', () => {
   it('credits the sources, linking to /sources', () => {
-    expect(html).toMatch(/<a href="\/sources">Data from 55 public sources, credited on every\s+page\.<\/a>/);
+    // No hard-coded total (17 Dec 2026: "55" while about 30 were live); /sources and the home page give live counts.
+    expect(html).toMatch(
+      /<a href="\/sources">Data from public sources \(see which are live\), credited on every\s+page\.<\/a>/,
+    );
+    expect(html).not.toMatch(/\d+ public sources/);
   });
 
   it('carries the NVD notice and the licence line with its links', () => {

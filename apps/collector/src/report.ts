@@ -1,7 +1,14 @@
 /** Pure formatting of the watchdog report and its raw email. No bindings, so Node tests cover it. */
 import { PRODUCT_SHORT } from '@ti/core/brand';
 
-export type FindingKind = 'late' | 'drop' | 'unknown-fields' | 'budget' | 'failed-runs' | 'jobs';
+export type FindingKind =
+  | 'freshness'
+  | 'late'
+  | 'drop'
+  | 'unknown-fields'
+  | 'budget'
+  | 'failed-runs'
+  | 'jobs';
 
 export interface Finding {
   kind: FindingKind;
@@ -16,6 +23,7 @@ const MAX_LINE = 998;
 const SAFE_LINE = 900;
 
 const TITLES: Record<FindingKind, string> = {
+  freshness: 'Missed freshness target',
   late: 'Late sources',
   drop: 'Records found dropped',
   'unknown-fields': 'Unknown fields',
@@ -23,7 +31,7 @@ const TITLES: Record<FindingKind, string> = {
   'failed-runs': 'Failed runs',
   jobs: 'E2B jobs',
 };
-const ORDER: FindingKind[] = ['late', 'failed-runs', 'jobs', 'drop', 'unknown-fields', 'budget'];
+const ORDER: FindingKind[] = ['freshness', 'late', 'failed-runs', 'jobs', 'drop', 'unknown-fields', 'budget'];
 
 /** Printable ASCII on one line: the message goes out as plain text without a transfer encoding. */
 function clean(s: string): string {

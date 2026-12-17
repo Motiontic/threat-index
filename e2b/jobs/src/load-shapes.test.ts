@@ -422,6 +422,45 @@ describe('change-item', () => {
     expect(Number(logs.find((l) => l.msg === 'parsed')?.extra?.records)).toBeGreaterThan(0);
   });
 
+  it('an item over the size limit is skipped on record, not failed (Red Hat kernel VEX, 17 Dec 2026)', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    await request(api, { cursor: pair('2026-11-23T22:07:53+00:00', '2023/cve-2023-38545.json') });
+    const big = () =>
+      new Response('x', {
+        headers: { 'content-type': 'application/json', 'content-length': String(33 * 2 ** 20) },
+      });
+    await bigFile(job({ kind: 'big-file', sourceId: 'red-hat', url: itemUrl }), ctx, {
+      ...base,
+      fetch: redHatFetch({ [itemUrl]: big }).fetch,
+    });
+    expect(logs.find((l) => l.msg === 'documents parsed')?.extra).toMatchObject({
+      documents: 0,
+      oversize: 1,
+    });
+    const skipped = JSON.parse(new TextDecoder().decode(api.store.get(`jobs/${JOB_ID}/skipped.json`))) as {
+      count: number;
+      refs: string[];
+    };
+    expect(skipped).toMatchObject({ count: 1, refs: ['2023/cve-2023-38545.json'] });
+    expect(api.store.has(inboxManifestKey(JOB_ID))).toBe(true);
+  });
+
+  it('a 13 MB item (under the 32 MiB limit) is parsed', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    await request(api, { cursor: pair('2026-11-23T22:07:53+00:00', '2023/cve-2023-38545.json') });
+    const padded = JSON.stringify({ ...JSON.parse(csaf), pad: 'x'.repeat(13 * 10 ** 6) });
+    await bigFile(job({ kind: 'big-file', sourceId: 'red-hat', url: itemUrl }), ctx, {
+      ...base,
+      fetch: redHatFetch({ [itemUrl]: () => new Response(padded) }).fetch,
+    });
+    expect(logs.find((l) => l.msg === 'documents parsed')?.extra).toMatchObject({
+      documents: 1,
+      oversize: 0,
+    });
+  });
+
   it('fails without a cursor pair', async () => {
     const api = fakeApi();
     await expect(

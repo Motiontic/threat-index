@@ -642,3 +642,20 @@ describe('(new_advisory)', () => {
     expect(rows.some((x) => x.table === 'changes')).toBe(false);
   });
 });
+
+it('(pkg) a batch with more rows than V8 takes as call arguments still links (Ubuntu-sized)', async () => {
+  // 1,300 records x 100 affected = 130,000 `affected` rows; a `push(...rows)` of that many throws
+  // "Maximum call stack size exceeded" (the Ubuntu big-file failure on staging, 17 Dec 2026).
+  const f = makeFake();
+  const affected = Array.from({ length: 100 }, (_, i) => ({
+    ecosystem: 'Ubuntu:24.04:LTS',
+    name: `pkg-${i}`,
+    rangeType: 'ECOSYSTEM' as const,
+    fixed: '1.0',
+  }));
+  const records = Array.from({ length: 1300 }, (_, i) =>
+    pkgRec({ sourceId: `UBUNTU-CVE-2026-${String(i).padStart(5, '0')}`, affected, source: 'ubuntu' }),
+  );
+  const out = await link(records, f.deps);
+  expect(out.rows.filter((x) => x.table === 'affected').length).toBeGreaterThan(120_000);
+}, 60_000);

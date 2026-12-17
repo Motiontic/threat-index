@@ -315,3 +315,15 @@ describe('githubUsage', () => {
     expect((await githubUsage(db, new Date(MIDNIGHT))).stop).toBeNull();
   });
 });
+
+describe('githubStopFor host', () => {
+  it('names the host that answered in the stop reason (staging stopped on an unnamed 429, 17 Dec 2026)', () => {
+    const now = new Date('2026-12-17T00:00:26Z');
+    expect(githubStopFor(429, new Headers(), now, undefined, 'raw.githubusercontent.com')).toEqual({
+      until: '2026-12-18T00:00:00.000Z',
+      reason: 'status 429 from raw.githubusercontent.com',
+    });
+    expect(githubStopFor(429, new Headers(), now)?.reason).toBe('status 429');
+    expect(githubStopFor(429, new Headers(), now, undefined, 'bad host\n')?.reason).toBe('status 429');
+  });
+});

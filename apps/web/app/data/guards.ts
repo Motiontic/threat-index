@@ -163,6 +163,8 @@ export function guardIndexLetter(value: unknown): IndexLetterResponse {
 const LICENCES = ['on', 'ask', 'wait', 'link'] as const;
 const DISPLAYS = ['full', 'link', 'hidden'] as const;
 
+const HEALTH_STATES = ['live', 'behind', 'failing', 'not-built', 'off'] as const;
+
 export function guardSourceStatus(value: unknown): SourceStatus {
   const o = obj(value, 'source');
   const licence = str(o, 'licence', 'source');
@@ -181,6 +183,11 @@ export function guardSourceStatus(value: unknown): SourceStatus {
   };
   put(out, 'lastSuccess', optStr(o, 'lastSuccess', 'source'));
   put(out, 'lastRunStatus', optStr(o, 'lastRunStatus', 'source'));
+  const health = optStr(o, 'health', 'source');
+  if (health !== undefined && !(HEALTH_STATES as readonly string[]).includes(health))
+    throw new GuardError('source.health: unknown');
+  put(out, 'health', health as SourceStatus['health']);
+  put(out, 'freshnessTargetHours', optNum(o, 'freshnessTargetHours', 'source'));
   return out;
 }
 

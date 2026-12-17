@@ -6,6 +6,7 @@ import type { SourceStatus } from '../data/types';
 import { formatDate } from '../lib/format';
 import { buildMeta, pageTitle } from '../lib/seo';
 import { siteOrigin } from '../lib/site.server';
+import { liveSourcesText, sourceCounts } from '../lib/source-counts';
 import type { Route } from './+types/sources';
 
 type LicenceFilter = SourceStatus['licence'];
@@ -33,6 +34,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     sample: site.mode === 'fixtures',
     status,
     counts,
+    live: sourceCounts(sources),
     rows: status ? sources.filter((s) => s.licence === status) : sources,
   };
 }
@@ -45,6 +47,11 @@ export function meta({ loaderData }: Route.MetaArgs) {
     path: '/sources',
     origin: loaderData.origin,
   });
+}
+
+/** `6 h` or `14 days`. */
+function targetText(hours: number): string {
+  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
 }
 
 /** `7 Apr 2025, 09:00 UTC` */
@@ -61,6 +68,30 @@ const STATUS_LABEL: Record<LicenceFilter, string> = {
   wait: 'Off until written OK',
   link: 'Link-only until OK',
 };
+type Health = NonNullable<SourceStatus['health']>;
+/** What the source does now, from its runs and jobs (packages/core/src/source-health.ts). */
+const HEALTH_LABEL: Record<Health, string> = {
+  live: 'Live',
+  behind: 'Behind its target',
+  failing: 'Failing',
+  'not-built': 'Not built yet',
+  off: 'Off until written OK',
+};
+const HEALTH_TONE: Record<Health, string> = {
+  live: 'chip chip-ok',
+  behind: 'chip chip-warn',
+  failing: 'chip chip-bad',
+  'not-built': 'chip',
+  off: 'chip',
+};
+
+/** Last success, or why there is none: a source that is not built yet never shows a bare "Never". */
+function lastSuccessText(r: SourceStatus): string {
+  if (r.health === 'not-built') return 'Not built yet';
+  if (r.health === 'off' && !r.lastSuccess) return 'Not ingested';
+  return formatDateTime(r.lastSuccess);
+}
+
 const STATUS_TONE: Record<LicenceFilter, string> = {
   on: 'chip chip-ok',
   ask: 'chip chip-warn',
@@ -69,7 +100,7 @@ const STATUS_TONE: Record<LicenceFilter, string> = {
 };
 
 export default function Sources({ loaderData }: Route.ComponentProps) {
-  const { status, counts, rows, sample } = loaderData;
+  const { status, counts, rows, sample, live } = loaderData;
   const filters: { key: LicenceFilter | null; label: string; count: number }[] = [
     { key: null, label: 'All', count: counts.all },
     { key: 'on', label: STATUS_LABEL.on, count: counts.on },
@@ -85,6 +116,14 @@ export default function Sources({ loaderData }: Route.ComponentProps) {
           {rows.length} of {counts.all} sources.{sample ? ' Last-success times are samples.' : ''}
         </span>
       </div>
+      {live ? (
+        <p>
+          {`${liveSourcesText(live)}.`}
+          {live.behind + live.failing > 0
+            ? ` ${live.behind} behind their freshness target, ${live.failing} failing.`
+            : ''}
+        </p>
+      ) : null}
       <nav className="filter-bar" aria-label="Filter by licence status">
         {filters.map((f) => (
           <Link
@@ -104,8 +143,9 @@ export default function Sources({ loaderData }: Route.ComponentProps) {
           'What it gives',
           'Way in',
           'Cadence',
+          'Status',
           sample ? 'Last success (sample)' : 'Last success',
-          'Last run',
+          'Freshness target',
           'Licence',
         ]}
       >
@@ -115,8 +155,13 @@ export default function Sources({ loaderData }: Route.ComponentProps) {
             <td>{r.gives}</td>
             <td>{WAY_IN[r.pattern] ?? r.pattern}</td>
             <td className="mono">{r.cadence}</td>
-            <td className="num">{formatDateTime(r.lastSuccess)}</td>
-            <td>{r.lastRunStatus ?? ''}</td>
+            <td>{r.health ? <span className={HEALTH_TONE[r.health]}>{HEALTH_LABEL[r.health]}</span> : ''}</td>
+            <td className="num">{lastSuccessText(r)}</td>
+            <td className="num">
+              {r.freshnessTargetHours && r.health !== 'not-built' && r.health !== 'off'
+                ? targetText(r.freshnessTargetHours)
+                : ''}
+            </td>
             <td>
               <span className={STATUS_TONE[r.licence]}>{STATUS_LABEL[r.licence]}</span>
             </td>

@@ -53,7 +53,7 @@ const homeHtml = (home: HomeResponse | null, mcp = false) =>
   render(
     <Home
       {...({
-        loaderData: { origin: 'https://x.test', home, sourceCount: 55, mcp },
+        loaderData: { origin: 'https://x.test', home, sources: null, mcp },
       } as unknown as ComponentProps<typeof Home>)}
     />,
   );
@@ -81,6 +81,20 @@ describe('home page', () => {
     expect(html).toMatch(/href="\/search\?sig=kev"[^>]*>See all/);
     expect(html).toMatch(/href="\/breaches"[^>]*>See all/);
     expect(html).toContain('CISA KEV');
+  });
+
+  it('names the live and coming counts from source health, not the registry total', async () => {
+    const loaderData = await homeLoader({
+      request: new Request('https://x.test/'),
+    } as Parameters<typeof homeLoader>[0]);
+    const { sources } = (await site().sources()) as { sources: { health?: string }[] };
+    const live = sources.filter((s) => s.health === 'live').length;
+    const coming = sources.filter((s) => s.health === 'not-built' || s.health === 'off').length;
+    expect(live).toBeGreaterThan(0);
+    expect(live).toBeLessThan(sources.length);
+    const html = render(<Home {...({ loaderData } as unknown as ComponentProps<typeof Home>)} />);
+    expect(html).toContain(`Updated every 3 hours from ${live} live public sources, ${coming} more coming`);
+    expect(html).not.toContain(`from ${sources.length} public sources`);
   });
 
   it('leaves out panels with no items and marks zero tiles', () => {
@@ -122,7 +136,8 @@ describe('home page', () => {
   it('still renders the hero and search when the API is down', () => {
     const html = homeHtml(null);
     expect(html).toContain('as it happens.');
-    expect(html).toContain('Updated every 3 hours from 55 public sources');
+    expect(html).toContain('Updated every 3 hours from public sources');
+    expect(html).not.toMatch(/\d+ public sources/);
     expect(html).not.toContain('tile-count');
     expect(html).toContain('Browse by type');
   });

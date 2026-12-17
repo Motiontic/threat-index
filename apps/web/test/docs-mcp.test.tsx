@@ -103,7 +103,7 @@ describe('/docs/mcp page', () => {
   it('is linked from the footer', () => {
     const f = renderToString(
       <StaticRouter location="/">
-        <Footer sourceCount={1} />
+        <Footer />
       </StaticRouter>,
     ).replace(/ data-discover="true"/g, '');
     expect(f).toContain('<a href="/docs/mcp">For coding agents</a>');

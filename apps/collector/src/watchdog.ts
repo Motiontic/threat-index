@@ -3,6 +3,13 @@ import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
 import { githubUsage } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
 import { readSourceSettings, UNKNOWN_FIELDS_PREFIX } from '@ti/core/settings';
+import {
+  type HealthJobRow,
+  type HealthRunRow,
+  healthForAll,
+  healthInputs,
+  SOURCE_HEALTH_QUERIES,
+} from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
 import type { Env } from './env';
 import { CADENCE_MS } from './planner';
@@ -28,6 +35,7 @@ const ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+$/;
 export async function runWatchdog(env: Env, deps: WatchdogDeps): Promise<Finding[]> {
   const now = deps.now();
   const findings = [
+    ...(await missedTargets(env, now)),
     ...(await lateSources(env, now)),
     ...(await droppedSources(env, now)),
     ...(await unknownFields(env, now)),
@@ -38,6 +46,39 @@ export async function runWatchdog(env: Env, deps: WatchdogDeps): Promise<Finding
   ];
   await sendReport(env, findings, deps);
   return findings;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Sources that are `failing` or `behind` their freshness target (packages/core/src/source-health.ts): the same
+ * rule /sources and /ops show. Not-built and off sources are not listed here.
+ */
+async function missedTargets(env: Env, now: Date): Promise<Finding[]> {
+  const ids = SOURCES.map((s) => s.id);
+  const [overrides, runs, jobs] = await Promise.all([
+    readSourceSettings(env.SETTINGS, ids),
+    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.runs).all<HealthRunRow>(),
+    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.jobs).all<HealthJobRow>(),
+  ]);
+  const health = healthForAll(
+    SOURCES.map((s) => ({ id: s.id, cadence: s.cadence, licence: s.licence, built: Boolean(s.pull) })),
+    healthInputs(runs.results, jobs.results),
+    overrides,
+    now,
+  );
+  const out: Finding[] = [];
+  for (const s of SOURCES) {
+    const h = health.get(s.id);
+    if (!h || (h.state !== 'failing' && h.state !== 'behind')) continue;
+    const lag = h.lagMs === null ? 'never synced' : `last sync ${Math.round(h.lagMs / HOUR_MS)} h ago`;
+    out.push({
+      kind: 'freshness',
+      subject: s.id,
+      detail: `${h.state}: ${lag}, target ${Math.round(h.targetMs / HOUR_MS)} h. ${h.reason}`,
+    });
+  }
+  return out;
 }
 
 async function lateSources(env: Env, now: Date): Promise<Finding[]> {

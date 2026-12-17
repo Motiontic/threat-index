@@ -60,8 +60,8 @@ export function isGithubUrl(url: string): boolean {
 export interface GithubGuard {
   /** False means the request must not be sent. */
   reserve(now: Date): Promise<boolean>;
-  /** `body` is a short piece of an error response's body, when one was read. */
-  record(status: number, headers: Headers, now: Date, body?: string): Promise<void>;
+  /** `body` is a short piece of an error response's body, when one was read; `host` the host that answered. */
+  record(status: number, headers: Headers, now: Date, body?: string, host?: string): Promise<void>;
 }
 
 export interface GithubStop {
@@ -99,7 +99,21 @@ function retryAfterUntil(headers: Headers, now: Date): Date | null {
  * Whether this response stops GitHub requests, and until when. Pure: http.ts uses it for the per-process stop
  * and `recordGithubResponse` for the shared one. The latest `until` of the rules that apply wins.
  */
-export function githubStopFor(status: number, headers: Headers, now: Date, body?: string): GithubStop | null {
+export function githubStopFor(
+  status: number,
+  headers: Headers,
+  now: Date,
+  body?: string,
+  host?: string,
+): GithubStop | null {
+  const stop = stopFor(status, headers, now, body);
+  // The host goes into the stored reason so /ops and the watchdog say which GitHub host answered.
+  return stop && host && /^[a-z0-9.-]{1,100}$/.test(host)
+    ? { ...stop, reason: `${stop.reason} from ${host}` }
+    : stop;
+}
+
+function stopFor(status: number, headers: Headers, now: Date, body?: string): GithubStop | null {
   const found: { until: Date; reason: string }[] = [];
   if (status === 403 || status === 429)
     found.push({ until: nextUtcMidnight(now), reason: `status ${status}` });
@@ -174,6 +188,7 @@ export async function recordGithubResponse(
   headers: Headers,
   now: Date = new Date(),
   body?: string,
+  host?: string,
 ): Promise<GithubStop | null> {
   const stmts: D1PreparedStatement[] = [];
   const remaining = intHeader(headers, 'x-ratelimit-remaining');
@@ -189,7 +204,7 @@ export async function recordGithubResponse(
         .bind(utcHour(now), remaining, limit),
     );
   }
-  const stop = githubStopFor(status, headers, now, body);
+  const stop = githubStopFor(status, headers, now, body, host);
   if (stop) {
     stmts.push(
       db
@@ -209,8 +224,8 @@ export async function recordGithubResponse(
 export function githubGuardFor(db: D1Database): GithubGuard {
   return {
     reserve: (now) => reserveGithub(db, now),
-    record: async (status, headers, now, body) => {
-      await recordGithubResponse(db, status, headers, now, body);
+    record: async (status, headers, now, body, host) => {
+      await recordGithubResponse(db, status, headers, now, body, host);
     },
   };
 }

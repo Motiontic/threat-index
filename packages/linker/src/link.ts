@@ -409,12 +409,17 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
 
   const adpRows = vulnrichmentRows(vulnrichment, at);
 
+  // No `push(...xs)`: a spread passes every element as an argument, and over ~110,000 of them V8 throws
+  // "Maximum call stack size exceeded". A 5,000-record Ubuntu batch in the E2B job gives ~275,000 rows.
   const rows: InboxRow[] = [];
+  const append = (xs: readonly InboxRow[]) => {
+    for (const x of xs) rows.push(x);
+  };
   for (const table of ROW_ORDER) {
-    if (table === 'changes') rows.push(...packageRows);
-    if (table === 'vulns') rows.push(...vulnDeletes);
-    rows.push(...buckets[table].sort((a, b) => a.idx - b.idx).map((b) => b.row)); // stable
-    if (table === 'vulns') rows.push(...adpRows);
+    if (table === 'changes') append(packageRows);
+    if (table === 'vulns') append(vulnDeletes);
+    append(buckets[table].sort((a, b) => a.idx - b.idx).map((b) => b.row)); // stable
+    if (table === 'vulns') append(adpRows);
   }
   return { rows, docs: [...docHubs].sort(), skipped, ...(newAdvisories > 0 ? { newAdvisories } : {}) };
 }

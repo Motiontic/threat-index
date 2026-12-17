@@ -257,17 +257,26 @@ async function githubBefore(ctx: PatternContext): Promise<void> {
 }
 
 /** After a GitHub response: records it, sets the per-process stop, and fails on a 403/429 (never retried). */
-async function githubAfter(ctx: PatternContext, res: Response): Promise<void> {
+function hostOf(url: string): string | undefined {
+  try {
+    return url ? new URL(url).hostname.toLowerCase() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function githubAfter(ctx: PatternContext, res: Response, url?: string): Promise<void> {
   const status = res.status;
   let body: string | undefined;
   if (status >= 400 && status < 500 && res.body)
     body = (await readBody(res.body, GITHUB_ERROR_PEEK_BYTES, true)).text;
   const now = ctx.now();
-  const stop = githubStopFor(status, res.headers, now, body);
+  const host = hostOf(res.url || url || '');
+  const stop = githubStopFor(status, res.headers, now, body, host);
   if (stop && (!GITHUB.stop || stop.until > GITHUB.stop.until)) GITHUB.stop = stop;
   if (ctx.githubGuard) {
     try {
-      await ctx.githubGuard.record(status, res.headers, now, body);
+      await ctx.githubGuard.record(status, res.headers, now, body, host);
     } catch {
       // The per-process stop above still holds; the shared one is lost for this response.
       ctx.log('github guard: record failed', { status });
@@ -361,7 +370,7 @@ async function once(
         throw abortOrNetwork(cause);
       }
       status = res.status;
-      if (github) await githubAfter(ctx, res);
+      if (github) await githubAfter(ctx, res, url);
 
       if (status >= 300 && status < 400 && status !== 304) {
         const loc = res.headers.get('location');

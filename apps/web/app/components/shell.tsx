@@ -363,14 +363,11 @@ function FooterAccountLink() {
 }
 
 /** One quiet line: the credit, the licence and the links. */
-export function Footer({ sourceCount }: { sourceCount: number | null }) {
+export function Footer() {
   return (
     <footer className="sitefoot">
       <p>
-        <Link to="/sources">
-          {sourceCount === null ? 'Data from public sources' : `Data from ${sourceCount} public sources`},
-          credited on every page.
-        </Link>{' '}
+        <Link to="/sources">Data from public sources (see which are live), credited on every page.</Link>{' '}
         {NVD_NOTICE} {PRODUCT_INTRO}. Code under Apache-2.0;{' '}
         <a href={`${REPO}/blob/main/DATA_LICENSES.md`}>each source’s data keeps its own licence</a>.
       </p>
@@ -500,7 +497,7 @@ export function Shell({
             {children}
           </div>
         </main>
-        <Footer sourceCount={sourceCount} />
+        <Footer />
       </div>
       <Palette open={paletteOpen} onClose={closePalette} />
     </>

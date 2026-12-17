@@ -25,7 +25,7 @@ import {
   readPair,
 } from '../lib/changelist.ts';
 import { download } from '../lib/download.ts';
-import { fetchDocument, readTextLimited } from '../lib/http.ts';
+import { fetchDocument, MAX_DOC_BYTES, readTextLimited } from '../lib/http.ts';
 import { writeInbox } from '../lib/inbox.ts';
 import { lakeObjectKey, writeLakePart } from '../lib/lake.ts';
 import { mapLimited } from '../lib/pool.ts';
@@ -387,6 +387,9 @@ export async function runLoad(
       const target = readPair(req.cursor?.value);
       const docs = documentParser(parser);
       let oversize = 0;
+      // Refs of documents over MAX_DOC_BYTES. They are skipped (the cursor moves past them) and written to
+      // `jobs/<id>/skipped.json`, so the gap is on record instead of stopping the source for good.
+      let oversizeRefs: string[] = [];
 
       if (shape === 'changelist') {
         const cfg = source.pull?.changelist;
@@ -411,13 +414,17 @@ export async function runLoad(
         });
         const out = await fetchItems(cfg, lines, { ...net, now }, (item) => docs.feed(item));
         oversize = out.oversize;
+        oversizeRefs = out.oversizeRefs;
       } else if (shape === 'change-item') {
         const cfg = source.pull?.changelist;
         if (!cfg) throw new Error(`source ${source.id} has no changelist config`);
         if (!target) throw new Error('change-item needs a [time, ref] cursor in the request');
         const item = await fetchItem({ itemUrl: url }, { time: target[0], ref: target[1] }, net);
         if (item) docs.feed(item);
-        else oversize = 1;
+        else {
+          oversize = 1;
+          oversizeRefs = [target[1]];
+        }
       } else if (shape === 'archive') {
         const git = source.pull?.git;
         if (!git) throw new Error(`source ${source.id} has no git config`);
@@ -465,13 +472,29 @@ export async function runLoad(
         if (!path) throw new Error('unexpected git file URL');
         const res = (await fetchDocument(url, net)) as Response;
         const text = await readTextLimited(res);
-        if (text === null) oversize = 1;
-        else docs.feed({ path, status: 'modified', text });
+        if (text === null) {
+          oversize = 1;
+          oversizeRefs = [path];
+        } else docs.feed({ path, status: 'modified', text });
       }
 
       const stats = docs.stats();
       ctx.log('documents parsed', { documents: stats.docs, failed: stats.failed, oversize });
-      if (stats.docs === 0 && oversize > 0) throw new Error('every document was over the size limit');
+      if (oversize > 0) {
+        // Until 17 Dec 2026 a job whose every document was over the limit threw, the cursor never moved, and
+        // the source retried the same documents every run (Red Hat on staging). Skipped now, on record.
+        ctx.log('oversize documents skipped', { oversize, refs: oversizeRefs.slice(0, 20) });
+        await ctx.api.putObject(
+          `${jobPrefix(job.id)}skipped.json`,
+          JSON.stringify({
+            reason: 'over the size limit',
+            maxBytes: MAX_DOC_BYTES,
+            count: oversize,
+            refs: oversizeRefs,
+          }),
+          'application/json',
+        );
+      }
       docs.finish();
       const rest = docs.drain();
       for (let i = 0; i < rest.length; i += BATCH) await processBatch(rest.slice(i, i + BATCH));
