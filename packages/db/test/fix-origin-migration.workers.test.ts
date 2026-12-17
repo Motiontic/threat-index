@@ -39,7 +39,9 @@ describe('advisories 0007_fix_origin', () => {
   it('grades the stored rows, deletes short SHAs and enforces its CHECKs', async () => {
     // Put fix_commits back as 0006 made it (the setup has applied everything), with #80-style rows in it.
     await db.prepare('DROP TABLE fix_commits').run();
-    await run(queriesOf('0006').filter((q) => /CREATE\s+TABLE\s+fix_commits\b|\bON\s+fix_commits\s*\(/.test(q)));
+    await run(
+      queriesOf('0006').filter((q) => /CREATE\s+TABLE\s+fix_commits\b|\bON\s+fix_commits\s*\(/.test(q)),
+    );
     await insert('CVE-1', SHA('a'), SHA('a'), null, 'high', ev(['github-advisory-db', 'GHSA-1', 'ref_fix']));
     await insert('CVE-2', SHA('b'), SHA('b'), null, 'high', ev(['osv', 'OSV-2024-12', 'git_range']));
     await insert(
