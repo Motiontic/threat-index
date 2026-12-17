@@ -54,10 +54,18 @@ moves, while `/sources` still shows "On".
 
 ## Testing
 
-- `pnpm build` from the repo root: 2,084 passed, 2 skipped, **1 failed** (`$E/pnpm-build-5.log`).
-  - The failure is `e2b/jobs/src/launch.test.ts › a real out-of-memory abort under a small heap is reported as such` (SIGABRT instead of "(out of memory)").
-  - It also fails on `main` `1caa4a7` in the root checkout: `npx vitest run e2b/jobs/src/launch.test.ts`, 1 failed / 15 passed (`$E/launch-test-main.log`).
-  - Not touched by this branch.
+- `pnpm build` from the repo root, rebased on `main` `15cab93`: 2,088 passed, 2 skipped, 0 failed. The earlier
+  Mac-only `launch.test.ts` out-of-memory failure is fixed on `main` by #85.
+- **Witness CI** (`make ci`): the first build, MTI-3, failed 2 tests. Both are fixed at the cause and no test was changed:
+  - `apps/api test/public-api.workers.test.ts › 8. sources` (`lastSuccess` undefined). This branch had taken
+    `lastSuccess` and `lastRunStatus` from the 200-day health window, so a source whose last success is older
+    than that lost the field. That was not intended: both fields are the public contract (MCP, docs) and are
+    again read all time, with the same queries as `main`. Only `health` and `freshnessTargetHours` use the window.
+  - `e2b/jobs/src/load-shapes.test.ts › archive first load` (a new `job-*` directory in the temp directory).
+    Test files run at the same time in separate workers and shared one temp directory, so the check saw
+    another file's job scratch directory while it was still in use. `test/setup/tmpdir.ts` (a vitest
+    `setupFiles` entry) now gives each test file its own temp directory. The assertion is unchanged and
+    still catches a scratch directory this load leaves behind.
 - New tests:
   - `link()` over 120,000 rows (`packages/linker/src/link.test.ts`). It fails on the old code with "RangeError: Maximum call stack size exceeded" and passes with the fix.
   - OpenSSF placeholders, 4 cases (`packages/parsers/test/osv-malicious-placeholder.test.ts`).
@@ -94,6 +102,7 @@ moves, while `/sources` still shows "On".
 - `apps/web/test/footer.test.tsx`: expects the new footer copy, plus a new assertion that no `\d+ public sources` remains.
 - `apps/web/test/home.test.tsx`: loader data gains `sources: null`; hero copy is "Updated every 3 hours from public sources" when there is no health. Adds a test for the computed count.
 - `apps/web/test/docs-all.test.tsx`, `docs-mcp.test.tsx`, `privacy.test.tsx`: `<Footer sourceCount={1} />` → `<Footer />` (the prop was removed; type fix only).
+- `vitest.config.ts`: adds `setupFiles: ['./test/setup/tmpdir.ts']`, a per-test-file temp directory (see Testing). Test isolation only; no gate or threshold changed.
 - No assertion was loosened and no threshold or gate was changed.
 
 ## Measured numbers (before the fix; production unless noted)
