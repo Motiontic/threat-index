@@ -175,7 +175,7 @@ export interface SourceStatus {
   /** Latest successful sync: a run that ended ok/unchanged, or a completed E2B load job (source-health.ts). */
   lastSuccess?: string;
   lastRunStatus?: string;
-  /** live, behind, failing, not-built or off (source-health.ts). */
+  /** live, behind, failing, not-built, off or paused (source-health.ts). */
   health?: SourceHealthState;
   /** The longest the source may go without a successful sync. */
   freshnessTargetHours?: number;

@@ -76,6 +76,7 @@ const HEALTH_LABEL: Record<Health, string> = {
   failing: 'Failing',
   'not-built': 'Not built yet',
   off: 'Off until written OK',
+  paused: 'Paused',
 };
 const HEALTH_TONE: Record<Health, string> = {
   live: 'chip chip-ok',
@@ -83,6 +84,7 @@ const HEALTH_TONE: Record<Health, string> = {
   failing: 'chip chip-bad',
   'not-built': 'chip',
   off: 'chip',
+  paused: 'chip chip-warn',
 };
 
 /** Last success, or why there is none: a source that is not built yet never shows a bare "Never". */
@@ -158,7 +160,10 @@ export default function Sources({ loaderData }: Route.ComponentProps) {
             <td>{r.health ? <span className={HEALTH_TONE[r.health]}>{HEALTH_LABEL[r.health]}</span> : ''}</td>
             <td className="num">{lastSuccessText(r)}</td>
             <td className="num">
-              {r.freshnessTargetHours && r.health !== 'not-built' && r.health !== 'off'
+              {r.freshnessTargetHours &&
+              r.health !== 'not-built' &&
+              r.health !== 'off' &&
+              r.health !== 'paused'
                 ? targetText(r.freshnessTargetHours)
                 : ''}
             </td>

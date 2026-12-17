@@ -6,6 +6,7 @@ export interface SourceCounts {
   live: number;
   behind: number;
   failing: number;
+  paused: number;
   coming: number;
 }
 

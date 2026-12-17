@@ -2,12 +2,14 @@ import { EmailMessage } from 'cloudflare:email';
 import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
 import { githubUsage } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
+import { jobPrefix } from '@ti/core/r2-keys';
 import { readSourceSettings, UNKNOWN_FIELDS_PREFIX } from '@ti/core/settings';
 import {
   type HealthJobRow,
   type HealthRunRow,
   healthForAll,
   healthInputs,
+  healthSince,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -43,6 +45,7 @@ export async function runWatchdog(env: Env, deps: WatchdogDeps): Promise<Finding
     ...(await githubUse(env, now)),
     ...(await failedRuns(env, now)),
     ...(await stuckJobs(env, now)),
+    ...(await skippedDocuments(env, now)),
   ];
   await sendReport(env, findings, deps);
   return findings;
@@ -52,14 +55,14 @@ const HOUR_MS = 3_600_000;
 
 /**
  * Sources that are `failing` or `behind` their freshness target (packages/core/src/source-health.ts): the same
- * rule /sources and /ops show. Not-built and off sources are not listed here.
+ * rule /sources and /ops show. Not-built, off and paused sources are not listed here.
  */
 async function missedTargets(env: Env, now: Date): Promise<Finding[]> {
   const ids = SOURCES.map((s) => s.id);
   const [overrides, runs, jobs] = await Promise.all([
     readSourceSettings(env.SETTINGS, ids),
-    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.runs).all<HealthRunRow>(),
-    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.jobs).all<HealthJobRow>(),
+    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.runs).bind(healthSince(now)).all<HealthRunRow>(),
+    env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.jobs).bind(healthSince(now)).all<HealthJobRow>(),
   ]);
   const health = healthForAll(
     SOURCES.map((s) => ({ id: s.id, cadence: s.cadence, licence: s.licence, built: Boolean(s.pull) })),
@@ -87,10 +90,14 @@ async function lateSources(env: Env, now: Date): Promise<Finding[]> {
     SOURCES.map((s) => s.id),
   );
   const res = await env.DB_CONTROL.prepare(
-    `SELECT source_id,
-       MAX(CASE WHEN status IN ('ok', 'unchanged', 'heavy') THEN started_at END) AS last_success,
-       MIN(started_at) AS first_run
-     FROM runs GROUP BY source_id`,
+    // A run that hands off to E2B ends `heavy`; the work succeeded only when its load job completed.
+    `SELECT source_id, MAX(ok_at) AS last_success, MIN(at) AS first_run FROM (
+       SELECT source_id, CASE WHEN status IN ('ok', 'unchanged') THEN started_at END AS ok_at, started_at AS at
+         FROM runs
+       UNION ALL
+       SELECT source_id, CASE WHEN status = 'complete' THEN finished_at END, created_at
+         FROM jobs WHERE source_id IS NOT NULL AND kind IN ('first-load', 'big-file')
+     ) GROUP BY source_id`,
   ).all<{ source_id: string; last_success: string | null; first_run: string }>();
   const rows = new Map(res.results.map((r) => [r.source_id, r]));
   const out: Finding[] = [];
@@ -262,6 +269,45 @@ async function stuckJobs(env: Env, now: Date): Promise<Finding[]> {
     subject: j.id,
     detail: `${j.kind}${j.source_id ? ` for ${j.source_id}` : ''} is ${j.status} (created ${j.created_at})${j.error ? `: ${j.error}` : ''}`,
   }));
+}
+
+/** How many completed load jobs a watchdog run checks for skipped documents. */
+const MAX_SKIP_CHECKS = 100;
+
+/**
+ * Documents a load job skipped for being over the size limit (e2b/jobs first-load writes `skipped.json`). The
+ * job completes so the rest of the source loads; this finding is how those documents stay visible.
+ */
+async function skippedDocuments(env: Env, now: Date): Promise<Finding[]> {
+  const since = new Date(now.getTime() - DAY).toISOString();
+  const res = await env.DB_CONTROL.prepare(
+    `SELECT id, source_id FROM jobs
+     WHERE status = 'complete' AND kind IN ('first-load', 'big-file') AND finished_at >= ?1
+     ORDER BY finished_at DESC LIMIT ?2`,
+  )
+    .bind(since, MAX_SKIP_CHECKS)
+    .all<{ id: string; source_id: string | null }>();
+  const out: Finding[] = [];
+  for (const j of res.results) {
+    const obj = await env.BUCKET.get(`${jobPrefix(j.id)}skipped.json`);
+    if (!obj) continue;
+    let count = 0;
+    let refs: string[] = [];
+    try {
+      const body = (await obj.json()) as { count?: unknown; refs?: unknown };
+      if (typeof body.count === 'number') count = body.count;
+      if (Array.isArray(body.refs))
+        refs = body.refs.filter((r): r is string => typeof r === 'string').slice(0, 5);
+    } catch {
+      // An unreadable file still means documents were skipped.
+    }
+    out.push({
+      kind: 'jobs',
+      subject: j.id,
+      detail: `${j.source_id ?? 'job'} skipped ${count || 'some'} document(s) over the size limit${refs.length ? `: ${refs.join(', ')}` : ''}`,
+    });
+  }
+  return out;
 }
 
 async function sendReport(env: Env, findings: Finding[], deps: WatchdogDeps): Promise<void> {

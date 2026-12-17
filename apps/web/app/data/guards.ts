@@ -163,7 +163,7 @@ export function guardIndexLetter(value: unknown): IndexLetterResponse {
 const LICENCES = ['on', 'ask', 'wait', 'link'] as const;
 const DISPLAYS = ['full', 'link', 'hidden'] as const;
 
-const HEALTH_STATES = ['live', 'behind', 'failing', 'not-built', 'off'] as const;
+const HEALTH_STATES = ['live', 'behind', 'failing', 'not-built', 'off', 'paused'] as const;
 
 export function guardSourceStatus(value: unknown): SourceStatus {
   const o = obj(value, 'source');

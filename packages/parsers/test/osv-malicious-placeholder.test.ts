@@ -37,4 +37,10 @@ describe('OpenSSF placeholder files', () => {
     });
     expect(out.records.some((r) => 'sourceId' in r && r.sourceId === 'MAL-2026-12345')).toBe(true);
   });
+
+  it('a placeholder path whose document has an allocated id is kept', async () => {
+    const text = JSON.stringify({ ...JSON.parse(placeholder), id: 'MAL-2026-777' });
+    const out = await parse({ path: PATH, status: 'modified', text });
+    expect(out.records.some((r) => 'sourceId' in r && r.sourceId === 'MAL-2026-777')).toBe(true);
+  });
 });

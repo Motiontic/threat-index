@@ -92,7 +92,7 @@ export interface ItemDeps extends FetchDeps {
   now?: () => Date;
 }
 
-/** Fetches one item (a deleted document gives `text: null`), or null when it is over 10 MiB. */
+/** Fetches one item (a deleted document gives `text: null`), or null when it is over MAX_DOC_BYTES (32 MiB). */
 export async function fetchItem(
   cfg: Pick<ChangelistConfig, 'itemUrl'>,
   line: Pick<ListLine, 'ref' | 'time'>,

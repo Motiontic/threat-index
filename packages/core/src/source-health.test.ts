@@ -34,10 +34,12 @@ describe('sourceHealth', () => {
     expect(sourceHealth(src({ built: false }), none, NOW).state).toBe('not-built');
   });
 
-  it('wait and link sources are off; a KV override wins', () => {
+  it('wait and link sources are off; an operator override on an allowed licence is paused', () => {
     expect(sourceHealth(src({ licence: 'wait' }), none, NOW).state).toBe('off');
     expect(sourceHealth(src({ licence: 'link' }), none, NOW).state).toBe('off');
-    expect(sourceHealth(src({ licence: 'on' }), { ...none, ingestOverride: false }, NOW).state).toBe('off');
+    expect(sourceHealth(src({ licence: 'on' }), { ...none, ingestOverride: false }, NOW).state).toBe(
+      'paused',
+    );
   });
 
   it('a heavy run whose job completed counts as a sync (nuclei in production)', () => {
@@ -110,13 +112,34 @@ describe('healthInputs and healthForAll', () => {
     expect(out.get('epss')?.state).toBe('not-built');
   });
 
-  it('healthCounts: coming = not built + off', () => {
-    expect(healthCounts(['live', 'live', 'behind', 'failing', 'not-built', 'off'])).toEqual({
-      total: 6,
+  it('healthCounts: coming = not built + off; paused is neither live nor coming', () => {
+    expect(healthCounts(['live', 'live', 'behind', 'failing', 'not-built', 'off', 'paused'])).toEqual({
+      total: 7,
       live: 2,
       behind: 1,
       failing: 1,
+      paused: 1,
       coming: 2,
     });
+  });
+
+  it('the newer of the run and job decides, whatever the run status', () => {
+    const okRun = { status: 'ok', error: null, startedAt: ago(1) };
+    const failedJob = { status: 'failed', error: 'boom', createdAt: ago(0.5) };
+    // A job started after an ok run (an ops first load) that failed: failing.
+    expect(sourceHealth(src(), { lastSuccess: ago(1), lastRun: okRun, lastJob: failedJob }, NOW).state).toBe(
+      'failing',
+    );
+    // A failed job followed by a newer ok run: the run decides.
+    const oldJob = { ...failedJob, createdAt: ago(2) };
+    expect(sourceHealth(src(), { lastSuccess: ago(1), lastRun: okRun, lastJob: oldJob }, NOW).state).toBe(
+      'live',
+    );
+    // A failed run followed by a newer running job with no success yet: behind, first load in progress.
+    const failedRun = { status: 'failed', error: 'x', startedAt: ago(2) };
+    const running = { status: 'running', error: null, createdAt: ago(1) };
+    const h = sourceHealth(src(), { lastSuccess: null, lastRun: failedRun, lastJob: running }, NOW);
+    expect(h.state).toBe('behind');
+    expect(h.reason).toBe('first load in progress');
   });
 });

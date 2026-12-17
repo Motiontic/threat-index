@@ -18,9 +18,17 @@ const PLACEHOLDER_FILE = /(?:^|\/)MAL-0000-[^/]*\.json$/;
  * cursor for good).
  */
 function isPlaceholder(input: unknown): boolean {
-  if (typeof input !== 'object' || input === null || 'id' in input) return false;
-  const path = (input as { path?: unknown }).path;
-  return typeof path === 'string' && PLACEHOLDER_FILE.test(path);
+  if (typeof input !== 'object' || input === null) return false;
+  const { path, text } = input as { path?: unknown; text?: unknown };
+  if (typeof path !== 'string' || !PLACEHOLDER_FILE.test(path) || typeof text !== 'string') return false;
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return false; // Not JSON: parseOsv reports it.
+  }
+  // Only a document that itself has no id is skipped; one with an id goes through the normal id check.
+  return typeof doc === 'object' && doc !== null && !Array.isArray(doc) && !('id' in doc);
 }
 
 export function parse(input: unknown) {

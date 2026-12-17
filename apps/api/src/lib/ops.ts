@@ -8,6 +8,7 @@ import {
   type HealthRunRow,
   healthForAll,
   healthInputs,
+  healthSince,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -86,8 +87,8 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       db.prepare(
         'SELECT source_id, status, error, MAX(created_at) AS created FROM jobs WHERE source_id IS NOT NULL GROUP BY source_id',
       ),
-      db.prepare(SOURCE_HEALTH_QUERIES.runs),
-      db.prepare(SOURCE_HEALTH_QUERIES.jobs),
+      db.prepare(SOURCE_HEALTH_QUERIES.runs).bind(healthSince(now)),
+      db.prepare(SOURCE_HEALTH_QUERIES.jobs).bind(healthSince(now)),
     ]);
   const emailRow = await env.DB_USERS.prepare('SELECT sent FROM email_log WHERE day = ?1')
     .bind(day)

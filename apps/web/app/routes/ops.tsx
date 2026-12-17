@@ -62,10 +62,18 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
   );
 }
 
-const HEALTH_RANK: Record<string, number> = { failing: 0, behind: 1, live: 2, 'not-built': 3, off: 4 };
+const HEALTH_RANK: Record<string, number> = {
+  failing: 0,
+  behind: 1,
+  paused: 2,
+  live: 3,
+  'not-built': 4,
+  off: 5,
+};
 const HEALTH_TONE: Record<string, 'bad' | 'warn' | 'ok' | undefined> = {
   failing: 'bad',
   behind: 'warn',
+  paused: 'warn',
   live: 'ok',
 };
 
