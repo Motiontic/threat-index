@@ -137,9 +137,10 @@ these rules, because a GitHub ban is very hard to lift:
 2. At most 2 fetches at a time.
 3. Never use the GitHub API, a `.diff` page or a `.patch` page to read a change.
 4. Any GitHub API call that cannot be avoided goes through MTI's GitHub guard (`packages/core/src/github-budget.ts`)
-   or an equivalent with the same limits: one token, at most 1,000 requests an hour, at most 2 connections,
-   stop when 20% of the quota is left, obey `Retry-After`, use ETags.
-5. Stop for the rest of the UTC day on any 403 or 429.
+   or an equivalent with the same limits: one token, at most 4,000 requests an hour across every GitHub host,
+   at most 2 connections, stop every GitHub host when 20% of the token's quota is left, obey `Retry-After`,
+   use ETags.
+5. Stop the host that answered for the rest of the UTC day on any 403 or 429.
 
 ## Licences
 

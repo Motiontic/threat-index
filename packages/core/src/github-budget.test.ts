@@ -71,8 +71,10 @@ class FakeD1 {
     if (sql.startsWith('UPDATE github_budget SET requests = requests + 1')) {
       const [hour, cap, now, host] = a as [string, number, string, string];
       const row = this.hours.get(hour);
-      const hostStop = this.stops.get(host);
-      const stopped = hostStop !== undefined && hostStop.until > now;
+      const stopped = [host, '*'].some((k) => {
+        const s = this.stops.get(k);
+        return s !== undefined && s.until > now;
+      });
       if (!row || row.requests + 1 > cap || stopped) return none;
       row.requests++;
       return one;
@@ -134,11 +136,12 @@ const API = 'api.github.com';
 const RAW = 'raw.githubusercontent.com';
 
 describe('constants and hosts', () => {
-  // protects=the limits the spec fixes (1,000 an hour, 2 in flight, stop below 20%) and the four guarded hosts;
+  // protects=the limits the spec fixes (4,000 an hour since 17 Dec 2026, owner decision; 2 in flight; stop below
+  // 20%) and the four guarded hosts;
   // fails_when=a limit drifts, or a GitHub host is missed, or a look-alike host (github.com.evil.test) is guarded;
   // no_claim=none; every host under github.com and githubusercontent.com is guarded (S2, security review).
   it('fixes the limits and recognises exactly the GitHub hosts', () => {
-    expect([GITHUB_HOURLY_CAP, GITHUB_MAX_IN_FLIGHT, GITHUB_STOP_AT_REMAINING]).toEqual([1000, 2, 0.2]);
+    expect([GITHUB_HOURLY_CAP, GITHUB_MAX_IN_FLIGHT, GITHUB_STOP_AT_REMAINING]).toEqual([4000, 2, 0.2]);
     for (const u of [
       'https://api.github.com/repos/a/b/commits/main',
       'https://github.com/a/b/archive/x.tar.gz',
@@ -166,17 +169,17 @@ describe('constants and hosts', () => {
 });
 
 describe('reserveGithub', () => {
-  // protects=AC14: the hourly cap of 1,000 holds, and a refused reservation is not counted;
-  // fails_when=the 1,001st reservation in one UTC hour passes, or the next hour stays blocked;
+  // protects=AC14: the hourly cap of 4,000 holds, across every host, and a refused reservation is not counted;
+  // fails_when=the 4,001st reservation in one UTC hour passes, or the next hour stays blocked;
   // no_claim=the UPDATE is atomic in real D1 under concurrency (packages/db/test/github-budget.workers.test.ts).
-  it('refuses the 1,001st reservation in an hour, and opens again the next hour', async () => {
+  it('refuses the 4,001st reservation in an hour, and opens again the next hour', async () => {
     const { f, db } = fake();
     for (let i = 0; i < GITHUB_HOURLY_CAP; i++)
       expect(await reserveGithub(db, NOW, i % 2 ? API : RAW)).toBe(true);
     // One cap across every host.
     expect(await reserveGithub(db, NOW, API)).toBe(false);
     expect(await reserveGithub(db, NOW, RAW)).toBe(false);
-    expect(f.hours.get('2026-12-04T10')?.requests).toBe(1000);
+    expect(f.hours.get('2026-12-04T10')?.requests).toBe(4000);
     expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API)).toBe(true);
     expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
   });
@@ -253,8 +256,10 @@ describe('write meter (R4, review)', () => {
 });
 
 describe('recordGithubResponse', () => {
-  // protects=AC14: X-RateLimit-Remaining 900 of 5000 (18%) stops until X-RateLimit-Reset, and the headers are kept;
-  // fails_when=a low remaining count sets no stop, a stop ignores the reset time, or 20.02% stops;
+  // protects=AC14: X-RateLimit-Remaining 900 of 5000 (18%) stops every GitHub host until X-RateLimit-Reset (the
+  // token's budget is shared by api and raw), and the headers are kept;
+  // fails_when=a low remaining count sets no stop, stops only the answering host, ignores the reset time, or
+  // 20.02% stops;
   // no_claim=GitHub's headers are accurate.
   it('stops until X-RateLimit-Reset when remaining is below 20% of the limit', async () => {
     const { f, db } = fake();
@@ -270,7 +275,13 @@ describe('recordGithubResponse', () => {
     });
     expect(f.hours.get('2026-12-04T10')).toMatchObject({ rate_remaining: 900, rate_limit: 5000 });
     expect(await reserveGithub(db, NOW, API)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW)).toBe(false);
+    expect([...f.stops.keys()]).toEqual(['*']);
+    expect(f.stops.get('*')?.reason).toBe(
+      `rate limit remaining 900 of 5000 from ${API} (every GitHub host: they share the token)`,
+    );
     expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'), API)).toBe(true);
+    expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'), RAW)).toBe(true);
 
     const ok = fake();
     const fine = h({
@@ -324,11 +335,22 @@ describe('recordGithubResponse', () => {
       undefined,
       API,
     );
+    // The low remaining count is a stop for every host ('*'), and a shorter stop on the same host does not
+    // replace the day stop either.
+    await recordGithubResponse(
+      db,
+      429,
+      h({ 'retry-after': '60' }),
+      new Date('2026-12-04T10:21:00.000Z'),
+      undefined,
+      API,
+    );
     expect(f.stops.get(API)).toEqual({
       until: MIDNIGHT,
       reason: `status 403 from ${API}`,
       at: NOW.toISOString(),
     });
+    expect(f.stops.get('*')?.until).toBe('2026-12-04T10:47:00.000Z');
   });
 });
 
@@ -346,7 +368,7 @@ describe('githubUsage', () => {
       day: '2026-12-04',
       requestsToday: 50,
       busiestHour: 40,
-      hourlyCap: 1000,
+      hourlyCap: 4000,
       rateRemaining: 4000,
       rateLimit: 5000,
       stop: null,

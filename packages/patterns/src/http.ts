@@ -1,8 +1,10 @@
 import {
+  ALL_GITHUB_HOSTS,
   GITHUB_MAX_IN_FLIGHT,
   type GithubStop,
   githubHostOf,
   githubStopFor,
+  githubStopsFor,
   isGithubUrl,
   namesSecondaryRateLimit,
 } from '@ti/core/github-budget';
@@ -92,10 +94,19 @@ export function resetGithubProcessState(): void {
   GITHUB.stops = new Map();
 }
 
-/** The per-process stop for `host`, if one is active at `now`. */
+/** The per-process stop for `host` (its own, or one for every host), if one is active at `now`. */
 export function githubProcessStop(now: Date, host: string): GithubStop | null {
-  const stop = GITHUB.stops.get(host);
-  return stop && stop.until > now.toISOString() ? stop : null;
+  const at = now.toISOString();
+  for (const key of [host, ALL_GITHUB_HOSTS]) {
+    const stop = GITHUB.stops.get(key);
+    if (stop && stop.until > at) return stop;
+  }
+  return null;
+}
+
+function holdStop(key: string, stop: GithubStop | null): void {
+  const held = GITHUB.stops.get(key);
+  if (stop && (!held || stop.until > held.until)) GITHUB.stops.set(key, stop);
 }
 
 function stateOf(ctx: PatternContext): State {
@@ -274,8 +285,9 @@ async function githubAfter(ctx: PatternContext, res: Response, host: string): Pr
     body = (await readBody(res.body, GITHUB_ERROR_PEEK_BYTES, true)).text;
   const now = ctx.now();
   const stop = githubStopFor(status, res.headers, now, body, host);
-  const held = GITHUB.stops.get(host);
-  if (stop && (!held || stop.until > held.until)) GITHUB.stops.set(host, stop);
+  const stops = githubStopsFor(status, res.headers, now, body, host);
+  holdStop(host, stops.host);
+  holdStop(ALL_GITHUB_HOSTS, stops.all);
   if (ctx.githubGuard) {
     try {
       await ctx.githubGuard.record(status, res.headers, now, body, host);

@@ -120,9 +120,9 @@ describe('GitHub hosts in request()', () => {
     expect(broken.requests).toHaveLength(0);
   });
 
-  // protects=AC14: X-RateLimit-Remaining 900 of 5000 stops GitHub until X-RateLimit-Reset, while the response
-  // that carried it is still returned;
-  // fails_when=the next request is sent before the reset, or stays blocked after it;
+  // protects=AC14: X-RateLimit-Remaining 900 of 5000 stops every GitHub host until X-RateLimit-Reset (the token's
+  // budget is shared by api and raw), while the response that carried it is still returned;
+  // fails_when=the next request to any GitHub host is sent before the reset, or stays blocked after it;
   // no_claim=GitHub's reset time is right.
   it('stops after X-RateLimit-Remaining 900 of 5000 until the reset', async () => {
     const reset = Math.floor(NOW.getTime() / 1000) + 600;
@@ -142,8 +142,16 @@ describe('GitHub hosts in request()', () => {
     expect((await request(h.ctx, API)).text).toBe('a'.repeat(40));
     expect((await failure(request(h.ctx, API))).code).toBe('github-budget');
     expect(h.requests).toHaveLength(1);
-    const later = makeCtx({ source, now: new Date(reset * 1000), routes: [route(API, reply('b'))] });
+    const raw = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    expect((await failure(request(raw.ctx, RAW))).code).toBe('github-budget');
+    expect(raw.requests).toHaveLength(0);
+    const later = makeCtx({
+      source,
+      now: new Date(reset * 1000),
+      routes: [route(API, reply('b')), route(RAW, reply('{}'))],
+    });
     expect((await request(later.ctx, API)).text).toBe('b');
+    expect((await request(later.ctx, RAW)).text).toBe('{}');
   });
 
   // protects=AC14: at most 2 GitHub requests in flight per process; a third waits and is sent once one ends;

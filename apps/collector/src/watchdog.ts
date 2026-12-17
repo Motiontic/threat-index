@@ -211,7 +211,7 @@ async function githubUse(env: Env, now: Date): Promise<Finding[]> {
     out.push({
       kind: 'budget',
       subject: 'GitHub stop',
-      detail: `no requests to ${s.host} until ${s.until} (${s.reason}, set ${s.at}); ${u.requestsToday} GitHub requests today`,
+      detail: `no requests to ${s.host === '*' ? 'any GitHub host' : s.host} until ${s.until} (${s.reason}, set ${s.at}); ${u.requestsToday} GitHub requests today`,
     });
   }
   if (u.busiestHour >= u.hourlyCap) {

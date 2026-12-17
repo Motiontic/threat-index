@@ -24,15 +24,19 @@ beforeEach(async () => {
 });
 
 describe('github guard on real D1 (control 0003, 0004)', () => {
-  // protects=AC14 on real SQL: the cap UPDATE stops at 1,000 even when many reservations race;
-  // fails_when=parallel reservations pass the cap, or the count ends above 1,000;
+  // protects=AC14 on real SQL: the cap UPDATE stops at 4,000 even when many reservations race;
+  // fails_when=parallel reservations pass the cap, or the count ends above 4,000;
   // no_claim=behaviour across separate D1 replicas (D1 has one primary that serialises writes).
   it('parallel reservations never pass the hourly cap', async () => {
-    await db.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-12-04T10', 990)").run();
+    await db
+      .prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-12-04T10', ?1)")
+      .bind(GITHUB_HOURLY_CAP - 10)
+      .run();
     const got = await Promise.all(
       Array.from({ length: 30 }, (_, i) => reserveGithub(db, NOW, i % 2 ? API : RAW)),
     );
-    expect(got.filter(Boolean)).toHaveLength(GITHUB_HOURLY_CAP - 990);
+    expect(GITHUB_HOURLY_CAP).toBe(4000);
+    expect(got.filter(Boolean)).toHaveLength(10);
     expect(await requests()).toBe(GITHUB_HOURLY_CAP);
   });
 
@@ -43,10 +47,11 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
   it('a 403 stop refuses that host until midnight, is never shortened, and leaves other hosts open', async () => {
     expect(await reserveGithub(db, NOW, RAW)).toBe(true);
     await recordGithubResponse(db, 403, new Headers(), NOW, undefined, RAW);
+    // A later, shorter stop on the same host (Retry-After 60 s) does not replace the day stop.
     await recordGithubResponse(
       db,
-      200,
-      new Headers({ 'x-ratelimit-remaining': '1', 'x-ratelimit-limit': '5000' }),
+      429,
+      new Headers({ 'retry-after': '60' }),
       new Date('2026-12-04T10:20:00.000Z'),
       undefined,
       RAW,
@@ -59,6 +64,31 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
     expect(await reserveGithub(db, NOW, API)).toBe(true);
     expect(await requests()).toBe(2);
     expect(await reserveGithub(db, new Date(MIDNIGHT), RAW)).toBe(true);
+  });
+
+  // protects=a low X-RateLimit-Remaining stops every GitHub host on real SQL (row '*'), until the reset;
+  // fails_when=the low-budget stop leaves another host open, or outlasts the reset;
+  // no_claim=GitHub's headers are accurate.
+  it('a low remaining budget stops every host until the reset', async () => {
+    const reset = Math.floor(Date.parse('2026-12-04T10:47:00.000Z') / 1000);
+    await recordGithubResponse(
+      db,
+      200,
+      new Headers({
+        'x-ratelimit-remaining': '900',
+        'x-ratelimit-limit': '5000',
+        'x-ratelimit-reset': String(reset),
+      }),
+      NOW,
+      undefined,
+      API,
+    );
+    expect(await db.prepare('SELECT host, until FROM github_host_stop').all()).toMatchObject({
+      results: [{ host: '*', until: '2026-12-04T10:47:00.000Z' }],
+    });
+    expect(await reserveGithub(db, NOW, API)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW)).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'), RAW)).toBe(true);
   });
 
   // protects=one stop row per host; githubUsage reads the real tables and lists active host stops;
