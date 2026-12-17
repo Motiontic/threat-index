@@ -66,8 +66,8 @@ moves, while `/sources` still shows "On".
   - `link()`: #89's Vulnrichment ADP rows go through the same loop-based `append` (no `push(...)` spread).
   - EPSS has no pull config; it is loaded by its daily job (`loadedBy`). `healthSourceOf` (new, in
     `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog) counts such a source as
-    built, so it is not listed as "coming". New test: `healthSourceOf` in `source-health.test.ts`. The earlier
-  Mac-only `launch.test.ts` out-of-memory failure is fixed on `main` by #85.
+    built, so it is not listed as "coming". New test: `healthSourceOf` in `source-health.test.ts`.
+- The earlier Mac-only `launch.test.ts` out-of-memory failure is fixed on `main` by #85.
 - **Witness CI** (`make ci`): the first build, MTI-3, failed 2 tests. Both are fixed at the cause and no test was changed:
   - `apps/api test/public-api.workers.test.ts › 8. sources` (`lastSuccess` undefined). This branch had taken
     `lastSuccess` and `lastRunStatus` from the 200-day health window, so a source whose last success is older
