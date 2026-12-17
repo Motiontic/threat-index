@@ -1,0 +1,25 @@
+### SELECT confidence, COUNT(*) n, SUM(sha IS NULL) prs FROM fix_commits GROUP BY confidence
+{'confidence': 'high', 'n': 12674, 'prs': 0}
+{'confidence': 'low', 'n': 13543, 'prs': 9396}
+{'confidence': 'medium', 'n': 19846, 'prs': 0}
+### SELECT COUNT(DISTINCT vuln_key) ac17 FROM fix_commits WHERE vuln_key LIKE 'CVE-%' AND published >= '2024-01-01' AND confidence IN ('high','medium')
+{'ac17': 11916}
+### SELECT COUNT(DISTINCT vuln_key) ac17_commits_only FROM fix_commits WHERE vuln_key LIKE 'CVE-%' AND published >= '2024-01-01' AND confidence IN ('high','medium') AND sha IS NOT NULL
+{'ac17_commits_only': 11916}
+### SELECT best, COUNT(*) FROM (SELECT vuln_key, MIN(CASE confidence WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END) best FROM fix_commits WHERE vuln_key LIKE 'CVE-%' AND published >= '2024-01-01' GROUP BY vuln_key) GROUP BY best
+{'best': 1, 'COUNT(*)': 4326}
+{'best': 2, 'COUNT(*)': 7590}
+{'best': 3, 'COUNT(*)': 1484}
+### SELECT COUNT(DISTINCT vuln_key) vulns, SUM(vuln_key LIKE 'CVE-%') cve_rows FROM fix_commits
+{'vulns': 28667, 'cve_rows': 38423}
+### SELECT kind, COUNT(*) FROM fix_refs GROUP BY kind
+{'kind': 'git_range', 'COUNT(*)': 7013}
+{'kind': 'pr', 'COUNT(*)': 12778}
+{'kind': 'ref_fix', 'COUNT(*)': 3468}
+{'kind': 'ref_other', 'COUNT(*)': 2}
+{'kind': 'ref_web', 'COUNT(*)': 35588}
+### SELECT source, COUNT(*) FROM fix_refs GROUP BY source
+{'source': 'github-advisory-db', 'COUNT(*)': 37973}
+{'source': 'osv', 'COUNT(*)': 20876}
+### SELECT MAX(first_seen), MIN(first_seen), MAX(changed_at) FROM fix_commits
+{'MAX(first_seen)': '2026-12-16T18:04:59.419Z', 'MIN(first_seen)': '2026-12-05T13:45:54.831Z', 'MAX(changed_at)': '2026-12-16T21:04:59.629Z'}

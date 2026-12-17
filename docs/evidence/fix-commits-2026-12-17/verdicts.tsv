@@ -1,0 +1,101 @@
+idx	verdict	note
+0	Y	rejects fractional JPEG subsampling; matches heap overflow in load_jpeg_image
+1	N	OSS-Fuzz bisect artifact: CMake LANGUAGES change, unrelated to coap_pdu_parse_header overflow
+2	Y	clears moved-from memory_buffer; matches basic_memory_buffer stack overflow
+3	N	OSS-Fuzz bisect artifact: LibWeb painting refactor, crash is in Gfx::InputStreamer::read_u32
+4	Y	zlib inflate state->check init (Merge PR fix_ossfuzz); matches uninit in inflate
+5	Y	ink-annotation op-stack fix; matches UAF in real_param reading operands
+6	Y	quicktimevideo OOB read on string build; matches heap overflow in basic_string
+7	Y	"re-fix oss-buzz bug 14423"; same issue id
+8	U	color-converter drop in draw-mesh; crash is UAF in add_range (cmap); link not visible
+9	N	OSS-Fuzz bisect artifact: bitbake version bump file
+10	Y	jbig2dec submodule bump; crash in jbig2_huffman_get (jbig2dec)
+11	Y	null/zero-length guard in createFirstLayer; matches uninit in createFirstLayer
+12	Y	commit message names OSS-fuzz #49606, same issue
+13	Y	multi-fix security merge; includes "fix(static): reject dot segments" (middleware/static.go)
+14	Y	zip slip sanitize in scenario decode
+15	Y	binds cached sessions to role; matches resumption auth bypass
+16	Y	OCI auth now opt-in (--oci-auth); matches credential exfiltration
+17	Y	AuthZ plugin fixes (24.0 backport); matches authz zero-length bypass
+18	P	follow-up hardening: ATTACH limit per connection; part of the read-only bypass fix set, not the whole fix
+19	Y	commit message names GHSA-8v25-v8p6-qf7v
+20	Y	v2 backport of decompression limit
+21	Y	commit message names GHSA-q5j5-6p94-4gwc
+22	Y	aggregate filter comparison && -> ||; matches advisory
+23	Y	validates CountSparseOutput inputs; matches
+24	Y	enforces authorization on structure endpoint
+25	Y	restricts recursive URL loader to base host; matches SSRF
+26	Y	merge "from GHSA-pwgc-w4x9-gw67", enables autoescape
+27	Y	sanitizes EC2 manifests/tarballs; matches directory traversal (stable cherry-pick)
+28	Y	blocks external_data outside model dir; matches
+29	Y	enforces OAUTH_ALLOWED_DOMAINS on token exchange
+30	Y	rejects self-recursive functions; matches stack overflow
+31	Y	null check in add.cc broadcast; matches TFLite null deref
+32	Y	non-empty input_splits in UnicodeEncode; matches
+33	Y	48.0.7 security release merge; includes "Cranelift/aarch64: fix br_tables with very large target count"
+34	Y	fixes over-read in png_image_read_direct_scaled; matches
+35	Y	SDK fix is the dependency bump to fixed go-vela/server and types (merge from the GHSA)
+36	Y	os.Root for image download; addresses GHSA-pjff-c2wc-f6jm (alias of GO-2026-6936)
+37	N	2020 DSL refactor named by a WEB ref; the 2026 PK-uniqueness fix is the other commit (912e243)
+38	Y	401 on protected dir without trailing slash; matches
+39	Y	disallow plain webAdminPassword; matches
+40	Y	WELD-1802 request cache race; matches
+41	Y	SECURITY-1476 escaping in jelly views
+42	Y	HASH160 check in correctlySpends; matches
+43	Y	JSON escaping in JsonErrorReportValve
+44	Y	secure XSLT processing; matches (stored SHA is 39 chars, resolves)
+45	Y	MSRC branch merge; SetApiKey/Push/UriUtility changes stop API key leaking to non-nuget.org sources
+46	Y	adds IPv6 transition prefixes to PRIVATE_SUBNETS; matches
+47	Y	routing decodes path once; matches double-encoding bypass
+48	Y	escapes site title; matches
+49	U	MDL-69378 upload-course enrolment fix; advisory text is about course restore capability escalation; link not visible from commit
+50	Y	RequireInternalConnection on Liquidsoap API; matches
+51	Y	commit names GHSA-h4x5-gvx6-3rwc
+52	Y	"FIX CVE-2018-19992"
+53	Y	order of evaluation for addmod/mulmod/ec builtins; matches
+54	Y	DAG id checked in kwargs; matches authz bypass (backport)
+55	Y	XSS regression-fix merge for Jinja2 templates; matches
+56	Y	rejects blank-payload JWE; matches sign/encryption confusion
+57	P	authenticates NIP-60 wallet events; advisory also covers NIP-47 parsers (other commit)
+58	Y	shared pointer metadata validation; matches UAF from crafted archive
+59	Y	PayPal webhook signature verification and replay protection; matches
+60	Y	sanitises pid/signal; matches command injection
+61	Y	requires auth for control UI bootstrap config
+62	Y	sanitized upload/read file names; matches path traversal
+63	N	fixes XSS in openai-image-gen gallery; advisory is HTML session exporter image MIME data-URL injection
+64	Y	hardens clawtributors updater against command injection
+65	Y	blocks read_pickle/class defs in CSVAgent; matches RCE
+66	Y	WebSocket origin validation hardening; matches
+67	Y	PR: "make sign of Ed25519/Ed448 safer"; matches double-public-key oracle
+68	Y	PR: "Fix DecodeAltNames length check"; matches SAN underflow
+69	Y	PR: bind LUKS to PCR15; matches TPM policy bypass
+70	Y	PR head commit "fixes CVE-2023-38976"
+71	Y	PR (1.22 backport) includes "avoid shell execution in ConfigUpdateJob"
+72	Y	PR: confine download_file dest; matches
+73	Y	backport fixing public authProviders endpoint; matches stack overflow there
+74	Y	PR: camel-lucene header constants renamed to Camel-prefixed; matches
+75	Y	PR commit "HTML Injection in Keycloak Admin REST API"
+76	Y	PR: fix parsing incorrect SAML11 requests; matches SAML DoS
+77	Y	JCR-3883 XXE fix ported to 2.0 (names CVE-2015-1833)
+78	Y	PR includes "fix XXE attacks vulnerabilities"
+79	Y	PR: lowerCase on JMS/SJMS/CoAP/PubSub header filters; matches incomplete-fix CVE
+80	Y	PR: span bounds fixes ("Allow ref byte to point just past the end", 32-bit fix); matches buffer overrun
+81	Y	PR: "Prevent XSS in referrers"
+82	Y	PR: removes GitHub token validation that printed the token; matches
+83	Y	MDL-43119 adds valid-until to login/token.php tokens; matches
+84	Y	MDL-46223 marking-guide validation message display; matches advanced-grading XSS
+85	Y	PR: destination check shared between body and path model; configured params win; matches SSRF
+86	Y	PR: escape HTML in PDF title and metadata
+87	N	PR is the 0.1.35 release PR (pyproject version bump only); the fix is PR #19653
+88	Y	"prevent ansible_facts injection", names CVE-2020-10684
+89	Y	PR: imgcodecs refactor that bounds the PxM buffer (the CVE fix PR)
+90	Y	PR: zlib decompression bomb limits for text chunks
+91	Y	commit names GHSA-g268-72p7-9j6j
+92	P	GitLab MR "TROVE-2024-003: Prepare release"; release branch carrying the fix, not the fix commit itself
+93	N	python-tuf commit named for the Rust crate tough (different project); same bug class, not this package's fix
+94	Y	ports vue-storefront-api PR 431: hides stack traces; matches
+95	Y	PR: gates chrome devtools workspace endpoint to local requests
+96	N	"build: update cross-repo angular dependencies"
+97	Y	PR: GET /sessions/me respects protectedFields
+98	Y	PR: disallow x-forwarded-prefix starting with backslash
+99	Y	preserves relative paths in normalization; matches path-equivalence CVE
