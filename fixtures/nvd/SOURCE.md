@@ -7,3 +7,6 @@
 - `pattern-*` and `PATTERNS.md` belong to the pattern tests.
 
 Endpoint checks (status, date format) are in the run's proof/curl-checks.txt, 2026-11-23.
+- `patch-refs.json`: **real**, CVE-2024-29041 taken unchanged from NVD's yearly feed
+  https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-2024.json.gz (feed timestamp 2026-12-10T03:04:02), wrapped in
+  a one-entry response. Two `Patch`-tagged GitHub commits, a `Patch`-tagged GHSA page (not git) and an untagged PR.

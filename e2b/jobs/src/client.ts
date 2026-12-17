@@ -10,7 +10,7 @@ export const MAX_OBJECT_BYTES = 50 * 1024 * 1024;
 export const ROWS_PAGE = 1000;
 const RETRIES = 3;
 
-/** D1 tables a sandbox may page (read only). `fix_refs` is for `fix-commits-backfill`. */
+/** D1 tables a sandbox may page (read only). `fix_refs` is for the two fix-commit backfills; `epss` for `epss-diff`. */
 export type RowTable = 'vulns' | 'advisories' | 'signals' | 'fix_refs' | 'epss';
 export interface UploadFile {
   key: string;

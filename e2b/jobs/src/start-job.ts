@@ -2,10 +2,10 @@
  * Starts any job on a deployed ti-api and polls it.
  *   JOB_HMAC_SECRET=… pnpm --filter @ti/e2b-jobs start-job -- --api <origin> --kind <kind>
  *     (kind: first-load, epss-diff, big-file, nightly-fold, search-index, affected-backfill,
- *      fix-commits-backfill, echo)
+ *      fix-commits-backfill, fix-commits-backfill-cve, echo)
  *     [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--no-wait]
  *     [--only malicious] [--sources <id>,<id>]   (affected-backfill only)
- *     [--dry-run]   (fix-commits-backfill only)
+ *     [--dry-run]   (fix-commits-backfill and fix-commits-backfill-cve only)
  * Prints the job id and status only. Exit 0 only when the job ends `complete` (with --no-wait: when it started).
  */
 import { pathToFileURL } from 'node:url';
@@ -32,6 +32,7 @@ export const KINDS = [
   'search-index',
   'affected-backfill',
   'fix-commits-backfill',
+  'fix-commits-backfill-cve',
   'echo',
 ];
 
@@ -62,8 +63,8 @@ export function parseArgs(argv: string[]): StartArgs | string {
   if ((out.only || out.sources) && out.kind !== 'affected-backfill')
     return '--only and --sources are for --kind affected-backfill';
   if (out.sources && !out.only) return '--sources needs --only malicious';
-  if (out.dryRun && out.kind !== 'fix-commits-backfill')
-    return '--dry-run is for --kind fix-commits-backfill';
+  if (out.dryRun && out.kind !== 'fix-commits-backfill' && out.kind !== 'fix-commits-backfill-cve')
+    return '--dry-run is for --kind fix-commits-backfill or fix-commits-backfill-cve';
   return out as StartArgs;
 }
 

@@ -116,6 +116,8 @@ export interface FixItem {
   pr?: number;
   /** Built by MTI from `repo` and the SHA or PR (`fixUrl`), never copied from a source. */
   url: string;
+  /** Where the evidence comes from; `confidence` follows this origin's rule (docs/fix-commits.md). */
+  origin: 'advisory' | 'cna_git' | 'patch_ref';
   confidence: 'high' | 'medium' | 'low';
   ecosystems: string[];
   published?: string;

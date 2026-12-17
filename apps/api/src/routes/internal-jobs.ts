@@ -49,7 +49,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 const CONTENT_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 /**
  * Tables a sandbox may page (read only), with their primary keys. Hard-coded: never taken from input.
- * `fix_refs` is read by `fix-commits-backfill` to compare with the rows it would send; `fix_commits` is not
+ * `fix_refs` is read by `fix-commits-backfill` and `fix-commits-backfill-cve` to compare with the rows it would send; `fix_commits` is not
  * listed (nothing in a sandbox needs it). `epss` is read by `epss-diff` only, to compare today's scores with the stored ones.
  */
 export const ROW_TABLES = ['vulns', 'advisories', 'signals', 'fix_refs', 'epss'] as const;
@@ -90,6 +90,8 @@ const jobRequestSchema = z.object({
   cursor: cursorSchema.optional(),
 }) satisfies z.ZodType<JobRequest>;
 const echoSchema = z.object({ kind: z.literal('echo'), reason: z.string().max(200) });
+/** Jobs that read `fix_refs` and take `dryRun`. */
+const FIX_BACKFILL_KINDS: ReadonlySet<string> = new Set(['fix-commits-backfill', 'fix-commits-backfill-cve']);
 const globalSchema = z
   .object({
     kind: z.enum(GLOBAL_JOB_KINDS),
@@ -106,13 +108,13 @@ const globalSchema = z
     /** `affected-backfill` only: the one-off pass that sets the malicious flag on records already loaded. */
     only: z.literal('malicious').optional(),
     sources: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
-    /** `fix-commits-backfill` only: parse and count, write nothing but `jobs/<id>/counts.json`. */
+    /** The two fix-commit backfills only: parse and count, write nothing but `jobs/<id>/counts.json`. */
     dryRun: z.boolean().optional(),
   })
   .refine((r) => r.kind === 'affected-backfill' || (r.only === undefined && r.sources === undefined), {
     message: 'only and sources are for affected-backfill',
   })
-  .refine((r) => r.kind === 'fix-commits-backfill' || r.dryRun === undefined, {
+  .refine((r) => FIX_BACKFILL_KINDS.has(r.kind) || r.dryRun === undefined, {
     message: 'dryRun is for fix-commits-backfill',
   })
   .refine((r) => r.sources === undefined || r.only !== undefined, { message: 'sources needs only' });
@@ -702,7 +704,7 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
     };
     if (!(ROW_TABLES as readonly string[]).includes(table)) return invalid();
     // fix_refs is read only by the job that compares against it (S3, security review).
-    if (table === 'fix_refs' && auth.kind !== 'fix-commits-backfill')
+    if (table === 'fix_refs' && !FIX_BACKFILL_KINDS.has(auth.kind))
       return c.json({ error: 'not_allowed' }, 403);
     if (table === 'epss' && auth.kind !== 'epss-diff') return c.json({ error: 'not_allowed' }, 403);
     const pk = ROW_PKS[table as RowTable];

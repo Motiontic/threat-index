@@ -20,6 +20,7 @@ const JOBS: Record<JobKind, () => Promise<{ run: RunJob }>> = {
   'search-index': () => import('./jobs/search-index.ts'),
   'affected-backfill': () => import('./jobs/affected-backfill.ts'),
   'fix-commits-backfill': () => import('./jobs/fix-commits-backfill.ts'),
+  'fix-commits-backfill-cve': () => import('./jobs/fix-commits-backfill-cve.ts'),
   compaction: () => import('./jobs/compaction.ts'),
   'deep-query': () => import('./jobs/deep-query.ts'),
   echo: () => import('./jobs/echo.ts'),

@@ -4,7 +4,7 @@ import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm
 /**
  * ti_advisories: every source record; doubles as the alias map (any ID -> vuln_key)
  * Mirrors migrations/advisories/0001_init.sql, 0002_package_data.sql, 0003_affected_by_name.sql,
- * 0004_package_malicious.sql, 0005_tools.sql and 0006_fix_commits.sql. The SQL is the source of truth; every table there is
+ * 0004_package_malicious.sql, 0005_tools.sql, 0006_fix_commits.sql and 0007_fix_origin.sql. The SQL is the source of truth; every table there is
  * WITHOUT ROWID except tool_vulns (see ROWID_TABLES in table-info.ts), and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
@@ -158,6 +158,8 @@ export const fixCommits = sqliteTable(
     sha: text('sha'),
     pr: integer('pr'),
     url: text('url').notNull(),
+    // 0007_fix_origin.sql
+    origin: text('origin').notNull().default('advisory'),
     confidence: text('confidence').notNull(),
     evidence: text('evidence').notNull(),
     ecosystems: text('ecosystems').notNull(),
@@ -169,5 +171,6 @@ export const fixCommits = sqliteTable(
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),
     index('fix_commits_by_published').on(t.published),
     index('fix_commits_by_seen').on(t.firstSeen),
+    index('fix_commits_by_origin').on(t.origin, t.published),
   ],
 );

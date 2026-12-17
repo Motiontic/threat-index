@@ -76,8 +76,8 @@ measured origin by accident.
 - `packages/parsers/src/nvd.ts`: an active CVE whose references include a `Patch`-tagged git link emits an
   `AdvisoryRecord { source: 'nvd', status: 'active', fixes, reviewed: false }` (no `affected`). Rejected records
   are unchanged.
-- `ecosystem` for these rows: `Linux` for the kernel stable/torvalds repos when `canonicalEcosystem('Linux')`
-  accepts it, else null.
+- `ecosystem` for these rows is null: MTI has no `Linux` ecosystem (`canonicalEcosystem`), and NVD records name no
+  package. Amended during build.
 
 ### B. Core and storage
 
@@ -119,6 +119,10 @@ New job kind `fix-commits-backfill-cve` (`e2b/jobs/src/jobs/fix-commits-backfill
   `https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-<year>.json.gz` from 2002 to the current year (parsed with
   `nvd`). Non-kernel CVE List records get `patch_ref`/`cna_git` rows from the 3-hourly `cve-list` run going
   forward; a full CVE List backfill would need the cvelistV5 archive from GitHub and is left to the owner.
+- Kernel dates (amended during build): vulns.git files carry no `datePublished`/`dateUpdated` (cvelistV5 adds
+  them), so the job takes `published`/`lastModified` from the NVD feed it already reads, and skips (counts
+  `noDate`) a kernel CVE NVD does not have yet. On 2026-12-16 that was 318 of 21,352.
+- NVD feeds are read as a stream, one CVE at a time (`feedItems`); 2024 alone is 295 MB of JSON.
 - Sandbox egress: API, `git.kernel.org`, `nvd.nist.gov` only; the job refuses to start when `https://github.com/`
   answers (existing `checkEgress`).
 - Same writes, meter estimate, daily cap (300,000 units, its own state at
@@ -135,10 +139,10 @@ Precision is reported per origin with a 95% Wilson interval in `docs/evidence/fi
 
 ## Acceptance criteria
 
-1. `cveFixesOf` on fixture `cve-kernel.json` (a real kernel CVE: 4 git ranges with `lessThan`, 1 git entry
-   without, 1 semver block) returns exactly 4 `git_range` fixes in the stable repo; the introducing commits are
-   absent.
-2. Fixture `cve-patch-tags.json`: a `patch`-tagged GitHub commit → `ref_fix`; a `patch`-tagged PR → `pr`; an
+1. `cveFixesOf` on fixture `cve-list/cve-kernel.json` (real CVE-2024-14027 from vulns.git: 3 git entries with
+   `lessThan`, 1 git entry without, semver blocks) returns exactly 3 `git_range` fixes in the stable repo; the
+   introducing commits are absent. (Amended during build: the SPEC first said 4; the real record has 3.)
+2. Fixture `cve-list/cve-patch-tags.json`: a `patch`-tagged GitHub commit → `ref_fix`; a `patch`-tagged PR → `pr`; an
    untagged commit link → nothing; a `patch`-tagged non-git link → nothing; a `patch`-tagged
    `git.kernel.org/stable/c/<sha>` → stable repo.
 3. `parseCveRecord` emits a `cve-list` AdvisoryRecord with `fixes` and no `affected` for a kernel record; a REJECTED
@@ -192,8 +196,10 @@ state key.
 | `apps/mcp/src/tools/mti_find_fixes.ts`, `apps/mcp/src/tools/fix-format.ts` | `origin` |
 | `apps/api/src/lib/e2b.ts`, `apps/api/src/routes/internal-jobs.ts` | new job kind and its egress hosts |
 | `e2b/jobs/src/jobs/fix-commits-backfill-cve.ts` (+ test, registry) | new job |
-| `fixtures/cve/*`, `fixtures/nvd/*` | new fixtures |
+| `fixtures/cve-list/*`, `fixtures/nvd/*` | new fixtures |
 | `docs/fix-commits.md`, `DATA_LICENSES.md` | origins, confidence per origin, licences (CVE List: CVE ToU; NVD: public domain notice) |
 | `docs/evidence/fix-sources-cve/` | hand-check evidence |
 
-Sensitive paths: migrations and `apps/api/src/lib/e2b.ts` (sandbox egress) need the owner's review.
+Sensitive paths: migrations, `apps/api/src/lib/e2b.ts` (sandbox egress), `apps/api/src/lib/presign.ts` (the
+job's state prefix) and `apps/api/src/routes/internal-jobs.ts` (`fix_refs` read and `dryRun` for the new kind)
+need the owner's review.

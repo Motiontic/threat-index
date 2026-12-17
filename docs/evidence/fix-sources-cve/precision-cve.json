@@ -1,0 +1,66 @@
+{
+ "cna_git": {
+  "n": 100,
+  "Y": 100,
+  "precision_strict": 1.0,
+  "wilson_strict": [
+   0.963,
+   1.0
+  ],
+  "precision_lenient": 1.0,
+  "wilson_lenient": [
+   0.963,
+   1.0
+  ]
+ },
+ "patch_ref/medium": {
+  "n": 50,
+  "Y": 41,
+  "U": 3,
+  "N": 3,
+  "P": 3,
+  "precision_strict": 0.872,
+  "wilson_strict": [
+   0.748,
+   0.94
+  ],
+  "precision_lenient": 0.936,
+  "wilson_lenient": [
+   0.828,
+   0.978
+  ],
+  "shas": {
+   "Y": 41,
+   "U": 3,
+   "N": 3,
+   "P": 3
+  }
+ },
+ "patch_ref/low": {
+  "n": 50,
+  "Y": 46,
+  "N": 2,
+  "P": 2,
+  "precision_strict": 0.92,
+  "wilson_strict": [
+   0.812,
+   0.968
+  ],
+  "precision_lenient": 0.96,
+  "wilson_lenient": [
+   0.865,
+   0.989
+  ],
+  "shas": {
+   "Y": 13,
+   "P": 2,
+   "N": 1
+  },
+  "prs": {
+   "Y": 33,
+   "N": 1
+  }
+ },
+ "patch_ref_weighted_strict": 0.883,
+ "method": "Y = the fix or one of its fix commits; P = partial/companion/preparatory; N = not the fix; U = could not be read (excluded). Strict counts Y only; lenient counts Y+P. Wilson 95%."
+}

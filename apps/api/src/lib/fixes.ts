@@ -2,8 +2,10 @@ import type { FixItem } from '@ti/core/api';
 import {
   atLeast,
   FIX_CONFIDENCES,
+  FIX_ORIGINS,
   type FixCommitRow,
   type FixConfidence,
+  type FixOrigin,
   normaliseRepo,
   parseRef,
   readEvidence,
@@ -26,6 +28,7 @@ const ENTRY_SCAN = 100;
 const MAX_CURSOR_CHARS = 1024;
 
 export type FixKindFilter = 'commit' | 'pr' | 'any';
+export type FixOriginFilter = FixOrigin | 'any';
 
 export interface FixesParams {
   since?: string; // YYYY-MM-DD
@@ -33,6 +36,8 @@ export interface FixesParams {
   ecosystem?: string; // canonical
   minConfidence: FixConfidence;
   kind: FixKindFilter;
+  /** Default `advisory`: a caller that never names an origin gets exactly the rows #80 served. */
+  origin: FixOriginFilter;
   vuln?: string; // valid id, not yet resolved
   limit: number;
   cursor?: FixCursor;
@@ -58,13 +63,15 @@ export type FixDbRow = Pick<
   | 'sha'
   | 'pr'
   | 'url'
+  | 'origin'
   | 'confidence'
   | 'evidence'
   | 'ecosystems'
   | 'published'
   | 'first_seen'
 >;
-const COLS = 'vuln_key, repo, ref, sha, pr, url, confidence, evidence, ecosystems, published, first_seen';
+const COLS =
+  'vuln_key, repo, ref, sha, pr, url, origin, confidence, evidence, ecosystems, published, first_seen';
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
@@ -135,7 +142,12 @@ export function parseFixesParams(sp: URLSearchParams): FixesParse {
     if (all.length > 1) return undefined;
     return all[0] ?? null;
   };
-  const out: FixesParams = { minConfidence: 'medium', kind: 'commit', limit: DEFAULT_FIX_LIMIT };
+  const out: FixesParams = {
+    minConfidence: 'medium',
+    kind: 'commit',
+    origin: 'advisory',
+    limit: DEFAULT_FIX_LIMIT,
+  };
 
   const since = one('since');
   if (since !== null) {
@@ -170,6 +182,13 @@ export function parseFixesParams(sp: URLSearchParams): FixesParse {
   if (kind !== null) {
     if (kind !== 'commit' && kind !== 'pr' && kind !== 'any') return { ok: false, param: 'kind' };
     out.kind = kind;
+  }
+
+  const origin = one('origin');
+  if (origin !== null) {
+    const found = origin === 'any' ? 'any' : FIX_ORIGINS.find((o) => o === origin);
+    if (!found) return { ok: false, param: 'origin' };
+    out.origin = found;
   }
 
   const vuln = one('vuln');
@@ -232,6 +251,8 @@ export function fixesQuery(p: FixesParams, vulnKey: string | undefined): { sql: 
       where.push(`(${col}, vuln_key, repo, ref) > (${k.join(', ')})`);
     }
   }
+  // After the cursor, so the earlier placeholders keep the numbers #80 gave them.
+  if (p.origin !== 'any') where.push(`origin = ${arg(p.origin)}`);
   const limit = arg(p.limit + 1);
   const sql = `SELECT ${COLS} FROM fix_commits WHERE ${where.join(' AND ')} ORDER BY ${col}, vuln_key, repo, ref LIMIT ${limit}`;
   return { sql, binds };
@@ -258,10 +279,15 @@ export function toFixItem(row: FixDbRow, visible: (source: string) => boolean): 
   if (evidence.length === 0) return null;
   const confidence = FIX_CONFIDENCES.find((c) => c === row.confidence);
   if (!confidence) return null;
+  // A row read before migration 0007 has no origin: everything stored then was advisory.
+  const origin =
+    row.origin === undefined || row.origin === null ? 'advisory' : FIX_ORIGINS.find((o) => o === row.origin);
+  if (!origin) return null;
   const item: FixItem = {
     vulnKey: row.vuln_key,
     repo: row.repo,
     url: row.url,
+    origin,
     confidence,
     ecosystems: parseStringArray(row.ecosystems),
     firstSeen: row.first_seen,
@@ -279,7 +305,8 @@ export const evidenceSources = (rows: readonly FixDbRow[]): string[] => [
 ];
 
 /**
- * The fix rows of some vulnerabilities, high confidence first, then medium, then low; within one confidence
+ * The fix rows of some vulnerabilities: advisory origin first, then cna_git, then patch_ref; inside an origin high
+ * confidence first, then medium, then low; within one confidence
  * by published date, repo and ref. Reads up to 100 rows so licence filtering can still fill `max` items.
  */
 export async function readFixRows(db: D1Database, vulnKeys: readonly string[]): Promise<FixDbRow[]> {
@@ -288,7 +315,8 @@ export async function readFixRows(db: D1Database, vulnKeys: readonly string[]): 
   const res = await db
     .prepare(
       `SELECT ${COLS} FROM fix_commits WHERE vuln_key IN (SELECT value FROM json_each(?1))
-       ORDER BY CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, published, repo, ref, vuln_key
+       ORDER BY CASE origin WHEN 'advisory' THEN 0 WHEN 'cna_git' THEN 1 ELSE 2 END,
+         CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, published, repo, ref, vuln_key
        LIMIT ${ENTRY_SCAN}`,
     )
     .bind(JSON.stringify(keys))

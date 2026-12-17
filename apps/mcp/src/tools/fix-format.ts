@@ -1,4 +1,4 @@
-import { FIX_CONFIDENCES, fixUrl, normaliseRepo } from '@ti/core/fix-commits';
+import { FIX_CONFIDENCES, FIX_ORIGINS, fixUrl, normaliseRepo } from '@ti/core/fix-commits';
 import { canonicalEcosystem } from '@ti/core/packages';
 import { FIX_KINDS } from '@ti/core/types';
 import { clean } from '../clean';
@@ -25,6 +25,7 @@ export interface FixOut {
   sha: string | null;
   pr: number | null;
   url: string;
+  origin: (typeof FIX_ORIGINS)[number];
   confidence: (typeof FIX_CONFIDENCES)[number];
   ecosystems: string[];
   published: string | null;
@@ -38,6 +39,7 @@ export const FIX_OUT_SCHEMA = obj({
   sha: nstr(40),
   pr: int({ type: ['integer', 'null'] }),
   url: str(400),
+  origin: { type: 'string', enum: [...FIX_ORIGINS] },
   confidence: { type: 'string', enum: [...FIX_CONFIDENCES] },
   ecosystems: arr(str(40), MAX_ECOSYSTEMS),
   published: nstr(40),
@@ -78,6 +80,9 @@ export function cleanFixItem(raw: unknown): FixOut | null {
   const url = fixUrl(repo, sha ? { sha } : { pr: pr as number });
   if (x.url !== url) return null;
 
+  // An API from before fix-sources-cve sends no origin; it only ever served advisory rows.
+  const origin = x.origin === undefined ? 'advisory' : FIX_ORIGINS.find((o) => o === x.origin);
+  if (!origin) return null;
   const confidence = FIX_CONFIDENCES.find((c) => c === x.confidence);
   if (!confidence) return null;
   const firstSeen = plain(x.firstSeen, DATE_RE, 40);
@@ -102,7 +107,7 @@ export function cleanFixItem(raw: unknown): FixOut | null {
   // No record left to name it: nothing backs the item.
   if (evidence.length === 0) return null;
 
-  return { vulnKey, repo, sha, pr, url, confidence, ecosystems, published, firstSeen, evidence };
+  return { vulnKey, repo, sha, pr, url, origin, confidence, ecosystems, published, firstSeen, evidence };
 }
 
 /** Checked items from a list, at most `max`. */

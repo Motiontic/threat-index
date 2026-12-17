@@ -40,9 +40,15 @@ export const GLOBAL_JOB_KINDS = [
   'search-index',
   'affected-backfill',
   'fix-commits-backfill',
+  'fix-commits-backfill-cve',
 ] as const;
 /** The one host besides the API that `fix-commits-backfill` may reach: OSV's bulk zips. Never GitHub. */
 export const OSV_BULK_HOST = 'osv-vulnerabilities.storage.googleapis.com';
+/**
+ * The hosts besides the API that `fix-commits-backfill-cve` may reach: the kernel CNA's vulns.git snapshot and
+ * NVD's yearly feeds. Never GitHub.
+ */
+export const CVE_FIX_HOSTS: readonly string[] = ['git.kernel.org', 'nvd.nist.gov'];
 export type GlobalJobKind = (typeof GLOBAL_JOB_KINDS)[number];
 // `echo` exists only in the API and the sandbox
 export type ApiJobKind = JobRequest['kind'] | GlobalJobKind | 'echo' | 'deep-query';
@@ -56,6 +62,7 @@ export const ENABLED_JOB_KINDS: readonly ApiJobKind[] = [
   'search-index',
   'affected-backfill',
   'fix-commits-backfill',
+  'fix-commits-backfill-cve',
   'deep-query',
 ];
 
@@ -137,12 +144,20 @@ export function launcherFromEnv(env: Bindings): JobLauncher | null {
           metadata,
           requestTimeoutMs: E2B_REQUEST_TIMEOUT_MS,
           // These jobs read and write through the MTI API only; the job checks that nothing else answers.
-          // `fix-commits-backfill` may also read OSV's bulk zips; its job checks that GitHub does not answer.
+          // `fix-commits-backfill` may also read OSV's bulk zips, `fix-commits-backfill-cve` git.kernel.org and
+          // nvd.nist.gov; both jobs check that GitHub does not answer.
           ...(metadata.kind === 'affected-backfill' || metadata.kind === 'deep-query'
             ? { network: { allowOut: [apiHost], denyOut: ({ allTraffic }) => [allTraffic] } }
             : metadata.kind === 'fix-commits-backfill'
               ? { network: { allowOut: [apiHost, OSV_BULK_HOST], denyOut: ({ allTraffic }) => [allTraffic] } }
-              : {}),
+              : metadata.kind === 'fix-commits-backfill-cve'
+                ? {
+                    network: {
+                      allowOut: [apiHost, ...CVE_FIX_HOSTS],
+                      denyOut: ({ allTraffic }) => [allTraffic],
+                    },
+                  }
+                : {}),
         });
       } catch (err) {
         throw wrap(err);

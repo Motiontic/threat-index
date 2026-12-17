@@ -18,7 +18,7 @@ describe('cleanFixItem', () => {
   // protects=a well-formed API item reaches the agent unchanged (nulls for absent fields);
   // fails_when=a valid item is dropped or altered; no_claim=that the API sent the right rows.
   it('keeps a canonical item as it is', () => {
-    expect(cleanFixItem(good)).toEqual({ ...good, pr: null });
+    expect(cleanFixItem(good)).toEqual({ ...good, pr: null, origin: 'advisory' });
     const pr = {
       ...good,
       sha: undefined,
@@ -106,5 +106,30 @@ describe('cleanFixItem', () => {
     expect(out).toHaveLength(10);
     expect(out[0]?.vulnKey).toBe('CVE-2024-1000');
     expect(cleanFixItems('nope', 10)).toEqual([]);
+  });
+});
+
+describe('cleanFixItem origin and kernel URLs (fix-sources-cve)', () => {
+  const STABLE = 'https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux';
+  const kernel = {
+    ...good,
+    repo: STABLE,
+    url: `https://git.kernel.org/stable/c/${SHA}`,
+    origin: 'cna_git',
+    ecosystems: [],
+    evidence: [{ source: 'cve-list', sourceId: 'CVE-2024-0001', kind: 'git_range' }],
+  };
+
+  // protects=AC7: a kernel item with the canonical short URL reaches the agent with its origin; fails_when=it is
+  // dropped, or an item whose url is not fixUrl(repo, sha) is kept, or an unknown origin is passed through;
+  // no_claim=that the API sends kernel rows (Workers test).
+  it('keeps a kernel item, drops a forged url, and drops an unknown origin', () => {
+    expect(cleanFixItem(kernel)).toMatchObject({
+      origin: 'cna_git',
+      url: `https://git.kernel.org/stable/c/${SHA}`,
+    });
+    expect(cleanFixItem({ ...kernel, url: `https://evil.example/stable/c/${SHA}` })).toBeNull();
+    expect(cleanFixItem({ ...kernel, origin: 'guess' })).toBeNull();
+    expect(cleanFixItem({ ...good, origin: 'patch_ref' })).toMatchObject({ origin: 'patch_ref' });
   });
 });

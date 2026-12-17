@@ -14,6 +14,7 @@ import {
   TITLE_MAX,
   toIso,
 } from './cve-json5';
+import { patchFixesOf } from './fixes';
 
 /** NVD CVE API 2.0: a response with `vulnerabilities[]`, or one `{ cve }`. */
 
@@ -116,6 +117,22 @@ export function parseNvd(input: unknown): ParseResult<ParsedRecord> {
         modified,
       } satisfies AdvisoryRecord);
       continue;
+    }
+
+    // Patch-tagged git commit and PR links (SPEC fix-sources-cve): an advisory record that carries only fixes.
+    const fixes = patchFixesOf(cve.references);
+    if (fixes.length > 0) {
+      records.push({
+        source: 'nvd',
+        sourceId: id,
+        vulnKey: id,
+        status: 'active',
+        ...(published ? { published } : {}),
+        modified,
+        url: `https://nvd.nist.gov/vuln/detail/${id}`,
+        reviewed: false,
+        fixes,
+      } satisfies AdvisoryRecord);
     }
 
     const summary = clip(englishText(cve.descriptions), SUMMARY_MAX);

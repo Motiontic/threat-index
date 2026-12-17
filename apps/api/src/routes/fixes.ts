@@ -26,7 +26,7 @@ async function fixVulnKey(env: ReadEnv, id: string): Promise<string> {
   const hot = await resolveKey(env, id);
   if (hot) return hot;
   const row = await env.DB_ADVISORIES.prepare(
-    "SELECT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db') AND source_id = ?1 LIMIT 1",
+    "SELECT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db', 'cve-list', 'nvd') AND source_id = ?1 LIMIT 1",
   )
     .bind(id)
     .first<{ vuln_key: string }>();

@@ -1,4 +1,4 @@
-import { normaliseRepo } from '@ti/core/fix-commits';
+import { KERNEL_MAINLINE_REPO, KERNEL_STABLE_REPO, normaliseRepo } from '@ti/core/fix-commits';
 import type { FixKind, FixRef } from '@ti/core/types';
 
 /**
@@ -51,8 +51,31 @@ const BITBUCKET_COMMIT = new RegExp(
   'i',
 );
 
+const KERNEL_SHORT = new RegExp(`^https?://git\\.kernel\\.org/(stable/c|linus)/${SHA}(?=$|[/?#])`, 'i');
+const KERNEL_CGIT = new RegExp(
+  `^https?://git\\.kernel\\.org/(pub/scm/[A-Za-z0-9._/-]+?)(?:\\.git)?/commit/?\\?(?:[^#]*&)?id=${SHA}(?=$|[&#])`,
+  'i',
+);
+
+export interface MatchOptions {
+  /** Also match git.kernel.org commit links (CVE records only; OSV extraction stays as #80 shipped it). */
+  kernel?: boolean;
+}
+
 /** A commit or PR link in a reference url, or null. */
-export function matchFixUrl(url: string): Match | null {
+export function matchFixUrl(url: string, opts: MatchOptions = {}): Match | null {
+  if (opts.kernel) {
+    const k = KERNEL_SHORT.exec(url);
+    if (k)
+      return withRepo(
+        (k[1] as string).toLowerCase() === 'linus' ? KERNEL_MAINLINE_REPO : KERNEL_STABLE_REPO,
+        {
+          sha: (k[2] as string).toLowerCase(),
+        },
+      );
+    const c = KERNEL_CGIT.exec(url);
+    if (c) return withRepo(`https://git.kernel.org/${c[1]}`, { sha: (c[2] as string).toLowerCase() });
+  }
   let m = GITHUB_COMMIT.exec(url);
   if (m) return withRepo(`https://github.com/${m[1]}`, { sha: (m[2] as string).toLowerCase() });
   m = GITLAB_COMMIT.exec(url);
@@ -157,4 +180,60 @@ function mergeFixes(found: FixRef[], skips: FixSkips): FixRef[] {
   const out = order.map((k) => byKey.get(k) as FixRef);
   if (out.length > MAX_FIXES) skips.overCap += out.length - MAX_FIXES;
   return out.slice(0, MAX_FIXES);
+}
+
+/**
+ * Fix commits and PRs named by a CVE record's CNA container (SPEC fix-sources-cve). Pure code.
+ * - `affected[]` with a `repo`: each `versions[]` entry with `versionType: "git"`, `status: "affected"` and a
+ *   40-hex `lessThan` gives that commit (kind `git_range`, the CVE-5 form of an OSV GIT range). The entry's
+ *   `version` is the commit that introduced the bug and is ignored, as are `lessThanOrEqual` and entries without
+ *   `lessThan`.
+ * - `references[]` tagged `patch`: a git commit link gives `ref_fix`, a PR or merge request gives `pr`. Untagged
+ *   links and non-git patch links give nothing.
+ * Same merge and cap as `fixesOf`.
+ */
+export function cveFixesOf(cna: Obj, skips: FixSkips = emptySkips()): FixRef[] {
+  const found: FixRef[] = [];
+  for (const entry of Array.isArray(cna.affected) ? cna.affected : []) {
+    if (!isObj(entry) || !Array.isArray(entry.versions)) continue;
+    const gitFixes = entry.versions.filter(
+      (v): v is Obj =>
+        isObj(v) && v.versionType === 'git' && v.status === 'affected' && typeof v.lessThan === 'string',
+    );
+    if (gitFixes.length === 0) continue;
+    const repo = typeof entry.repo === 'string' ? normaliseRepo(entry.repo) : null;
+    if (!repo) {
+      skips.badRepo += 1;
+      continue;
+    }
+    for (const v of gitFixes) {
+      const sha = (v.lessThan as string).trim();
+      if (!FULL_SHA.test(sha)) {
+        skips.badSha += 1;
+        continue;
+      }
+      found.push({ repo, sha: sha.toLowerCase(), kind: 'git_range' });
+    }
+  }
+  found.push(...patchRefs(cna.references));
+  return mergeFixes(found, skips);
+}
+
+/** Commit and PR links among references whose tags include `patch` (any case): CVE List and NVD alike. */
+export function patchRefs(references: unknown): FixRef[] {
+  const out: FixRef[] = [];
+  for (const ref of Array.isArray(references) ? references : []) {
+    if (!isObj(ref) || typeof ref.url !== 'string' || !Array.isArray(ref.tags)) continue;
+    if (!ref.tags.some((t) => typeof t === 'string' && t.toLowerCase() === 'patch')) continue;
+    const m = matchFixUrl(ref.url.trim(), { kernel: true });
+    if (!m) continue;
+    if (m.sha !== undefined) out.push({ repo: m.repo, sha: m.sha, kind: 'ref_fix' });
+    else if (m.pr !== undefined) out.push({ repo: m.repo, pr: m.pr, kind: 'pr' });
+  }
+  return out;
+}
+
+/** The fixes of patch-tagged references alone, merged and capped (NVD records). */
+export function patchFixesOf(references: unknown, skips: FixSkips = emptySkips()): FixRef[] {
+  return mergeFixes(patchRefs(references), skips);
 }

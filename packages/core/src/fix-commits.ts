@@ -60,6 +60,10 @@ export function normaliseRepo(raw: string): string | null {
   return out.length > MAX_REPO_LENGTH ? null : out;
 }
 
+/** The kernel's stable and mainline trees, as `normaliseRepo` writes them. */
+export const KERNEL_STABLE_REPO = 'https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux';
+export const KERNEL_MAINLINE_REPO = 'https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux';
+
 /** The web address of a commit or PR, built by MTI (never copied from a source). */
 export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string {
   const host = new URL(repo).hostname;
@@ -68,6 +72,11 @@ export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string
     if (host === 'github.com') return `${repo}/commit/${ref.sha}`;
     if (host === 'bitbucket.org') return `${repo}/commits/${ref.sha}`;
     if (gitlab) return `${repo}/-/commit/${ref.sha}`;
+    if (host === 'git.kernel.org') {
+      if (repo === KERNEL_STABLE_REPO) return `https://git.kernel.org/stable/c/${ref.sha}`;
+      if (repo === KERNEL_MAINLINE_REPO) return `https://git.kernel.org/linus/${ref.sha}`;
+      return `${repo}.git/commit/?id=${ref.sha}`;
+    }
     return repo;
   }
   if (ref.pr !== undefined) {
@@ -75,6 +84,25 @@ export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string
     if (gitlab) return `${repo}/-/merge_requests/${ref.pr}`;
   }
   return repo;
+}
+
+/**
+ * Where a fix row's evidence comes from (SPEC fix-sources-cve). Each origin has its own confidence rule, and a
+ * row's confidence is computed from its own origin's evidence only, so a new origin never raises an old row.
+ * - advisory: an OSV or GitHub Advisory record;
+ * - cna_git: a CVE record's CNA container names the commit as the end of a `versionType: "git"` range;
+ * - patch_ref: a reference tagged as a patch (CVE List `patch`, NVD `Patch`) that is a git commit or PR link.
+ */
+export type FixOrigin = 'advisory' | 'cna_git' | 'patch_ref';
+/** Strongest first: a row named by several origins belongs to the first. */
+export const FIX_ORIGINS: readonly FixOrigin[] = ['advisory', 'cna_git', 'patch_ref'];
+/** Sources whose records are CVE records (CVE List, NVD) rather than advisories. */
+export const CVE_FIX_SOURCES: ReadonlySet<string> = new Set(['cve-list', 'nvd']);
+
+/** The origin of one `fix_refs` row. */
+export function originOf(source: string, kind: FixKind): FixOrigin {
+  if (!CVE_FIX_SOURCES.has(source)) return 'advisory';
+  return kind === 'git_range' ? 'cna_git' : 'patch_ref';
 }
 
 /** A `fix_refs` row: one record naming one commit or PR. */
@@ -113,6 +141,7 @@ export interface FixCommitRow {
   sha: string | null;
   pr: number | null;
   url: string;
+  origin: FixOrigin;
   confidence: FixConfidence;
   evidence: string; // JSON FixEvidence[]
   ecosystems: string; // JSON string[]
@@ -143,14 +172,24 @@ export function parseRef(ref: string): { sha: string } | { pr: number } | null {
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The confidence of one (repo, ref) of a vulnerability (SPEC part B):
- * - high: a GIT range names it, or at least 2 distinct records do (two reference types in one record are one);
- * - medium: a commit, not high, named by a FIX reference, or the vulnerability's commits all sit in one repo
- *   and number at most 3;
- * - low: anything else, and every PR.
+ * The confidence of one (repo, ref) of a vulnerability, from the rows of the row's own origin only
+ * (SPEC fix-commits part B, fix-sources-cve):
+ * - advisory: high when a GIT range names it, or at least 2 distinct records do (two reference types in one record
+ *   are one); medium for a commit named by a FIX reference, or when the vulnerability's advisory commits all sit
+ *   in one repo and number at most 3; low otherwise and for every PR;
+ * - cna_git: high (the CNA states the commit ends the affected range);
+ * - patch_ref: medium for a commit when the vulnerability's patch_ref commits sit in one repo and number at most
+ *   3; low otherwise and for every PR. Never high.
  */
-function confidenceOf(rows: readonly FixRefRow[], isPr: boolean, oneSmallRepo: boolean): FixConfidence {
+function confidenceOf(
+  origin: FixOrigin,
+  rows: readonly FixRefRow[],
+  isPr: boolean,
+  oneSmallRepo: boolean,
+): FixConfidence {
   if (isPr) return 'low';
+  if (origin === 'cna_git') return 'high';
+  if (origin === 'patch_ref') return oneSmallRepo ? 'medium' : 'low';
   const records = new Set(rows.map((r) => `${r.source}\u0000${r.source_id}`));
   if (rows.some((r) => r.kind === 'git_range') || records.size >= 2) return 'high';
   if (rows.some((r) => r.kind === 'ref_fix') || oneSmallRepo) return 'medium';
@@ -158,6 +197,7 @@ function confidenceOf(rows: readonly FixRefRow[], isPr: boolean, oneSmallRepo: b
 }
 
 const CONTENT: readonly (keyof FixCommitRow)[] = [
+  'origin',
   'sha',
   'pr',
   'url',
@@ -191,15 +231,28 @@ export function deriveFixCommits(
     g.rows.push(r);
     groups.set(k, g);
   }
-  const commits = [...groups.values()].filter((g) => !g.ref.startsWith('pr:'));
-  const oneSmallRepo =
-    commits.length > 0 && commits.length <= 3 && new Set(commits.map((g) => g.repo)).size === 1;
+  // Each (repo, ref) belongs to its strongest origin; its confidence uses that origin's rows only.
+  const originOfGroup = (g: { rows: FixRefRow[] }): FixOrigin =>
+    FIX_ORIGINS.find((o) => g.rows.some((r) => originOf(r.source, r.kind) === o)) as FixOrigin;
+  const ownRows = (g: { rows: FixRefRow[] }, o: FixOrigin) =>
+    g.rows.filter((r) => originOf(r.source, r.kind) === o);
+  const oneSmallRepoOf = new Map<FixOrigin, boolean>();
+  for (const o of FIX_ORIGINS) {
+    const commits = [...groups.values()].filter(
+      (g) => !g.ref.startsWith('pr:') && g.rows.some((r) => originOf(r.source, r.kind) === o),
+    );
+    oneSmallRepoOf.set(
+      o,
+      commits.length > 0 && commits.length <= 3 && new Set(commits.map((g) => g.repo)).size === 1,
+    );
+  }
 
   const storedBy = new Map(stored.map((s) => [`${s.repo} ${s.ref}`, s]));
   const plan: FixCommitPlan = { upserts: [], deletes: [] };
   for (const [k, g] of groups) {
     const parsed = parseRef(g.ref) as { sha: string } | { pr: number };
     const isPr = 'pr' in parsed;
+    const origin = originOfGroup(g);
     const evidence: FixEvidence[] = g.rows
       .map((r) => ({ source: r.source, sourceId: r.source_id, kind: r.kind }))
       .sort(
@@ -217,7 +270,8 @@ export function deriveFixCommits(
       sha: isPr ? null : (parsed as { sha: string }).sha,
       pr: isPr ? (parsed as { pr: number }).pr : null,
       url: fixUrl(g.repo, parsed),
-      confidence: confidenceOf(g.rows, isPr, oneSmallRepo),
+      origin,
+      confidence: confidenceOf(origin, ownRows(g, origin), isPr, oneSmallRepoOf.get(origin) === true),
       evidence: JSON.stringify(evidence),
       ecosystems: JSON.stringify(ecosystems),
       published: dates[0] ?? null,

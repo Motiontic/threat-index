@@ -1,5 +1,5 @@
 import type { FixesResponse } from '@ti/core/api';
-import { FIX_CONFIDENCES } from '@ti/core/fix-commits';
+import { FIX_CONFIDENCES, FIX_ORIGINS, type FixOrigin } from '@ti/core/fix-commits';
 import { canonicalEcosystem } from '@ti/core/packages';
 import { openCursor, sealCursor } from '../cursor';
 import { ENTRY_ID, normaliseEntryId } from '../input';
@@ -13,6 +13,7 @@ type Args = {
   seenSince?: string;
   ecosystem?: string;
   minConfidence?: 'high' | 'medium' | 'low';
+  origin?: FixOrigin | 'any';
   vuln?: string;
   limit?: number;
   cursor?: string;
@@ -31,7 +32,7 @@ export const tool: ToolDef<Args> = {
   enabled: true,
   title: 'Find fix commits',
   description:
-    'Lists the commits that fixed known vulnerabilities, taken from OSV and GitHub Advisory records: the repository, the commit, a confidence level and the records that name it. Filters by publish date, date first stored, ecosystem, minimum confidence and one vulnerability ID.',
+    "Lists the commits that fixed known vulnerabilities: the repository, the commit, its origin, a confidence level and the records that name it. Origin advisory (the default) is taken from OSV and GitHub Advisory records; cna_git from CVE records whose CNA names the fixing commit (Linux kernel); patch_ref from CVE List and NVD references tagged as a patch. Confidence follows the rule of the row's origin. Filters by publish date, date first stored, ecosystem, origin, minimum confidence and one vulnerability ID.",
   inputSchema: root(
     obj(
       {
@@ -39,6 +40,7 @@ export const tool: ToolDef<Args> = {
         seenSince: str(40, { minLength: 10 }),
         ecosystem: str(40, { minLength: 1 }),
         minConfidence: { type: 'string', enum: [...FIX_CONFIDENCES] },
+        origin: { type: 'string', enum: [...FIX_ORIGINS, 'any'] },
         vuln: str(64, { minLength: 3, pattern: '^[A-Za-z0-9._:-]+$' }),
         limit: int({ minimum: 1, maximum: MAX_LIMIT, default: 25 }),
         cursor: str(512),
@@ -70,6 +72,11 @@ export const tool: ToolDef<Args> = {
       q.set('ecosystem', eco);
     }
     if (args.minConfidence !== undefined) q.set('minConfidence', args.minConfidence);
+    if (args.origin !== undefined) {
+      if (args.origin !== 'any' && !FIX_ORIGINS.includes(args.origin as FixOrigin))
+        return { ok: false, code: 'invalid_argument', field: 'origin' };
+      q.set('origin', args.origin);
+    }
     if (args.vuln !== undefined) {
       const id = normaliseEntryId(args.vuln);
       if (!ENTRY_ID.test(id))
