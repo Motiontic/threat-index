@@ -93,6 +93,60 @@ describe('deriveFixCommits confidence (AC4)', () => {
   });
 });
 
+describe('deriveFixCommits origin (fix-sources-cve AC6)', () => {
+  const row = (refs: FixRefRow[]) => {
+    const out = deriveFixCommits(V, refs, [], NOW).upserts;
+    return Object.fromEntries(out.map((u) => [u.ref, `${u.origin}/${u.confidence}`]));
+  };
+  const nvd = (over: Partial<FixRefRow> & { kind: FixKind; ref: string }) =>
+    ref({ source: 'nvd', source_id: V, ecosystem: null, ...over });
+  const cveList = (over: Partial<FixRefRow> & { kind: FixKind; ref: string }) =>
+    ref({ source: 'cve-list', source_id: V, ecosystem: null, ...over });
+
+  // protects=gold (advisory) confidence never rises because a CVE source agrees; fails_when=GHSA ref_web + NVD
+  // ref_fix becomes high ("two records") or loses the advisory origin; no_claim=real-data split (dry run).
+  it('a commit named by GHSA and NVD stays advisory, rated on the GHSA row alone', () => {
+    expect(row([ref({ kind: 'ref_web', ref: sha('a') }), nvd({ kind: 'ref_fix', ref: sha('a') })])).toEqual({
+      [sha('a')]: 'advisory/medium',
+    });
+    const fourWeb = ['a', 'b', 'c', 'd'].map((c) => ref({ kind: 'ref_web', ref: sha(c) }));
+    expect(row([...fourWeb, nvd({ kind: 'ref_fix', ref: sha('a') })])[sha('a')]).toBe('advisory/low');
+  });
+
+  // protects=the per-origin table: cna_git high; patch_ref medium for one small repo, else low; PRs low;
+  // fails_when=any cell changes; no_claim=that the table matches measured precision (hand check, evidence dir).
+  // Owner decision 2026-12-17: the patch_ref medium/low split is merged into one tier (silver), so four commits in
+  // one repo are medium like one.
+  it('cna_git is high; every patch_ref commit is medium (one tier); PRs low', () => {
+    expect(row([cveList({ kind: 'git_range', ref: sha('a') })])).toEqual({ [sha('a')]: 'cna_git/high' });
+    expect(row([nvd({ kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'patch_ref/medium' });
+    const four = ['a', 'b', 'c', 'd'].map((c) => nvd({ kind: 'ref_fix', ref: sha(c) }));
+    expect(new Set(Object.values(row(four)))).toEqual(new Set(['patch_ref/medium']));
+    expect(row([nvd({ kind: 'pr', ref: 'pr:9' })])).toEqual({ 'pr:9': 'patch_ref/low' });
+    expect(row([cveList({ kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'patch_ref/medium' });
+  });
+
+  // protects=two CVE sources agreeing is not a second advisory; fails_when=cve-list + nvd naming one commit is
+  // rated high as "two records"; no_claim=none beyond protects.
+  it('the CVE List and NVD naming the same patch commit is still one patch_ref vote', () => {
+    expect(
+      row([cveList({ kind: 'ref_fix', ref: sha('a') }), nvd({ kind: 'ref_fix', ref: sha('a') })]),
+    ).toEqual({
+      [sha('a')]: 'patch_ref/medium',
+    });
+  });
+
+  // protects=a cna_git row beats a patch_ref row for the same commit; fails_when=origin picks the weaker one;
+  // no_claim=none beyond protects.
+  it('origin is the strongest present: cna_git over patch_ref', () => {
+    expect(
+      row([nvd({ kind: 'ref_fix', ref: sha('a') }), cveList({ kind: 'git_range', ref: sha('a') })]),
+    ).toEqual({
+      [sha('a')]: 'cna_git/high',
+    });
+  });
+});
+
 describe('deriveFixCommits rows', () => {
   // protects=what Basal reads: url, sha/pr, evidence order, ecosystems, earliest published, first_seen kept;
   // fails_when=a recompute changes first_seen, re-sends unchanged rows, or keeps a row no record names;
@@ -123,7 +177,12 @@ describe('deriveFixCommits rows', () => {
         sha: sha('a'),
         pr: null,
         url: `${R}/commit/${sha('a')}`,
+        origin: 'advisory',
         confidence: 'high',
+        grade: 'silver',
+        bisected: 0,
+        own_record: 0,
+        reachable: null,
         evidence: JSON.stringify([
           { source: 'osv', sourceId: 'PYSEC-1', kind: 'git_range' },
           { source: 'github-advisory-db', sourceId: 'GHSA-a', kind: 'ref_web' },

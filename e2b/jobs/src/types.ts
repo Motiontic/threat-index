@@ -9,6 +9,7 @@ export const JOB_KINDS = [
   'search-index',
   'affected-backfill',
   'fix-commits-backfill',
+  'fix-commits-backfill-cve',
   'compaction',
   'deep-query',
   'echo', // a dummy job that proves the bridge: uploads one object and an empty manifest

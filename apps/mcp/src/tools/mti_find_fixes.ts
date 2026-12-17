@@ -1,5 +1,11 @@
 import type { FixesResponse } from '@ti/core/api';
-import { FIX_CONFIDENCES } from '@ti/core/fix-commits';
+import {
+  FIX_CONFIDENCES,
+  FIX_GRADES,
+  FIX_ORIGINS,
+  type FixGrade,
+  type FixOrigin,
+} from '@ti/core/fix-commits';
 import { canonicalEcosystem } from '@ti/core/packages';
 import { openCursor, sealCursor } from '../cursor';
 import { ENTRY_ID, normaliseEntryId } from '../input';
@@ -13,6 +19,8 @@ type Args = {
   seenSince?: string;
   ecosystem?: string;
   minConfidence?: 'high' | 'medium' | 'low';
+  origin?: FixOrigin | 'any';
+  grade?: FixGrade | 'any';
   vuln?: string;
   limit?: number;
   cursor?: string;
@@ -31,7 +39,7 @@ export const tool: ToolDef<Args> = {
   enabled: true,
   title: 'Find fix commits',
   description:
-    'Lists the commits that fixed known vulnerabilities, taken from OSV and GitHub Advisory records: the repository, the commit, a confidence level and the records that name it. Filters by publish date, date first stored, ecosystem, minimum confidence and one vulnerability ID.',
+    "Lists commits that fixed known vulnerabilities: repository, commit, origin, grade, confidence and the records that name it. Origins: advisory (the default; OSV and GitHub Advisory records), cna_git (the CVE's CNA names the commit; Linux kernel) and patch_ref (CVE List and NVD patch links). Grade gold: cna_git; silver: patch_ref, and advisory high not resting on an OSS-Fuzz bisection alone; bisected marks OSS-Fuzz bisection only. Filters by publish date, date first stored, ecosystem, origin, grade (alone, it reads every origin), minimum confidence and one vulnerability ID.",
   inputSchema: root(
     obj(
       {
@@ -39,6 +47,8 @@ export const tool: ToolDef<Args> = {
         seenSince: str(40, { minLength: 10 }),
         ecosystem: str(40, { minLength: 1 }),
         minConfidence: { type: 'string', enum: [...FIX_CONFIDENCES] },
+        origin: { type: 'string', enum: [...FIX_ORIGINS, 'any'] },
+        grade: { type: 'string', enum: [...FIX_GRADES, 'any'] },
         vuln: str(64, { minLength: 3, pattern: '^[A-Za-z0-9._:-]+$' }),
         limit: int({ minimum: 1, maximum: MAX_LIMIT, default: 25 }),
         cursor: str(512),
@@ -70,6 +80,16 @@ export const tool: ToolDef<Args> = {
       q.set('ecosystem', eco);
     }
     if (args.minConfidence !== undefined) q.set('minConfidence', args.minConfidence);
+    if (args.origin !== undefined) {
+      if (args.origin !== 'any' && !FIX_ORIGINS.includes(args.origin as FixOrigin))
+        return { ok: false, code: 'invalid_argument', field: 'origin' };
+      q.set('origin', args.origin);
+    }
+    if (args.grade !== undefined) {
+      if (args.grade !== 'any' && !FIX_GRADES.includes(args.grade as FixGrade))
+        return { ok: false, code: 'invalid_argument', field: 'grade' };
+      q.set('grade', args.grade);
+    }
     if (args.vuln !== undefined) {
       const id = normaliseEntryId(args.vuln);
       if (!ENTRY_ID.test(id))
@@ -94,7 +114,13 @@ export const tool: ToolDef<Args> = {
       const res = await apiJson<FixesResponse>(deps, { method: 'GET', path: `/v1/fixes?${q}` }, signal);
       if (!res.ok) return res;
       const api = rec(res.body);
-      return { ok: true as const, api, items: cleanFixItems(api.items, n) };
+      // An API from before fix-sources-cve ignores origin and grade: keep only what was asked for.
+      const items = cleanFixItems(api.items, n).filter(
+        (it) =>
+          (args.origin === undefined || args.origin === 'any' || it.origin === args.origin) &&
+          (args.grade === undefined || args.grade === 'any' || it.grade === args.grade),
+      );
+      return { ok: true as const, api, items };
     };
     const build = async (page: { api: Record<string, unknown>; items: ReturnType<typeof cleanFixItems> }) => {
       const notes: string[] = [];

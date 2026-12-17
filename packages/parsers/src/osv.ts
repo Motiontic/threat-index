@@ -329,6 +329,24 @@ export function reviewedFix(source: string, id: string, databaseSpecific: Record
   }
 }
 
+/** A CVE's own page on NVD, cve.org or MITRE: the whole URL names one CVE and nothing else. */
+const CVE_PAGE =
+  /^https?:\/\/(?:nvd\.nist\.gov\/vuln\/detail\/|(?:www\.)?cve\.org\/CVERecord\?id=|cve\.mitre\.org\/cgi-bin\/cvename\.cgi\?name=)(CVE-\d{4}-\d{4,})\/?$/i;
+
+/**
+ * The one CVE whose page the record's references link to, or null when they link to none or to several. Used only
+ * to key fix rows of a record with no CVE alias (SPEC fix-sources-cve, defect 4).
+ */
+export function linkedCve(osv: Obj): string | null {
+  const found = new Set<string>();
+  for (const ref of Array.isArray(osv.references) ? osv.references : []) {
+    if (!isObj(ref) || typeof ref.url !== 'string') continue;
+    const m = CVE_PAGE.exec(ref.url.trim());
+    if (m && isCve(m[1] as string)) found.add(normaliseId(m[1] as string));
+  }
+  return found.size === 1 ? ([...found][0] as string) : null;
+}
+
 export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnRecord | AdvisoryRecord> {
   const empty = { records: [], unknownFields: [] };
   const un = unwrap(input);
@@ -368,7 +386,14 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
   if (isMalicious(profile.source, id, cweOf(osv))) advisory.malicious = true;
   if (profile.fixes && !withdrawn && !advisory.malicious) {
     const fixes = fixesOf(osv);
-    if (fixes.length > 0) advisory.fixes = fixes;
+    if (fixes.length > 0) {
+      advisory.fixes = fixes;
+      advisory.cveCount = new Set([id, ...aliases].filter(isCve)).size;
+    }
+    if (fixes.length > 0 && vulnKey === null) {
+      const linked = linkedCve(osv);
+      if (linked) advisory.fixVulnKey = linked;
+    }
   }
 
   const records: (VulnRecord | AdvisoryRecord)[] = [];

@@ -1,0 +1,201 @@
+idx	verdict	note
+100	Y	short SHA; read from the commit .patch (StringPtr::Update length fix)
+101	Y	
+102	Y	
+103	U	repo no longer fetchable
+104	Y	
+105	Y	
+106	Y	
+107	Y	
+108	Y	one of three patch commits for #8764
+109	Y	
+110	Y	
+111	Y	multi-CVE fix commit names this CVE
+112	U	repo no longer fetchable
+113	Y	
+114	Y	
+115	Y	
+116	Y	
+117	Y	
+118	Y	
+119	Y	37-char SHA in NVD link; read from the commit .patch
+120	Y	
+121	Y	short SHA; read from the commit .patch; one of three
+122	Y	
+123	Y	mainline kernel fix
+124	Y	
+125	Y	
+126	Y	
+127	Y	cherry-pick of the fix
+128	N	changelog-only release commit
+129	Y	
+130	Y	commit message typo names CVE-2023-48086
+131	Y	one of three
+132	Y	
+133	P	one of three; JSONP/CSP hardening part of the fix set
+134	P	companion hardening (orderDisabled on apiKey); the password-hash fix is the parent commit
+135	Y	
+136	Y	
+137	N	path-traversal fix linked to an XSS CVE
+138	P	refactor of the tool executor; plausibly the concurrency fix, message does not say
+139	Y	
+140	Y	
+141	Y	
+142	Y	
+143	Y	
+144	U	short SHA; repo no longer fetchable
+145	Y	
+146	Y	
+147	Y	
+148	N	merge of an unrelated Windows clipboard PR
+149	Y	
+150	Y	one of the fix set
+151	Y	
+152	Y	PR holds the infinite-loop fix
+153	Y	PR holds the invalid-write fix
+154	Y	mainline kernel fix
+155	Y	same commit, GitHub mirror
+156	Y	
+157	Y	
+158	Y	
+159	Y	PR names this CVE
+160	Y	ImageMagick6 port of the fix
+161	Y	
+162	Y	one of four PRs
+163	N	PR number now points to an unrelated PR (recycle-bin copy)
+164	Y	
+165	Y	
+166	P	one of the Samba series (logging part)
+167	Y	
+168	Y	
+169	Y	one of the fix set
+170	Y	
+171	P	preparatory refactor in the 14-commit series
+172	Y	
+173	Y	
+174	Y	
+175	Y	
+176	Y	
+177	Y	
+178	Y	
+179	Y	
+180	Y	
+181	Y	
+182	Y	backport PR for gh-106242
+183	Y	
+184	Y	PR carries the HTML sanitizer change
+185	Y	
+186	Y	
+187	Y	
+188	Y	
+189	Y	
+190	Y	
+191	Y	
+192	Y	one of the fix set
+193	N	documentation-only commit
+194	Y	PR carries the sccs sanitize commit
+195	Y	
+196	Y	
+197	Y	PR carries the decoded-size check
+198	Y	
+199	Y	
+0	Y	stable commit exists; subject equals the CVE title
+1	Y	stable commit exists; subject equals the CVE title
+2	Y	stable commit exists; subject equals the CVE title
+3	Y	stable commit exists; subject equals the CVE title
+4	Y	stable commit exists; subject equals the CVE title
+5	Y	stable commit exists; subject equals the CVE title
+6	Y	stable commit exists; subject equals the CVE title
+7	Y	stable commit exists; subject equals the CVE title
+8	Y	stable commit exists; subject equals the CVE title
+9	Y	stable commit exists; subject equals the CVE title
+10	Y	stable commit exists; subject equals the CVE title
+11	Y	stable commit exists; subject equals the CVE title
+12	Y	stable commit exists; subject equals the CVE title
+13	Y	stable commit exists; subject equals the CVE title
+14	Y	stable commit exists; subject equals the CVE title
+15	Y	stable commit exists; subject equals the CVE title
+16	Y	stable commit exists; subject equals the CVE title
+17	Y	stable commit exists; subject equals the CVE title
+18	Y	stable commit exists; subject equals the CVE title
+19	Y	stable commit exists; subject equals the CVE title
+20	Y	stable commit exists; subject equals the CVE title
+21	Y	stable commit exists; subject equals the CVE title
+22	Y	stable commit exists; subject equals the CVE title
+23	Y	stable commit exists; subject equals the CVE title
+24	Y	stable commit exists; subject equals the CVE title
+25	Y	stable commit exists; subject equals the CVE title
+26	Y	stable commit exists; subject equals the CVE title
+27	Y	stable commit exists; subject equals the CVE title
+28	Y	stable commit exists; subject equals the CVE title
+29	Y	stable commit exists; subject equals the CVE title
+30	Y	stable commit exists; subject equals the CVE title
+31	Y	stable commit exists; subject equals the CVE title
+32	Y	stable commit exists; subject equals the CVE title
+33	Y	stable commit exists; subject equals the CVE title
+34	Y	stable commit exists; subject equals the CVE title
+35	Y	stable commit exists; subject equals the CVE title
+36	Y	stable commit exists; subject equals the CVE title
+37	Y	stable commit exists; subject equals the CVE title
+38	Y	stable commit exists; subject equals the CVE title
+39	Y	stable commit exists; subject equals the CVE title
+40	Y	stable commit exists; subject equals the CVE title
+41	Y	stable commit exists; subject equals the CVE title
+42	Y	stable commit exists; subject equals the CVE title
+43	Y	stable commit exists; subject equals the CVE title
+44	Y	stable commit exists; subject equals the CVE title
+45	Y	stable commit exists; subject equals the CVE title
+46	Y	stable commit exists; subject equals the CVE title
+47	Y	stable commit exists; subject equals the CVE title
+48	Y	stable commit exists; subject equals the CVE title
+49	Y	stable commit exists; subject equals the CVE title
+50	Y	stable commit exists; subject equals the CVE title
+51	Y	stable commit exists; subject equals the CVE title
+52	Y	stable commit exists; subject equals the CVE title
+53	Y	stable commit exists; subject equals the CVE title
+54	Y	stable commit exists; subject equals the CVE title
+55	Y	stable commit exists; subject equals the CVE title
+56	Y	stable commit exists; subject equals the CVE title
+57	Y	stable commit exists; subject equals the CVE title
+58	Y	stable commit exists; subject equals the CVE title
+59	Y	stable commit exists; subject equals the CVE title
+60	Y	stable commit exists; subject equals the CVE title
+61	Y	stable commit exists; subject equals the CVE title
+62	Y	stable commit exists; subject equals the CVE title
+63	Y	stable commit exists; subject equals the CVE title
+64	Y	stable commit exists; subject equals the CVE title
+65	Y	stable commit exists; subject equals the CVE title
+66	Y	stable commit exists; subject equals the CVE title
+67	Y	stable commit exists; subject equals the CVE title
+68	Y	stable commit exists; subject equals the CVE title
+69	Y	stable commit exists; subject equals the CVE title
+70	Y	stable commit exists; subject equals the CVE title
+71	Y	stable commit exists; subject equals the CVE title
+72	Y	stable commit exists; subject equals the CVE title
+73	Y	stable commit exists; subject equals the CVE title
+74	Y	stable commit exists; subject equals the CVE title
+75	Y	stable commit exists; subject equals the CVE title
+76	Y	stable commit exists; subject equals the CVE title
+77	Y	stable commit exists; subject equals the CVE title
+78	Y	stable commit exists; subject equals the CVE title
+79	Y	stable commit exists; subject equals the CVE title
+80	Y	stable commit exists; subject equals the CVE title
+81	Y	stable commit exists; subject equals the CVE title
+82	Y	stable commit exists; subject equals the CVE title
+83	Y	stable commit exists; subject equals the CVE title
+84	Y	stable commit exists; subject equals the CVE title
+85	Y	stable commit exists; subject equals the CVE title
+86	Y	stable commit exists; subject equals the CVE title
+87	Y	stable commit exists; subject equals the CVE title
+88	Y	stable commit exists; subject equals the CVE title
+89	Y	stable commit exists; subject equals the CVE title
+90	Y	stable commit exists; subject equals the CVE title
+91	Y	stable commit exists; subject equals the CVE title
+92	Y	stable commit exists; subject equals the CVE title
+93	Y	stable commit exists; subject equals the CVE title
+94	Y	stable commit exists; subject equals the CVE title
+95	Y	stable commit exists; subject equals the CVE title
+96	Y	stable commit exists; subject equals the CVE title
+97	Y	stable commit exists; subject equals the CVE title
+98	Y	stable commit exists; subject equals the CVE title
+99	Y	stable commit exists; subject equals the CVE title

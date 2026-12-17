@@ -1,161 +1,242 @@
-# epss-vulnrichment: load EPSS and CISA Vulnrichment for real
+# fix-sources-cve: fix commits from the CVE List (kernel git ranges) and patch-tagged references
 
-Spec written 2026-12-17 against `main` at `1caa4a7`. Loop: `epss-vulnrichment`, branch `feat/epss-vulnrichment`.
+Spec written 2026-12-17 against `main` at `1caa4a7` (PR #80, `fix-commits`). Loop `fix-sources-cve`, branch
+`feat/fix-sources-cve`. Lane D of the MTI lanes.
 
 ## Context
 
-On mti.motiontic.com/sources, EPSS (daily) and CISA Vulnrichment both show "Never · skipped". They are MTI's two
-main "how likely is this to be exploited" inputs: EPSS's probability and percentile, and CISA's SSVC decision
-(Exploitation, Automatable, Technical Impact) plus CISA-ADP CVSS and CWE. With no EPSS score on any row, the
-package-check priority (`rankPriority`) never sees EPSS, and the entry page and `mti_get_entry` never show it.
+PR #80 stores fix commits only from OSV and reviewed GHSA records. On staging it holds 46,063 rows; 11,916 CVEs
+published since 2024 have a medium-or-higher fix (evidence: `docs/evidence/fix-commits-2026-12-17/`). Two large
+sources of fix commits are not read:
 
-## Current state (verified 2026-12-17 on staging D1, read-only queries)
+1. **Linux kernel CVEs.** The kernel CNA publishes every CVE with `affected[].versions[]` entries of
+   `versionType: "git"` whose `lessThan` is the fixing commit on each stable branch. Measured 2026-12-17 on the
+   kernel CNA's own repo (`git.kernel.org/pub/scm/linux/security/vulns.git`, `cve/published/**`): **21,352 of
+   21,352** published kernel CVEs carry at least one such commit, **113,640** commits in total (up to 13 per CVE),
+   all in `https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git`. MTI holds none of them today.
+2. **References tagged as a patch.** CVE List CNA containers tag references `patch`; NVD tags them `Patch`.
+   Published research puts patch-tagged git links at ~98.5% precision and non-git patch links at ~10–13%, so only
+   git commit and PR links count. Measured on NVD's yearly feeds (2026-12-17): CVEs published in 2024 with a
+   patch-tagged git link 4,902 (3,071 kernel-only, 917 already in `fix_commits`, **914 new**); 2025: 4,008 (1,988
+   kernel-only, 957 already held, **1,063 new**).
 
-| Place | What happens today |
-|---|---|
-| `packages/sources/src/sources/epss.ts` | No `pull`. The planner queues a step on the daily cron; the `since` pattern throws not-configured, and the run is stored as `skipped` ("source has no pull config yet"). Last staging run: 2026-12-16 14:46Z, `skipped`. |
-| `apps/collector/src/daily-jobs.ts` | A separate daily cron (`45 14 * * *`) starts the `epss-diff` E2B job. Staging: 23 `complete` jobs, 0 failed. |
-| `e2b/jobs/src/jobs/epss-diff.ts` | Downloads FIRST's daily file and writes it to the R2 lake (`lake/epss/epss/...`). It sends only `epss_band` change rows for hot CVEs (27,805 on staging). It never sends a per-CVE score. |
-| `vulns.epss`, `epss_pct`, `epss_date`, `epss_model` | Always NULL: 0 of 465,714 staging rows have a score. They cannot be filled from a job either: `vulns` writes go through the `newer` rule on `modified`, so an EPSS-only upsert would be dropped (or would have to fake `modified`). |
-| `apps/api/src/routes/sources.ts` | "Last success" counts only `runs` with `ok`/`unchanged`. A completed E2B job (`jobs.status = 'complete'`) never counts, so EPSS (job only) and every heavy source show "Never". |
-| `packages/sources/src/sources/cisa-vulnrichment.ts` | No `pull` on purpose: CISA-ADP containers are read inside cvelistV5 by `cve-json5`. Its own runs are always `skipped` ("read from CVE List records"). |
-| `packages/parsers/src/cve-json5.ts:418-454` | From CISA-ADP it keeps only SSVC Exploitation (`active` → `exploited_wild`, `poc` → `poc` signal) and the ADP CVSS/CWE merged into `vulns`. Automatable, Technical Impact, `none` decisions, the SSVC version and timestamp, and `dateUpdated` are dropped. Staging: 1,829 `exploited_wild` + 41,658 `poc` signals, 37,054 vulns scored by CISA-ADP. |
-| `cve-list` on staging | Failing since 2026-12-16 with `github-budget: GitHub answered 429` (another lane's area). Last `ok` run 2026-12-15 12:00Z. |
-| `packages/core/src/packages.ts:211` | `rankPriority`: `fix_soon` when EPSS >= 0.1. EPSS is always null, so that branch never fires. |
+Part 1 of the lane found that #80's confidence tiers do not separate precision (high 85.3%, medium 87.9%, low
+87.9% on a 100-row hand check) and that OSS-Fuzz bisected ranges are the weak part of `high`. That is why new
+origins must stay apart: a buyer who asks for MTI's gold rows must never receive rows from a new, separately
+measured origin by accident.
 
-Upstream totals measured 2026-12-17:
+## Decisions
 
-- EPSS `epss_scores-2026-12-16.csv.gz`: 428,382 CVE lines (model `v2026.06.15`, score_date `2026-12-16T12:02:10Z`).
-- `cisagov/vulnrichment` at `f4e86d1` (2026-12-17T07:17Z): 240,165 files `YYYY/Nxxx/CVE-*.json`.
+- **Origin is a first-class field.** Each `fix_commits` row gets `origin`:
+  - `advisory`: named by an OSV or GHSA record (everything #80 stores).
+  - `cna_git`: named by a CVE record's CNA container as the `lessThan` commit of a `versionType: "git"` range.
+  - `patch_ref`: named by a reference tagged `patch` (CVE List CNA) or `Patch` (NVD) that is a git commit or
+    PR link.
+- **One row per (vuln, repo, ref), as today; the strongest origin owns it**: `advisory` > `cna_git` >
+  `patch_ref`. The row's confidence is computed **only from evidence of its own origin**, with that origin's
+  rule. Evidence from the other origins is still listed (so a consumer sees all agreeing sources), but never
+  raises the row's confidence. So a row's confidence always means "this origin's rule", and #80's `advisory`
+  rows keep exactly their current confidence.
+- **Confidence per origin:**
+
+  | Origin | high | medium | low |
+  | --- | --- | --- | --- |
+  | `advisory` | unchanged from #80 (git_range, or two records) | unchanged | unchanged |
+  | `cna_git` | every commit (the CNA states it is the fixing commit) | n/a | n/a |
+  | `patch_ref` | never | a commit, when the vuln's `patch_ref` commits number at most 3 and sit in one repo | other commits; every PR |
+
+  `cna_git` is labelled `high` inside its origin; the hand check below measures whether that holds.
+- **The API default does not change what callers get.** `GET /v1/fixes` gains `origin`
+  (`advisory` | `cna_git` | `patch_ref` | `any`, default **`advisory`**) and each item gains `origin`. A caller
+  that never passes `origin` sees exactly #80's rows. Entry answers (`fixCommits`) list every origin with the
+  `origin` field, advisory first.
+- **No new fix kinds.** The CNA git range reuses kind `git_range` (it is the CVE-5 form of an OSV GIT range); a
+  patch-tagged link reuses `ref_fix` (or `pr`). `evidence[].source` (`cve-list` or `nvd`) says where it came from.
+  This keeps the `fix_refs.kind` CHECK as it is, so `fix_refs` needs no rebuild.
+- **Out of scope:** Debian notes (licence answer pending), Ubuntu (share-alike), vendor patches (MSRC KBs etc. are
+  not commits), non-git patch links, git.kernel.org links that are not tagged patch and not in a git range,
+  changes to #80's `advisory` rules (the OSS-Fuzz finding goes to the owner as a decision, not a silent change).
 
 ## Proposed change
 
-### A. EPSS storage (`ti_vulns`, new migration `0004_epss_vulnrichment.sql`)
+### A. Parsers (pure, no requests)
 
-```sql
-CREATE TABLE epss (            -- one row per CVE in FIRST's file: the current score
-  key TEXT PRIMARY KEY,        -- CVE ID
-  epss REAL NOT NULL, pct REAL NOT NULL,
-  model TEXT NOT NULL,
-  modified TEXT NOT NULL,      -- FIRST score_date (ISO) of the file the stored value came from; newer wins
-  fetched_at TEXT NOT NULL, job_id TEXT NOT NULL
-) WITHOUT ROWID;
-CREATE TABLE epss_history (    -- replaced values: written when a stored value is replaced, under the day it was scored
-  key TEXT NOT NULL, day TEXT NOT NULL,
-  epss REAL NOT NULL, pct REAL NOT NULL, model TEXT NOT NULL,
-  PRIMARY KEY (key, day)
-) WITHOUT ROWID;
-CREATE TABLE epss_days (       -- one row per loaded file: freshness and completeness
-  day TEXT PRIMARY KEY, model TEXT NOT NULL, score_date TEXT NOT NULL,
-  upstream_rows INTEGER NOT NULL, bad_rows INTEGER NOT NULL, written INTEGER NOT NULL,
-  fetched_at TEXT NOT NULL, job_id TEXT NOT NULL
-) WITHOUT ROWID;
-```
+- `packages/parsers/src/fixes.ts`: new `cveFixesOf(cna)`:
+  - For each `affected[]` with a `repo`, each `versions[]` with `versionType === 'git'`, `status === 'affected'`
+    and a 40-hex `lessThan`: `{repo, sha: lessThan, kind: 'git_range'}`. `version` (the introducing commit),
+    `lessThanOrEqual` and entries without `lessThan` are ignored.
+  - For each `references[]` whose `tags` include `patch` (case-insensitive): `matchFixUrl` (with kernel patterns,
+    below) gives a commit → `ref_fix`, a PR/MR → `pr`.
+  - Same merge, short-SHA folding and `MAX_FIXES` cap as `fixesOf`. A CVE has up to 13 kernel commits, well under it.
+  - New URL patterns, used only when `kernel: true` is passed (so OSV extraction is unchanged):
+    `git.kernel.org/stable/c/<sha>` → stable repo, `git.kernel.org/linus/<sha>` → torvalds repo,
+    `git.kernel.org/pub/scm/<path>.git/commit/?id=<sha>` → that repo.
+- `packages/parsers/src/cve-json5.ts`: the `cve-list` AdvisoryRecord is emitted when the record has registry
+  packages **or** fixes (today: packages only); it carries `fixes`. A REJECTED record gives no fixes.
+- `packages/parsers/src/nvd.ts`: an active CVE whose references include a `Patch`-tagged git link emits an
+  `AdvisoryRecord { source: 'nvd', status: 'active', fixes, reviewed: false }` (no `affected`). Rejected records
+  are unchanged.
+- `ecosystem` for these rows is null: MTI has no `Linux` ecosystem (`canonicalEcosystem`), and NVD records name no
+  package. Amended during build.
 
-**The write rule (cheapest history that is still useful).** A CVE's `epss` row is rewritten only when, compared
-with the **stored** row, the score changes at the precision MTI shows it (whole
-percent at or above 10%, tenth of a percent below), or the percentile moves by at least 0.01, or the model
-changes, or the CVE is new. Comparing with the stored row, not yesterday's file, means slow drift is never
-lost: the stored value is always within display precision of FIRST's latest file. The value it replaces goes to
-`epss_history` under the day that value was scored, so `epss_history` plus `epss` is the full series of shown
-values and the first fill writes no history at all. `epss_days` records the day every CVE was last checked, so the
-page says "as of <day>" even for rows whose value has not moved. A CVE missing from today's file loses its current
-row (its history stays), unless more than 1% are missing, which looks like a cut-short file.
+### B. Core and storage
 
-Measured with the job's own code over FIRST's files for 2026-12-02 … 2026-12-16 (`scripts/measure-epss-cost.test.ts`):
-a steady day replaces 1,707 to 4,070 values (about 2× that in rows with the new current rows and new CVEs, so
-about 4,000 to 9,000 rows, under 0.6% of the 1,600,000 daily D1 budget). Upstream re-scores some days: 2026-12-11
-and 2026-12-15 replaced 14,282 and 13,086, and 2026-11-25 and 2026-12-01 replaced 285,484 and 287,894 (about
-575,000 rows each, 36% of one day's budget, twice in the month measured). Writing every CVE daily would cost
-428,382 rows every day (27%), and a daily snapshot history the same again. Full-precision daily history stays in
-the R2 lake (already written) and is reachable through the `epss-history` deep query.
+- `packages/core/src/fix-commits.ts`: `FixOrigin`, `originOf(source, kind)`, per-origin confidence in
+  `deriveFixCommits` (rows grouped by (repo, ref); origin = strongest; confidence from own-origin rows only;
+  `oneSmallRepo` computed over the same origin's commits). `fixUrl` learns git.kernel.org:
+  `https://git.kernel.org/stable/c/<sha>` for the stable repo, `https://git.kernel.org/linus/<sha>` for torvalds,
+  `<repo>.git/commit/?id=<sha>` for other git.kernel.org repos. Other hosts unchanged.
+- Migration `packages/db/migrations/advisories/0007_fix_origin.sql` (new; 0006 is not edited):
 
-**Backfill.** On its first run (the `epss` table is empty) the job also reads FIRST's dated files for the 14
-days before today and applies them in order, so history starts 14 days back. Measured cost for a first run on
-2026-12-16: 428,382 `epss` + 58,393 `epss_history` + 1 `epss_days` = 486,776 rows (30% of one day's budget), once,
-on the steady meter (counted, not blocked). A 30-day window was measured too: 1,110,903 rows (69%), because two
-upstream re-scoring days fell inside it, so 14 days was chosen.
+  ```sql
+  ALTER TABLE fix_commits ADD COLUMN origin TEXT NOT NULL DEFAULT 'advisory'
+    CHECK (origin IN ('advisory','cna_git','patch_ref'));
+  -- amended 2026-12-17 (section F): grade and bisected columns, stored rows graded and short SHAs removed.
+  ```
 
-### B. EPSS job (`e2b/jobs/src/jobs/epss-diff.ts`)
+  Existing rows become `advisory`, which is what they are. Amended 2026-12-17: no index on origin (review: the
+  planner could pick it over the published, first_seen or primary-key index), so the meter cost stays at 3 units.
+- Drizzle schema and `table-info.ts`: the column and index.
+- `packages/linker/src/fixes.ts`: `FIX_SOURCES` gains `cve-list` and `nvd`.
 
-- Pages stored `epss` rows (`ROW_TABLES` gains `epss`, read-only) and compares as in A.
-- Sends `epss`, `epss_history` and one `epss_days` row through the inbox (`INBOX_TABLES` gains the three).
-- Keeps the lake part and the `epss_band` changes exactly as today.
-- Fails the job (no rows sent) when more than 1% of lines are bad, as today, or when it would send more than
-  2,000,000 rows.
+### C. API and MCP
 
-### C. EPSS source status
+- `/v1/fixes`: `origin` parameter (default `advisory`), `origin` on each item; `kind` and `minConfidence`
+  unchanged. `fixVulnKey` also looks up `cve-list`/`nvd` records.
+- Entry and package-record answers: `fixCommits` items carry `origin`; order advisory, cna_git, patch_ref, then
+  confidence.
+- MCP `mti_find_fixes`: `origin` input (same enum, default `advisory`), `origin` in output; description names the
+  CVE List and NVD. `fix-format.ts` accepts the kernel URL forms because it compares with `fixUrl`.
 
-- `SourceConfig.loadedBy?: 'job'`: the source is loaded by a daily E2B job, not by a step. The planner never
-  queues a step for it, so no more `skipped` runs. `epss` sets it.
-- `/v1/sources` and `/ops`: "last success" is the later of the newest `ok`/`unchanged` run and the newest
-  `complete` job for the source (`jobs.source_id`). The last-run status is the newer of the two
-  (`complete` → `ok`). This also stops heavy sources whose job completed from showing "Never".
+### D. Backfill (one-off E2B job, no GitHub)
 
-### D. CISA Vulnrichment (own pull, new table)
+New job kind `fix-commits-backfill-cve` (`e2b/jobs/src/jobs/fix-commits-backfill-cve.ts`), same shape as
+`fix-commits-backfill`:
 
-- `cisa-vulnrichment` gets `pull.git`: `cisagov/vulnrichment` (branch `develop`), include `*/*/CVE-*.json`, caps
-  400,000 files and 5 GiB, and a new parser `vulnrichment`. Pattern `git`, cadence stays `with-cve-list` (the 3-hourly tick, the
-  same as CVE List). The first load is an E2B `first-load` job; later runs read the commit diff.
-- The parser emits, from the `CISA-ADP` container only: the same signal and CVSS/CWE records `cve-json5` emits
-  today (shared code, so both paths write identical rows and the keys deduplicate), plus one new
-  `VulnrichmentRecord` per CVE.
-- New table in `ti_vulns`:
+- Inputs, both off GitHub: the kernel CNA snapshot
+  `https://git.kernel.org/pub/scm/linux/security/vulns.git/snapshot/vulns-master.tar.gz` (files
+  `cve/published/*/CVE-*.json`, parsed with `cve-json5`), and NVD's yearly feeds
+  `https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-<year>.json.gz` from 2002 to the current year (parsed with
+  `nvd`). Non-kernel CVE List records get `patch_ref`/`cna_git` rows from the 3-hourly `cve-list` run going
+  forward; a full CVE List backfill would need the cvelistV5 archive from GitHub and is left to the owner.
+- Kernel dates (amended during build): vulns.git files carry no `datePublished`/`dateUpdated` (cvelistV5 adds
+  them), so the job takes `published`/`lastModified` from the NVD feed it already reads, and skips (counts
+  `noDate`) a kernel CVE NVD does not have yet. On 2026-12-16 that was 318 of 21,352.
+- NVD feeds are read as a stream, one CVE at a time (`feedItems`); 2024 alone is 295 MB of JSON.
+- Sandbox egress: API, `git.kernel.org`, `nvd.nist.gov` only; the job refuses to start when `https://github.com/`
+  answers (existing `checkEgress`).
+- Same writes, meter estimate, daily cap (300,000 units, its own state at
+  `lake/state/fix-commits-backfill-cve/state.json`), resume by `(input, after)`, dry run with `counts.json`
+  (records, records with fixes, rows by origin and kind, skips). Expected: ~114,000 kernel rows plus ~10,000 NVD
+  rows, so 2–3 days at the cap.
 
-```sql
-CREATE TABLE vulnrichment (
-  key TEXT PRIMARY KEY,
-  exploitation TEXT, automatable TEXT, technical_impact TEXT,   -- SSVC decision points, lower case
-  ssvc_version TEXT, ssvc_at TEXT,
-  kev_added TEXT,                                               -- ADP "kev" metric dateAdded
-  cvss REAL, cvss_version TEXT, cvss_vector TEXT, cwe TEXT NOT NULL DEFAULT '[]',
-  modified TEXT NOT NULL,                                       -- CISA-ADP providerMetadata.dateUpdated
-  fetched_at TEXT NOT NULL
-) WITHOUT ROWID;
-```
+### E. Hand check per new origin (before ship)
 
-  The linker writes `vulnrichment` rows for every record, hot or cold (newer `modified` wins). `cve-json5`
-  emits the same record, so the CVE List path keeps the table current between Vulnrichment pulls.
-- The `cve-list` special case in the collector's skipped reason goes; the source file comment is rewritten.
+Same method as part 1 (`docs/evidence/fix-commits-2026-12-17/README.md`): 100 rows per origin, drawn with a
+recorded seed from the rows the new parser code produces on the real upstream files (kernel vulns snapshot;
+NVD 2002–2026 feeds), each commit opened with `git fetch --depth=2` and judged against the CVE text.
+Precision is reported per origin with a 95% Wilson interval in `docs/evidence/fix-sources-cve/`.
 
-### E. Priority, API, MCP, web
+### F. Owner decisions of 2026-12-17 (amendment)
 
-- Package-check priority (`rankPriority`, unchanged rules): the `vulnrichment` row's SSVC Exploitation counts as
-  `exploited_wild` (`active` → `fix_now`) or `poc` (`poc` → `fix_soon`) for every CVE, hot or cold, while the
-  source is shown; EPSS comes from the `epss` table (`packages-lookup` reads both by key), with `vulns.epss` as a
-  legacy fallback (always NULL in loaded data).
-- `EntryPreview.epss` keeps its meaning (from the `epss` table). New optional fields on `EntryFull`:
-  `epssDetail { score, percentile, model, scoreDate, asOf, history[] }` (change points in the last 90 days,
-  plus the one before) and `ssvc { exploitation, automatable, technicalImpact, version, decidedAt, kevAdded,
-  cvss, cvssVersion, cwe[], updated }`. Each appears only when its source's display mode is `full`; credits
-  include the source when shown.
-- `mti_get_entry`: `epss` stays a number; new `epss_detail` and `ssvc` objects, built from the API fields only.
-- Entry page: EPSS line shows score, percentile, "as of", and the change since the oldest point in the window;
-  a "CISA SSVC" block shows the three decision points with the ADP update date.
+1. **Grades.** `grade` = `gold` for `cna_git` commits and `advisory` `high` commits that do not rest on an OSS-Fuzz
+   bisection alone; `silver` for `patch_ref` commits (one tier: every `patch_ref` commit is `medium`, every PR
+   `low`); null otherwise. Gold is claimed only at 95% or higher measured precision. `bisected` = 1 when only
+   OSS-Fuzz records (`OSV-YYYY-N`) name the row and one does by a GIT range; such a row keeps `high` but is never
+   gold. API: `grade` filter (`gold`, `silver`, `any`); a grade without an origin reads every origin. Items carry
+   `grade` and `bisected: true`.
+2. **Defects found in #80, fixed here.**
+   - `fixUrl` builds the commit page on every host seen in the data (GitLab instances, Gitea, googlesource, cgit and
+     gitweb hosts) and returns null for an unknown host; such a row is not stored, so a `url` is never a bare repo.
+   - `normaliseRepo` drops `.git` only on hosts that serve the repo either way; elsewhere it is kept so the repo
+     clones. Two spellings of one repo join in `deriveFixCommits`, keeping the `.git` one.
+   - Only full 40-hex SHAs: a short SHA no full SHA of the record extends is dropped (`badSha`); `parseRef`, the
+     API and the MCP refuse anything shorter; migration 0007 deletes stored short-SHA rows.
+   - A record with no CVE alias but exactly one linked CVE page (NVD, cve.org, MITRE) keys its fix rows by that CVE
+     (`fixVulnKey`); the record stays its own vulnerability, and `vuln=<id>` and its entry page still find them.
+3. **Proof.** A fresh 60-row random sample of gold (seed recorded), judged by two independent judges, with a 95%
+   interval: `docs/evidence/fix-sources-cve/gold/`.
 
-### F. Licences
+### G. Advisory gold cut (owner decision 2026-12-17, second amendment)
 
-EPSS stays `ask`, on and credited. `DATA_LICENSES.md` notes FIRST's published usage terms if found. Vulnrichment
-is CC0 (repo LICENSE); its credit text stays.
+Advisory `high` measured 56/59 = 94.9% (`docs/evidence/fix-sources-cve/advgold/`), under the 95% rule. It supersedes
+the advisory half of F.1:
+
+1. `gold` = `cna_git` commits only. `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone are
+   `silver`, beside `patch_ref` commits; `origin` tells them apart. Migration 0007 (not applied anywhere) grades
+   stored rows the same way.
+2. Two guards, stored per row, both failing closed:
+   - (a) `fix_commits.own_record`: a record naming at most one CVE (`fix_refs.cves`, new; NULL for records stored
+     before 0007) names the commit.
+   - (b) `fix_commits.reachable`: the commit was found in the stored repo (NULL = not checked). The derive keeps the
+     stored value. No checker is built here: it needs one guarded GitHub fetch per row and the owner's approval.
+3. An advisory row is gold only when both guards pass and `ADVISORY_GOLD_CLEARED` is true. It is false; a reviewed
+   PR may set it only with a fresh random sample of guarded rows, judged blind by two judges who never see each
+   other's reasons, whose 95% Wilson lower bound is at least 95%.
 
 ## Acceptance criteria
 
-1. Unit tests: write rule (display precision, percentile, model, new CVE), backfill ordering, Vulnrichment parser
-   on real files (with SSVC + KEV, with CVSS + CWE, with no CISA-ADP), linker emits `vulnrichment` rows for cold
-   CVEs, sources/ops last-success with jobs, planner skips `loadedBy: 'job'`, rankPriority with SSVC.
-2. `pnpm build` clean. Workers tests run in a sandbox or CI.
-3. Staging preview: `/v1/sources` shows EPSS and CISA Vulnrichment with a last success (once the job and pull
-   have run after deploy), entry for a known CVE shows EPSS detail and SSVC.
-4. Measurements in PROOF: EPSS rows loaded vs the day's line count, Vulnrichment rows vs file count, freshness
-   lag, and a 50-CVE random sample checked against FIRST's API and the upstream JSON, mismatches counted.
+1. `cveFixesOf` on fixture `cve-list/cve-kernel.json` (real CVE-2024-14027 from vulns.git: 3 git entries with
+   `lessThan`, 1 git entry without, semver blocks) returns exactly 3 `git_range` fixes in the stable repo; the
+   introducing commits are absent. (Amended during build: the SPEC first said 4; the real record has 3.)
+2. Fixture `cve-list/cve-patch-tags.json`: a `patch`-tagged GitHub commit → `ref_fix`; a `patch`-tagged PR → `pr`; an
+   untagged commit link → nothing; a `patch`-tagged non-git link → nothing; a `patch`-tagged
+   `git.kernel.org/stable/c/<sha>` → stable repo.
+3. `parseCveRecord` emits a `cve-list` AdvisoryRecord with `fixes` and no `affected` for a kernel record; a REJECTED
+   record emits none; a record with packages and fixes emits one record with both.
+4. `parseNvd`: a CVE with a `Patch`-tagged commit link emits an active `nvd` AdvisoryRecord with that fix; a CVE
+   with only non-git patch links emits none; a rejected CVE is unchanged.
+5. `fixesOf` (OSV) output is unchanged on every #80 fixture (kernel patterns are off for OSV).
+6. `deriveFixCommits`: a commit named by GHSA (`ref_web`) and NVD (`ref_fix`) is one row, origin `advisory`,
+   confidence `low` or `medium` by #80's rule over the GHSA row only (not `high` from "two records"); a commit
+   named only by a `cve-list` git range is `cna_git`/`high`; a lone NVD patch commit is `patch_ref`/`medium`; four
+   NVD patch commits are `patch_ref`/`low`; an NVD patch PR is `patch_ref`/`low`. Rows from #80 fixtures derive
+   byte-identical output to `main`.
+7. `fixUrl` gives `https://git.kernel.org/stable/c/<sha>` for the stable repo; MCP `cleanFixItem` keeps such an
+   item and drops one whose url differs.
+8. Migration 0007 applies after 0001–0006 on a fresh local D1 (Workers pool); existing rows read `origin =
+   'advisory'`; inserting `origin = 'other'` fails.
+9. `/v1/fixes` without `origin` returns only `advisory` rows; `origin=cna_git` only those; `origin=any` all;
+   `origin=bogus` → 400 `bad_param`. Items carry `origin`.
+10. Backfill-cve: dry run on fixture inputs (5 kernel files in a tarball, 1 trimmed NVD feed) writes only
+    `counts.json`; a real run writes the expected `fix_refs`; a second run writes 0; kill-and-resume ends equal;
+    refuses to start when github.com answers.
+11. No new code path sends a request to a GitHub host; parsers and linker still contain no `fetch(`.
+12. Hand check: 100 rows per new origin, seed recorded, precision with interval, in `docs/evidence/fix-sources-cve/`.
+13. `pnpm build` clean; existing tests pass unchanged.
 
-## Out of scope
+## Rules for the implementing agent
 
-- Fixing `cve-list`'s GitHub 429s (another lane). Vulnrichment's own pull shares the same GitHub guard.
-- Dropping the unused `vulns.epss*` columns (an applied migration; left NULL and documented).
-- Pruning `epss_history` (measured: about 650,000 rows in the month to 2026-12-16, mostly two re-scoring days).
+Same as #80's: acceptance criteria are `protects / fails_when / no_claim`; real code and tests together; any test,
+threshold or gate change reported on its own line; no request to a GitHub host from new code or tests; never
+edit an applied migration; no local server or database on the laptop (Workers-pool tests run in a loop sandbox
+or Witness).
 
 ## Rollback
 
-Revert the PR. The new tables are additive; leaving them in place harms nothing. Set KV `ingest: false` for
-`epss` or `cisa-vulnrichment` to stop either source without a deploy.
+Revert the PR. Migration 0007's column stays and defaults to `advisory`; the API without this code ignores it.
+Rows written by the new sources can be removed with a new migration:
+`DELETE FROM fix_refs WHERE source IN ('cve-list','nvd')` followed by a re-derive (or
+`DELETE FROM fix_commits WHERE origin <> 'advisory'`). Stop starting `fix-commits-backfill-cve` and delete its
+state key.
+
+## Files
+
+| File | Change |
+| --- | --- |
+| `packages/parsers/src/fixes.ts` | `cveFixesOf`, kernel URL patterns behind an option |
+| `packages/parsers/src/cve-json5.ts`, `packages/parsers/src/nvd.ts` | emit fixes |
+| `packages/core/src/fix-commits.ts`, `packages/core/src/api.ts`, `packages/core/src/types.ts` | origin, per-origin confidence, kernel URLs |
+| `packages/db/migrations/advisories/0007_fix_origin.sql`, `packages/db/src/schema/advisories.ts`, `packages/db/src/table-info.ts` | column + index |
+| `packages/linker/src/fixes.ts` | `FIX_SOURCES` |
+| `apps/api/src/lib/fixes.ts`, `apps/api/src/routes/fixes.ts` | `origin` param and field |
+| `apps/mcp/src/tools/mti_find_fixes.ts`, `apps/mcp/src/tools/fix-format.ts` | `origin` |
+| `apps/api/src/lib/e2b.ts`, `apps/api/src/routes/internal-jobs.ts` | new job kind and its egress hosts |
+| `e2b/jobs/src/jobs/fix-commits-backfill-cve.ts` (+ test, registry) | new job |
+| `fixtures/cve-list/*`, `fixtures/nvd/*` | new fixtures |
+| `docs/fix-commits.md`, `DATA_LICENSES.md` | origins, confidence per origin, licences (CVE List: CVE ToU; NVD: public domain notice) |
+| `docs/evidence/fix-sources-cve/` | hand-check evidence |
+
+Sensitive paths: migrations, `apps/api/src/lib/e2b.ts` (sandbox egress), `apps/api/src/lib/presign.ts` (the
+job's state prefix) and `apps/api/src/routes/internal-jobs.ts` (`fix_refs` read and `dryRun` for the new kind)
+need the owner's review.

@@ -1,0 +1,61 @@
+idx	verdict	reason
+0	Y	Cherry-pick fixing IgnoreUnknownUsernames error leak via errors.Is and same error ID
+1	Y	Adds IV checks in ALGnew in block_template.c for ECB/CTR modes
+2	Y	Replaces regex marker scan in formatting.py with linear search
+3	Y	Adds bounds/nil checks in cellIs, colorScale and dataBar extraction
+4	Y	Adds restrict_base_path to snippets get_snippet_path, blocking traversal
+5	Y	1.28 cherry-pick passing PowerShell params via env vars (Windows node escalation)
+6	Y	Recreates/copies disk.info on migration to stop raw-disk format reinspection
+7	Y	Removes trust_remote_code propagation from LightGlue config/model
+8	Y	Adds MAX_STRING_LENGTH check to ImageFont text methods
+9	Y	format_html escapes heading in render_placeholder exception path
+10	Y	Renders promptflow-tools Jinja templates in SandboxedEnvironment
+11	Y	Reworks IsUserAllowedToUpdate permission checks for PR update/rebase
+12	P	Only LDAP test fixtures, CI and i18n strings; actual attribute validation code absent
+13	Y	Validates symlink targets and real paths in safe_extract_tarfile
+14	Y	Validates TensorShape on checkpoint load; one of several fix commits
+15	Y	Unescapes HTML entities before WAF rule matching
+16	Y	Buffers JSON/form bodies via request.body to enforce DATA_UPLOAD_MAX_MEMORY_SIZE
+17	Y	1.15 backport enqueuing Gateway reconcile on ReferenceGrant changes
+18	Y	Sanitizes markdown preview output with DOMPurify
+19	Y	Filters direct-model knowledge items by caller's file access
+20	Y	Redacts URL credentials in logs and errors
+21	Y	Rewrites search preview to build DOM safely, removing HTML injection
+22	Y	Restricts settings actions to POST to mitigate CSRF
+23	Y	Bundle includes spider_tools _host_is_blocked getaddrinfo resolution, fail closed
+24	Y	UUID/UUIDv4 panic instead of returning predictable UUIDs on rand failure
+25	Y	Includes stacks resource URL fix (bug 1308727) and table URL escaping
+26	Y	Adds num_dims>0 check in SparseAdd
+27	Y	Rejects traversal, .ssh and invalid filenames from sender
+28	U	Commit content could not be fetched (not our ref)
+29	Y	Removes premature CommonFreeDecode before OP_REQUIRES in DecodePng
+30	Y	Rejects chat template names escaping save dir in both save_pretrained paths
+31	Y	Validates child digest before slicing for referrer label
+32	Y	Calls comment_not_present! in Postgrex.stream/4
+33	Y	Caps queued PATH_RESPONSE frames at 256
+34	Y	Uses lchown/fchmodat on symlinks with --links and --metadata
+35	Y	Disables /debug/pprof/cmdline endpoint
+36	Y	Named patch 46fc5d8e adding ctc_loss empty check; repo is a pytorch fork mirror
+37	N	Commit introduced GraphiQL URL sharing of headers; it is the vulnerable change, not the fix
+38	Y	Removes project_view_id from Bucket.Update writable columns
+39	Y	Removes ImagingDelete in ScaleAffine error path, preventing double free
+40	Y	release-1.35 backport using copier.Eval for bind mount source
+41	Y	Checks set_shape is 1D in SetSize
+42	Y	Validates example_labels length in sdca_internal.cc
+43	Y	Writes AppArmor profile via verified procfs; one commit of multi-part fix
+44	Y	Bundle includes implicit.py switch to filtered request.scope for openid check
+45	N	Stack-map fuzzy search fix is GHSA-4873-36h9-wv49 (CVE-2021-39218), not the externref UAF
+46	Y	Bounds-checks memmove in SWapi.c and GDapi.c
+47	Y	Adds legacy attribute quoting in serializer to prevent XSS
+48	Y	Backport adding strict JWT claim validation in RequireSignedJWT
+49	Y	48.0.7 security bundle includes aarch64 br_table jump-table fix
+50	Y	Releases identity/value refs in itemsview or2/sub1 loops
+51	Y	Caps segment lengths and avoids decode62 on API key segments
+52	Y	Scans CSS comments for JS in style checks
+53	Y	Adds max_inflate_ratio bounded inflate in permessage_deflate
+54	Y	Gates set-env/add-path behind ACTIONS_ALLOW_UNSECURE_COMMANDS
+55	Y	Backport masking secrets in bugtool Envoy config dump
+56	Y	Removes locked stale-entry scan; deferred radio cleanup in serveConn
+57	Y	Uses is_http_url_like on /file= route to stop SSRF probing
+58	Y	Passes requesting frame/origin for hid and usb permission checks
+59	Y	Adds Cache-Control no-store and related headers

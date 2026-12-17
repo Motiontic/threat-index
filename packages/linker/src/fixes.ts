@@ -11,7 +11,7 @@ import { isoDate, text, vulnId } from './clean';
  */
 
 /** Sources whose parsers fill `AdvisoryRecord.fixes`; only these records are read and written. */
-export const FIX_SOURCES: ReadonlySet<string> = new Set(['osv', 'github-advisory-db']);
+export const FIX_SOURCES: ReadonlySet<string> = new Set(['osv', 'github-advisory-db', 'cve-list', 'nvd']);
 
 export const FIX_REF_KEY = ['source', 'source_id', 'repo', 'ref'] as const;
 export const FIX_REF_COLUMNS = [
@@ -21,7 +21,11 @@ export const FIX_REF_COLUMNS = [
   'ecosystem',
   'published',
   'record_modified',
+  'cves',
 ] as const;
+
+/** CVE List and NVD records are each one CVE. */
+const ONE_CVE_SOURCES: ReadonlySet<string> = new Set(['cve-list', 'nvd']);
 
 const keyOf = (row: Record<string, unknown>): string => JSON.stringify(FIX_REF_KEY.map((c) => row[c]));
 
@@ -40,7 +44,8 @@ export function fixRefRows(r: AdvisoryRecord): FixRefRow[] {
   const source = text(r.source);
   const sourceId = vulnId(r.sourceId);
   const modified = typeof r.modified === 'string' && r.modified !== '' ? r.modified : null;
-  const vulnKey = vulnId(r.vulnKey ?? r.sourceId) ?? sourceId;
+  // A record with no CVE alias but one linked CVE page keys its fixes by that CVE (defect 4).
+  const vulnKey = vulnId(r.vulnKey ?? r.fixVulnKey ?? r.sourceId) ?? sourceId;
   if (!source || !FIX_SOURCES.has(source) || !sourceId || !modified || !vulnKey) return [];
   if (r.status !== 'active' || r.malicious === true) return [];
   const ecosystem = firstEcosystem(r);
@@ -67,6 +72,7 @@ export function fixRefRows(r: AdvisoryRecord): FixRefRow[] {
       ecosystem,
       published,
       record_modified: modified,
+      cves: ONE_CVE_SOURCES.has(source) ? 1 : typeof r.cveCount === 'number' ? r.cveCount : null,
     };
     const k = keyOf(row as unknown as Record<string, unknown>);
     if (!rows.has(k)) rows.set(k, row);

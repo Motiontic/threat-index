@@ -40,6 +40,7 @@ describe('fixRefRows', () => {
         ecosystem: 'npm',
         published: '2019-01-01T00:00:00Z',
         record_modified: '2019-01-02T00:00:00Z',
+        cves: null,
       },
       expect.objectContaining({ ref: 'pr:3', kind: 'pr' }),
     ]);

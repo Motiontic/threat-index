@@ -87,11 +87,13 @@ describe('mti_find_fixes', () => {
     });
     expect(id?.scopes).toEqual(['mti:read']);
     const sc = result.structuredContent;
+    // fix-sources-cve: an item with no origin or grade from the API reads as advisory, ungraded, not bisected.
+    const extra = { pr: null, origin: 'advisory', grade: null, bisected: false };
     expect(sc.items).toEqual([
-      { ...item(), pr: null },
+      { ...item(), ...extra },
       {
         ...item({ sha: 'd'.repeat(40), url: `https://github.com/acme/lib/commit/${'d'.repeat(40)}` }),
-        pr: null,
+        ...extra,
       },
     ]);
     expect(sc.credits).toEqual([{ source: 'osv', text: 'OSV.dev (CC BY 4.0)', url: null }]);
@@ -187,6 +189,18 @@ describe('mti_find_fixes', () => {
     expect(kept).toBeLessThan(100);
     expect(limits[1]).toBe(String(kept));
     expect(result.structuredContent.truncated).toBe(false);
+  });
+
+  // protects=an older API that ignores origin and grade cannot hand the agent rows it did not ask for (review
+  // finding 4); fails_when=an advisory or ungraded item passes a grade=gold or origin=cna_git request;
+  // no_claim=the API's own filtering (api workers test).
+  it('drops items that do not match the origin or grade asked for', async () => {
+    const gold = item({ origin: 'cna_git', grade: 'gold' });
+    const plain = item({ sha: 'd'.repeat(40), url: `https://github.com/acme/lib/commit/${'d'.repeat(40)}` });
+    const byGrade = await run('mti_find_fixes', { grade: 'gold' }, () => ok(page([gold, plain])));
+    expect(byGrade.result.structuredContent.items.map((i: any) => i.grade)).toEqual(['gold']);
+    const byOrigin = await run('mti_find_fixes', { origin: 'cna_git' }, () => ok(page([gold, plain])));
+    expect(byOrigin.result.structuredContent.items.map((i: any) => i.origin)).toEqual(['cna_git']);
   });
 });
 

@@ -1,8 +1,26 @@
 # Fix commits: what MTI stores and how to use it
 
 MTI stores, for each vulnerability, the open-source commits (and pull requests) that fix it. They come only
-from advisory records MTI already ingests: OSV.dev (`osv`) and the GitHub Advisory Database
-(`github-advisory-db`). Finding and storing them makes **no request to any GitHub host**.
+from records MTI already ingests: OSV.dev (`osv`) and the GitHub Advisory Database (`github-advisory-db`), and,
+as a separate origin, the CVE List (`cve-list`) and NVD (`nvd`). Finding and storing them makes **no request to
+any GitHub host**.
+
+## Origins
+
+Every row has an `origin`, and its confidence is computed from that origin's evidence only. A CVE source agreeing
+with an advisory never raises the advisory row's confidence.
+
+| Origin      | From                                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advisory`  | OSV and GitHub Advisory Database records; `/v1/fixes` returns only these unless asked for an origin or a grade                              |
+| `cna_git`   | a CVE record's `affected[].versions[]` with `versionType: "git"` and a `lessThan` commit (the Linux kernel CNA gives one per stable branch) |
+| `patch_ref` | a CVE List or NVD reference tagged `patch` that is a git commit or PR link (non-git patch links are ignored)                                |
+
+A commit named by several origins gets the strongest one present (`advisory`, then `cna_git`, then `patch_ref`).
+Kernel links (`git.kernel.org/stable/c/<sha>`, `git.kernel.org/linus/<sha>`, cgit `commit/?id=<sha>`) are read
+only from the CVE sources. Rows from the CVE sources carry no ecosystem: MTI has no Linux ecosystem, and NVD names
+no package. Debian waits for a licence answer, Ubuntu (share-alike) and vendor patches such as MSRC KBs are out of
+scope.
 
 ## Where the rows come from
 
@@ -21,18 +39,84 @@ bitbucket.org), so the same commit named by two sources joins.
 
 ## Confidence
 
-| Confidence | When                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------- |
-| `high`     | named by a `GIT` range, or by two or more distinct records                               |
-| `medium`   | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them |
-| `low`      | everything else, and every pull request                                                  |
+| Origin      | Confidence | When                                                                                     |
+| ----------- | ---------- | ---------------------------------------------------------------------------------------- |
+| `advisory`  | `high`     | named by a `GIT` range, or by two or more distinct advisory records                      |
+| `advisory`  | `medium`   | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them |
+| `advisory`  | `low`      | everything else, and every pull request                                                  |
+| `cna_git`   | `high`     | always (a commit the CNA gives as the end of an affected git range)                      |
+| `patch_ref` | `medium`   | every commit (one tier: the one-repo split measured no better, see below)                |
+| `patch_ref` | `low`      | every pull request                                                                       |
 
-`GET /v1/fixes` returns `medium` and above by default. Treat `low` as a lead to check, not a fix.
+`GET /v1/fixes` returns `advisory` rows of `medium` and above by default. Treat `low` as a lead to check, not a
+fix. Measured precision per origin and tier: `docs/evidence/fix-commits-2026-12-17/` (advisory) and
+`docs/evidence/fix-sources-cve/` (cna_git 100/100; patch_ref commits 41/47 in the former medium tier and 13/16 in
+the former low tier, with intervals that overlap: the split did not separate better from worse, so it is one tier
+now).
+
+## Grades
+
+`grade` is the label to filter on when only fixes that hold up are wanted. Commits only; a pull request is never
+graded.
+
+| Grade    | Rows                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gold`   | `cna_git` commits (the CNA names the commit; Linux kernel)                                                                                                   |
+| `silver` | `patch_ref` commits (CVE List and NVD patch links), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
+| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                       |
+
+`bisected: true` marks a row that only OSS-Fuzz records (`OSV-YYYY-N`) name and at least one names by a `GIT`
+range: the commit was found by automated bisection, which is often a nearby commit rather than the fix. Such a row
+keeps confidence `high` (as #80 shipped it) but is never gold; drop it with `grade=gold` or by its flag.
+
+Gold is claimed only while its measured precision is at least 95%. The measurements (sample, seed, two judges,
+interval) are in `docs/evidence/fix-sources-cve/gold/` (all of gold as first defined) and
+`docs/evidence/fix-sources-cve/advgold/` (the advisory part alone). On 2026-12-17 the kernel part measured 55/55
+(155/155 with an earlier check) and advisory `high` 56/59 (94.9%, under 95%), so advisory rows were moved to silver.
+
+Silver rather than a grade of their own: silver already means "named by a public record, not measured at 95%", and
+advisory `high` sits above the patch links measured in that tier, so the label understates it rather than overstating
+it. A buyer who wants only one kind filters by `origin`.
+
+An advisory row can become gold again only through two guards and a new measurement:
+
+- **Guard (a), `own_record`:** a record that names at most one CVE names the commit. OSV can list every CVE of a
+  release as an alias of every advisory of that release; such a record is keyed to its first CVE, which may not be
+  the one the commit fixes. The count comes from `fix_refs.cves`, which is NULL for records stored before migration
+  0007 until they are parsed again, and NULL fails.
+- **Guard (b), `reachable`:** the commit was found in the stored repo. NULL (not checked) fails. Nothing in MTI checks
+  it yet: it costs one GitHub fetch per row through the request guard, and needs the owner's approval first.
+- **Then a fresh sample:** of rows passing both guards, random with a recorded seed, judged blind by two judges who
+  do not see each other's reasons. Only when its 95% Wilson lower bound is at least 95% may a reviewed PR set
+  `ADVISORY_GOLD_CLEARED` in `packages/core/src/fix-commits.ts` (and grade the stored rows to match).
+
+Neither guard column is served by the API yet.
+
+## Commit addresses and repos
+
+`url` always points at the commit (or pull request) page, built by MTI from the repo and the SHA: GitHub,
+Bitbucket, GitLab (gitlab.com, every `gitlab.*` host and the self-hosted instances listed in
+`packages/core/src/fix-commits.ts`), Gitea and Forgejo, googlesource (`/+/<sha>`), git.kernel.org, and the cgit
+or gitweb page of each other host seen in the data (ghostscript, sourceware, qemu, savannah, freedesktop, Apache
+gitbox, SourceForge, Qt, w1.fi, libssh, gnupg, thekelleys). A commit on a host with no known commit page is not
+stored, so a `url` is never a bare repo link. Some of those hosts refuse automated requests (401, 403, 418 or 429
+when probed on 2026-12-17), so their pages were not all loaded to check.
+
+`repo` keeps `.git` where the host needs it to clone (cgit, gitweb, self-hosted git); it is dropped only on hosts
+that serve a repo with or without it (GitHub, Bitbucket, GitLab, Gitea, googlesource, git.kernel.org). Only full
+40-hex SHAs are stored: a short or truncated SHA that no full SHA of the same record extends is dropped.
+
+An OSV or GitHub Advisory record with no CVE alias but exactly one linked CVE page (nvd.nist.gov, cve.org or
+cve.mitre.org) stores its fix rows under that CVE, so they join the CVE's other rows; `vuln=<record id>` and the
+record's own page still find them.
 
 ## Reading fixes
 
 - `GET /v1/fixes?seenSince=<ISO time>` (signed in): new fix rows, oldest `first_seen` first, paged by `cursor`.
-  Other filters: `since`, `ecosystem`, `minConfidence`, `kind` (`commit`, `pr`, `any`), `vuln`, `limit`.
+  Other filters: `since`, `ecosystem`, `minConfidence`, `kind` (`commit`, `pr`, `any`), `origin` (`advisory`
+  default, `cna_git`, `patch_ref`, `any`), `grade` (`gold`, `silver`, `any` default; a grade without an `origin`
+  reads every origin), `vuln`, `limit`. Each item carries its `origin`, its `grade` when it has one, and
+  `bisected: true` when it rests on OSS-Fuzz bisection alone.
   **Poll with an overlap:** set `seenSince` to the previous poll's `asOf` minus 10 minutes and drop items you
   already hold by `(vulnKey, repo, sha or pr)`. A row's `first_seen` is stamped just before it is written, so a
   row can become visible a moment after a poll whose `asOf` is later than its `first_seen`.
@@ -62,5 +146,6 @@ these rules, because a GitHub ban is very hard to lift:
 A fix row holds a repo URL, a SHA or PR number, and the ids of the records that named it: facts plus
 attribution, no advisory text and no code. Each row's `evidence[].source` says which source named it.
 Anything that republishes fix rows must carry that source's attribution: "GitHub Advisory Database (CC BY 4.0)"
-for `github-advisory-db`, and OSV.dev plus the feed for `osv`. The code behind a commit is under its own
+for `github-advisory-db`, OSV.dev plus the feed for `osv`, "Source: CVE Program (cve.org)" for `cve-list`, and the
+NVD notice ("This product uses the NVD API but is not endorsed or certified by the NVD.") for `nvd`. The code behind a commit is under its own
 project's licence. See `DATA_LICENSES.md`.

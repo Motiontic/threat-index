@@ -1,0 +1,61 @@
+idx	verdict	reason
+0	Y	commit subject equals CVE title; diff does what the description says
+1	Y	flips getshell default to False, the stated 2.0.9 mitigation
+2	Y	commit subject equals CVE title; diff does what the description says
+3	Y	commit subject equals CVE title; diff does what the description says
+4	Y	commit subject equals CVE title; diff does what the description says
+5	Y	commit subject equals CVE title; diff does what the description says
+6	Y	commit subject equals CVE title; diff does what the description says
+7	Y	commit subject equals CVE title; diff does what the description says
+8	Y	commit subject equals CVE title; diff does what the description says
+9	Y	commit subject equals CVE title; diff does what the description says
+10	Y	commit subject equals CVE title; diff does what the description says
+11	Y	commit subject equals CVE title; diff does what the description says
+12	Y	adds empty sorted_inputs guard in Upper/LowerBound, the patched commit named by the CVE
+13	Y	commit subject equals CVE title; diff does what the description says
+14	Y	commit subject equals CVE title; diff does what the description says
+15	Y	commit subject equals CVE title; diff does what the description says
+16	Y	commit subject equals CVE title; diff does what the description says
+17	Y	commit subject equals CVE title; diff does what the description says
+18	Y	commit subject equals CVE title; diff does what the description says
+19	Y	commit subject equals CVE title; diff does what the description says
+20	Y	commit subject equals CVE title; diff does what the description says
+21	Y	commit subject equals CVE title; diff does what the description says
+22	Y	commit subject equals CVE title; diff does what the description says
+23	Y	commit subject equals CVE title; diff does what the description says
+24	Y	commit subject equals CVE title; diff does what the description says
+25	Y	commit subject equals CVE title; diff does what the description says
+26	Y	adds ValidateGitURL to repository validation against option injection
+27	Y	commit subject equals CVE title; diff does what the description says
+28	Y	commit subject equals CVE title; diff does what the description says
+29	Y	commit subject equals CVE title; diff does what the description says
+30	Y	commit subject equals CVE title; diff does what the description says
+31	Y	commit subject equals CVE title; diff does what the description says
+32	Y	derives a per-container machine id for the debugger PIN in Docker
+33	Y	commit subject equals CVE title; diff does what the description says
+34	Y	commit subject equals CVE title; diff does what the description says
+35	Y	commit subject equals CVE title; diff does what the description says
+36	Y	uses the validated path return value in artifact handlers (path traversal write)
+37	Y	commit subject equals CVE title; diff does what the description says
+38	Y	commit subject equals CVE title; diff does what the description says
+39	Y	commit subject equals CVE title; diff does what the description says
+40	Y	commit subject equals CVE title; diff does what the description says
+41	Y	commit subject equals CVE title; diff does what the description says
+42	Y	commit subject equals CVE title; diff does what the description says
+43	Y	commit subject equals CVE title; diff does what the description says
+44	Y	commit subject equals CVE title; diff does what the description says
+45	Y	commit subject equals CVE title; diff does what the description says
+46	Y	commit subject equals CVE title; diff does what the description says
+47	Y	commit subject equals CVE title; diff does what the description says
+48	Y	commit subject equals CVE title; diff does what the description says
+49	Y	commit subject equals CVE title; diff does what the description says
+50	Y	commit subject equals CVE title; diff does what the description says
+51	Y	commit subject equals CVE title; diff does what the description says
+52	Y	commit subject equals CVE title; diff does what the description says
+53	Y	commit subject equals CVE title; diff does what the description says
+54	Y	commit subject equals CVE title; diff does what the description says
+55	Y	commit subject equals CVE title; diff does what the description says
+56	Y	commit subject equals CVE title; diff does what the description says
+57	Y	commit subject equals CVE title; diff does what the description says
+58	Y	commit subject equals CVE title; diff does what the description says
+59	Y	commit subject equals CVE title; diff does what the description says

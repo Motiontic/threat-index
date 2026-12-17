@@ -1,0 +1,19 @@
+{
+ "sample": "sample-gold.json (seed 20261217, n=60, simple random over 120,211 gold rows)",
+ "judge1": "operator (judge1-verdicts.tsv)",
+ "judge2": "fresh-context agent that saw only packets/ (judge2-verdicts.tsv)",
+ "agreement": "60/60",
+ "disagreements": [],
+ "cohen_kappa": "undefined (both judges gave one class only)",
+ "precision_strict_both_Y": "60/60",
+ "precision": 1.0,
+ "wilson95": [
+  0.9398,
+  1.0
+ ],
+ "by_stratum": {
+  "cna_git": "55/55",
+  "advisory_high": "5/5"
+ },
+ "n_needed_for_lower_bound_95_if_all_Y": 73
+}

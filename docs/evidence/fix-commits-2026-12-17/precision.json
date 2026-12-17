@@ -1,0 +1,86 @@
+{
+ "seed": 20261217,
+ "population": "ti_advisories_staging.fix_commits, 46,063 rows, dumped 2026-12-17",
+ "groups": {
+  "high": {
+   "n": 34,
+   "Y": 29,
+   "N": 3,
+   "U": 1,
+   "P": 1,
+   "strict": "29/34=85.3%",
+   "strict_ci95": "69.9%-93.6%",
+   "with_partial": "30/34=88.2%",
+   "excl_unclear": "30/33=90.9%"
+  },
+  "high/git_range": {
+   "n": 20,
+   "Y": 16,
+   "N": 3,
+   "U": 1,
+   "strict": "16/20=80.0%",
+   "strict_ci95": "58.4%-91.9%",
+   "with_partial": "16/20=80.0%",
+   "excl_unclear": "16/19=84.2%"
+  },
+  "high/oss-fuzz": {
+   "n": 13,
+   "Y": 9,
+   "N": 3,
+   "U": 1,
+   "strict": "9/13=69.2%",
+   "strict_ci95": "42.4%-87.3%",
+   "with_partial": "9/13=69.2%",
+   "excl_unclear": "9/12=75.0%"
+  },
+  "high/2-records": {
+   "n": 14,
+   "Y": 13,
+   "P": 1,
+   "strict": "13/14=92.9%",
+   "strict_ci95": "68.5%-98.7%",
+   "with_partial": "14/14=100.0%",
+   "excl_unclear": "14/14=100.0%"
+  },
+  "medium": {
+   "n": 33,
+   "Y": 29,
+   "N": 2,
+   "U": 1,
+   "P": 1,
+   "strict": "29/33=87.9%",
+   "strict_ci95": "72.7%-95.2%",
+   "with_partial": "30/33=90.9%",
+   "excl_unclear": "30/32=93.8%"
+  },
+  "low": {
+   "n": 33,
+   "Y": 29,
+   "N": 3,
+   "P": 1,
+   "strict": "29/33=87.9%",
+   "strict_ci95": "72.7%-95.2%",
+   "with_partial": "30/33=90.9%",
+   "excl_unclear": "30/33=90.9%"
+  },
+  "low/commit": {
+   "n": 10,
+   "Y": 8,
+   "N": 2,
+   "strict": "8/10=80.0%",
+   "strict_ci95": "49.0%-94.3%",
+   "with_partial": "8/10=80.0%",
+   "excl_unclear": "8/10=80.0%"
+  },
+  "low/pr": {
+   "n": 23,
+   "Y": 21,
+   "N": 1,
+   "P": 1,
+   "strict": "21/23=91.3%",
+   "strict_ci95": "73.2%-97.6%",
+   "with_partial": "22/23=95.7%",
+   "excl_unclear": "22/23=95.7%"
+  }
+ }
+}

@@ -26,6 +26,7 @@ const row = (o: Partial<FixDbRow> = {}): FixDbRow => ({
   sha: SHA,
   pr: null,
   url: `https://github.com/acme/lib/commit/${SHA}`,
+  origin: 'advisory',
   confidence: 'high',
   evidence: JSON.stringify([
     { source: 'osv', sourceId: 'PYSEC-2024-1', kind: 'git_range' },
@@ -42,7 +43,13 @@ describe('parseFixesParams', () => {
   // fails_when=a default changes (minConfidence medium, kind commit, limit 100) or an alias is not canonicalised;
   // no_claim=that the route applies these values to SQL (see fixes.workers.test.ts).
   it('applies defaults and canonicalises the ecosystem', () => {
-    expect(params('')).toEqual({ minConfidence: 'medium', kind: 'commit', limit: DEFAULT_FIX_LIMIT });
+    expect(params('')).toEqual({
+      minConfidence: 'medium',
+      kind: 'commit',
+      origin: 'advisory',
+      grade: 'any',
+      limit: DEFAULT_FIX_LIMIT,
+    });
     const p = params(
       'since=2024-01-01&ecosystem=pypi&minConfidence=high&kind=any&vuln=cve-2024-1234&limit=500',
     );
@@ -145,7 +152,7 @@ describe('fixesQuery', () => {
     expect(q.sql).toContain('confidence IN (?3, ?4)');
     expect(q.sql).toContain('pr IS NOT NULL');
     expect(q.sql).toContain('(published, vuln_key, repo, ref) > (?6, ?7, ?8, ?9)');
-    expect(q.sql).toMatch(/ORDER BY published, vuln_key, repo, ref LIMIT \?10$/);
+    expect(q.sql).toMatch(/AND origin = \?10 ORDER BY published, vuln_key, repo, ref LIMIT \?11$/);
     expect(q.binds).toEqual([
       '2024-01-01',
       'PyPI',
@@ -156,13 +163,14 @@ describe('fixesQuery', () => {
       'CVE-1',
       'https://github.com/a/b',
       SHA,
+      'advisory',
       11,
     ]);
     const s = fixesQuery(params('seenSince=2026-01-01&minConfidence=high'), undefined);
     expect(s.sql).toContain('first_seen >= ?1');
     expect(s.sql).toContain('confidence IN (?2)');
     expect(s.sql).toContain('sha IS NOT NULL');
-    expect(s.sql).toMatch(/ORDER BY first_seen, vuln_key, repo, ref LIMIT \?3$/);
+    expect(s.sql).toMatch(/AND origin = \?3 ORDER BY first_seen, vuln_key, repo, ref LIMIT \?4$/);
     const any = fixesQuery(params('kind=any&minConfidence=low'), undefined);
     expect(any.sql).not.toMatch(/sha IS NOT NULL|pr IS NOT NULL/);
     expect(any.binds.slice(0, 3)).toEqual(['high', 'medium', 'low']);
@@ -201,6 +209,7 @@ describe('toFixItem', () => {
       repo: 'https://github.com/acme/lib',
       sha: SHA,
       url: `https://github.com/acme/lib/commit/${SHA}`,
+      origin: 'advisory',
       confidence: 'high',
       ecosystems: ['PyPI'],
       published: '2024-03-01T00:00:00Z',
@@ -230,5 +239,30 @@ describe('toFixItem', () => {
     const out = fixItemsFrom(rows, visible, 20);
     expect(out).toHaveLength(20);
     expect(out[0]?.vulnKey).toBe('CVE-2024-1000');
+  });
+});
+
+describe('origin (fix-sources-cve AC9, pure part)', () => {
+  // protects=a caller that names no origin gets only advisory rows, as before this change; each origin filters by
+  // a bound value; `any` drops the filter; anything else is a 400 naming `origin`; fails_when=the default widens,
+  // the value is inlined in SQL, or a bad value is accepted; no_claim=rows read from a real D1 (Workers test).
+  it('defaults to advisory, binds the value, accepts any, rejects others', () => {
+    expect(params('').origin).toBe('advisory');
+    const q = fixesQuery(params('origin=cna_git'), undefined);
+    expect(q.sql).not.toContain('cna_git');
+    expect(q.binds).toContain('cna_git');
+    const any = fixesQuery(params('origin=any'), undefined);
+    expect(any.sql).not.toContain('origin =');
+    for (const bad of ['origin=bogus', 'origin=', 'origin=advisory&origin=any', 'origin=ADVISORY'])
+      expect(parse(bad)).toEqual({ ok: false, param: 'origin' });
+  });
+
+  // protects=a row stored before migration 0007 (no origin column value) reads as advisory, and a row with an
+  // unknown origin is not served; fails_when=either reaches the caller differently; no_claim=none beyond protects.
+  it('toFixItem fills a missing origin with advisory and drops an unknown one', () => {
+    const all = () => true;
+    expect(toFixItem(row({ origin: undefined as never }), all)?.origin).toBe('advisory');
+    expect(toFixItem(row({ origin: 'patch_ref' }), all)?.origin).toBe('patch_ref');
+    expect(toFixItem(row({ origin: 'other' as never }), all)).toBeNull();
   });
 });

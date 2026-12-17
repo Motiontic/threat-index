@@ -1,0 +1,1205 @@
+{
+ "seed": 20261218,
+ "n": 60,
+ "population": 7986,
+ "excluded_already_judged": 5,
+ "method": "random.Random(seed).sample over advisory gold sorted by (vuln_key, repo, ref), minus rows of sample-gold.json",
+ "population_sha256": "e3b6ed96a7f08844539c39cfdbe8a0f7535267b659d61c3579cf6587d05d6425",
+ "sample": [
+  {
+   "idx": 0,
+   "vuln_key": "CVE-2024-41952",
+   "repo": "https://github.com/zitadel/zitadel",
+   "sha": "3c7d12834e32426416235b9e3374be0f4b9380b8",
+   "url": "https://github.com/zitadel/zitadel/commit/3c7d12834e32426416235b9e3374be0f4b9380b8",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-3014",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-567v-6hmg-6qg7",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 1,
+   "vuln_key": "CVE-2013-7459",
+   "repo": "https://github.com/dlitz/pycrypto",
+   "sha": "8dbe0dc3eea5c689d4f76b37b93fe216cf1f00d4",
+   "url": "https://github.com/dlitz/pycrypto/commit/8dbe0dc3eea5c689d4f76b37b93fe216cf1f00d4",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2017-94",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-cq27-v7xp-c356",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 2,
+   "vuln_key": "CVE-2026-59922",
+   "repo": "https://github.com/lepture/mistune",
+   "sha": "96d0f57f8fe9eeb06bb4cff521962a27d7c402e7",
+   "url": "https://github.com/lepture/mistune/commit/96d0f57f8fe9eeb06bb4cff521962a27d7c402e7",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2210",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-c8j7-8cv4-2xmq",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 3,
+   "vuln_key": "CVE-2026-107222",
+   "repo": "https://github.com/qax-os/excelize",
+   "sha": "be7a16390fa69c71d3ca618c741d1a2b5ed362cd",
+   "url": "https://github.com/qax-os/excelize/commit/be7a16390fa69c71d3ca618c741d1a2b5ed362cd",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-6682",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-rxcj-4pj5-74gr",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 4,
+   "vuln_key": "CVE-2023-32309",
+   "repo": "https://github.com/facelessuser/pymdown-extensions",
+   "sha": "b7bb4878d6017c03c8dc97c42d8d3bb6ee81db9d",
+   "url": "https://github.com/facelessuser/pymdown-extensions/commit/b7bb4878d6017c03c8dc97c42d8d3bb6ee81db9d",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-jh85-wwv9-24hv",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1824",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 5,
+   "vuln_key": "CVE-2023-3955",
+   "repo": "https://github.com/kubernetes/kubernetes",
+   "sha": "c4e17abb04728e3a3f9bb26e727b0f978df20ec9",
+   "url": "https://github.com/kubernetes/kubernetes/commit/c4e17abb04728e3a3f9bb26e727b0f978df20ec9",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-q78c-gwqw-jcmc",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "GO-2023-2170",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 6,
+   "vuln_key": "CVE-2016-2140",
+   "repo": "https://github.com/openstack/nova",
+   "sha": "116b1210ab772c55d1ed1f715687d83877c92701",
+   "url": "https://github.com/openstack/nova/commit/116b1210ab772c55d1ed1f715687d83877c92701",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-49jv-37hm-6gfp",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-864",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 7,
+   "vuln_key": "CVE-2026-5241",
+   "repo": "https://github.com/huggingface/transformers",
+   "sha": "676559d5022b74aaa0cee1cee0842b7f27c5320e",
+   "url": "https://github.com/huggingface/transformers/commit/676559d5022b74aaa0cee1cee0842b7f27c5320e",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2290",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-fgcw-684q-jj6r",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 8,
+   "vuln_key": "CVE-2023-44271",
+   "repo": "https://github.com/python-pillow/pillow",
+   "sha": "1fe1bb49c452b0318cad12ea9d97c3bef188e9a7",
+   "url": "https://github.com/python-pillow/pillow/commit/1fe1bb49c452b0318cad12ea9d97c3bef188e9a7",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2023-227",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-8ghj-p4vj-mr35",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 9,
+   "vuln_key": "CVE-2026-75526",
+   "repo": "https://github.com/django-cms/django-cms",
+   "sha": "b56a568844ff3702495945f73a31d0868285bf88",
+   "url": "https://github.com/django-cms/django-cms/commit/b56a568844ff3702495945f73a31d0868285bf88",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-hvq6-2r72-p2x7",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3825",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 10,
+   "vuln_key": "CVE-2025-24986",
+   "repo": "https://github.com/microsoft/promptflow",
+   "sha": "5f4a41ab4cb15607ade7f26138b0b863b4e4eb0a",
+   "url": "https://github.com/microsoft/promptflow/commit/5f4a41ab4cb15607ade7f26138b0b863b4e4eb0a",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-gprr-v9f2-px3c",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1804",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2968",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 11,
+   "vuln_key": "CVE-2026-24690",
+   "repo": "https://github.com/go-gitea/gitea",
+   "sha": "99b0bf7324dec2f9b85ce33ff809d0cc2acd5864",
+   "url": "https://github.com/go-gitea/gitea/commit/99b0bf7324dec2f9b85ce33ff809d0cc2acd5864",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-47rq-xp99-92mx",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-6334",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 12,
+   "vuln_key": "CVE-2025-4573",
+   "repo": "https://github.com/mattermost/mattermost",
+   "sha": "64a65c6107877382040297b3ef215c689caaed74",
+   "url": "https://github.com/mattermost/mattermost/commit/64a65c6107877382040297b3ef215c689caaed74",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-4r67-4x4p-fprg",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "GO-2025-3756",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 13,
+   "vuln_key": "CVE-2026-27905",
+   "repo": "https://github.com/bentoml/bentoml",
+   "sha": "4e0eb007765ac04c7924220d643f264715cc9670",
+   "url": "https://github.com/bentoml/bentoml/commit/4e0eb007765ac04c7924220d643f264715cc9670",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-m6w7-qv66-g3mf",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2398",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 14,
+   "vuln_key": "CVE-2021-41203",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "b619c6f865715ca3b15ef1842b5b95edbaa710ad",
+   "url": "https://github.com/tensorflow/tensorflow/commit/b619c6f865715ca3b15ef1842b5b95edbaa710ad",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-396",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-613",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-811",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-7pxj-m4jf-r6h2",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 15,
+   "vuln_key": "CVE-2023-26046",
+   "repo": "https://github.com/kitabisa/teler-waf",
+   "sha": "d1d49cfddfa3ec2adad962870f14b85cd1aaf739",
+   "url": "https://github.com/kitabisa/teler-waf/commit/d1d49cfddfa3ec2adad962870f14b85cd1aaf739",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2023-1597",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-9f95-hhg4-pg4f",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 16,
+   "vuln_key": "CVE-2026-73228",
+   "repo": "https://github.com/encode/django-rest-framework",
+   "sha": "82ef7b7e4e0a73ba5c489b465fae7e76d948da4e",
+   "url": "https://github.com/encode/django-rest-framework/commit/82ef7b7e4e0a73ba5c489b465fae7e76d948da4e",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-2m8g-3cmr-wg3w",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3827",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 17,
+   "vuln_key": "CVE-2024-42486",
+   "repo": "https://github.com/cilium/cilium",
+   "sha": "414a96b53d51ef6e6645c44426e26bc8e7c7c059",
+   "url": "https://github.com/cilium/cilium/commit/414a96b53d51ef6e6645c44426e26bc8e7c7c059",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-3074",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-vwf8-q6fw-4wcm",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 18,
+   "vuln_key": "CVE-2025-52902",
+   "repo": "https://github.com/filebrowser/filebrowser",
+   "sha": "f19943a42e8e092e811dffbe9f4623dac36f1f0d",
+   "url": "https://github.com/filebrowser/filebrowser/commit/f19943a42e8e092e811dffbe9f4623dac36f1f0d",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2025-3784",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-4wx8-5gm2-2j97",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 19,
+   "vuln_key": "CVE-2026-70487",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "305880f2e2aeb2dda2f4b2a18a20bdcd558f7134",
+   "url": "https://github.com/open-webui/open-webui/commit/305880f2e2aeb2dda2f4b2a18a20bdcd558f7134",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-6xhv-rxhv-pwm4",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3643",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 20,
+   "vuln_key": "CVE-2024-6104",
+   "repo": "https://github.com/hashicorp/go-retryablehttp",
+   "sha": "a99f07beb3c5faaa0a283617e6eb6bcf25f5049a",
+   "url": "https://github.com/hashicorp/go-retryablehttp/commit/a99f07beb3c5faaa0a283617e6eb6bcf25f5049a",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-2947",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-v6v8-xj6m-xwqh",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 21,
+   "vuln_key": "CVE-2026-45106",
+   "repo": "https://github.com/weblateorg/weblate",
+   "sha": "8b0adf1d0b43dfc0d09da4b878857b2288b84f2d",
+   "url": "https://github.com/weblateorg/weblate/commit/8b0adf1d0b43dfc0d09da4b878857b2288b84f2d",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-6wxc-8mgq-w26m",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3415",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 22,
+   "vuln_key": "CVE-2022-3274",
+   "repo": "https://github.com/ikus060/rdiffweb",
+   "sha": "e974df75bdbcff3996ad70bd1b4424ec1485ea3f",
+   "url": "https://github.com/ikus060/rdiffweb/commit/e974df75bdbcff3996ad70bd1b4424ec1485ea3f",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2022-289",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-gmj8-84r4-h46j",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 23,
+   "vuln_key": "CVE-2026-55526",
+   "repo": "https://github.com/mervinpraison/praisonai",
+   "sha": "2f9677abb2ea68eab864ee8b6a828fd0141612e1",
+   "url": "https://github.com/mervinpraison/praisonai/commit/2f9677abb2ea68eab864ee8b6a828fd0141612e1",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-x44h-65qv-cw74",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3905",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 24,
+   "vuln_key": "CVE-2025-66565",
+   "repo": "https://github.com/gofiber/utils",
+   "sha": "6c6cf047032b9c8dff43d29f990b4b10e9b02d47",
+   "url": "https://github.com/gofiber/utils/commit/6c6cf047032b9c8dff43d29f990b4b10e9b02d47",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2025-4208",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-m98w-cqp3-qcqr",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 25,
+   "vuln_key": "CVE-2014-3473",
+   "repo": "https://github.com/openstack/horizon",
+   "sha": "c844bd692894353c60b320005b804970605e910f",
+   "url": "https://github.com/openstack/horizon/commit/c844bd692894353c60b320005b804970605e910f",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-8vwv-2v7v-jmgr",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-642",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 26,
+   "vuln_key": "CVE-2021-29609",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "6fd02f44810754ae7481838b6a67c5df7f909ca3",
+   "url": "https://github.com/tensorflow/tensorflow/commit/6fd02f44810754ae7481838b6a67c5df7f909ca3",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-246",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-537",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-735",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-cjc7-49v2-jp64",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 27,
+   "vuln_key": "CVE-2023-43619",
+   "repo": "https://github.com/schollz/croc",
+   "sha": "3f12f75fae2e844c555ec01eeba0b8474938e93a",
+   "url": "https://github.com/schollz/croc/commit/3f12f75fae2e844c555ec01eeba0b8474938e93a",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2023-2073",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-ppjh-xp5v-46wc",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 28,
+   "vuln_key": "CVE-2023-48795",
+   "repo": "https://github.com/connectbot/sshlib",
+   "sha": "5c8b534f6e97db7ac0e0e579331213aa25c173ab",
+   "url": "https://github.com/connectbot/sshlib/commit/5c8b534f6e97db7ac0e0e579331213aa25c173ab",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-45x7-px36-x8w8",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "JLSEC-2025-95",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1758",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 29,
+   "vuln_key": "CVE-2022-23584",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "e746adbfcfee15e9cfdb391ff746c765b99bdf9b",
+   "url": "https://github.com/tensorflow/tensorflow/commit/e746adbfcfee15e9cfdb391ff746c765b99bdf9b",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2022-148",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2022-93",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-24x4-6qmh-88qg",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3085",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 30,
+   "vuln_key": "CVE-2026-9856",
+   "repo": "https://github.com/huggingface/transformers",
+   "sha": "eaaaf8494dd5386634ae37d1d122212fdc315be5",
+   "url": "https://github.com/huggingface/transformers/commit/eaaaf8494dd5386634ae37d1d122212fdc315be5",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-xrqw-3rrv-vx5w",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3929",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 31,
+   "vuln_key": "CVE-2026-95839",
+   "repo": "https://github.com/containerd/containerd",
+   "sha": "20a3b31390653d7a83fdaeb0c318b01a263c9d9a",
+   "url": "https://github.com/containerd/containerd/commit/20a3b31390653d7a83fdaeb0c318b01a263c9d9a",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-7007",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-vwhp-8p66-mq4f",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 32,
+   "vuln_key": "CVE-2026-66838",
+   "repo": "https://github.com/elixir-ecto/postgrex",
+   "sha": "e1ecba618ddea4cee2556bd6ad9b6285e05f9d3c",
+   "url": "https://github.com/elixir-ecto/postgrex/commit/e1ecba618ddea4cee2556bd6ad9b6285e05f9d3c",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "EEF-CVE-2026-66838",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 33,
+   "vuln_key": "CVE-2023-49295",
+   "repo": "https://github.com/quic-go/quic-go",
+   "sha": "3a9c18bcd27a01c551ac9bf8bd2b4bded77c189a",
+   "url": "https://github.com/quic-go/quic-go/commit/3a9c18bcd27a01c551ac9bf8bd2b4bded77c189a",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-2459",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-ppxx-5m9h-6vxf",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 34,
+   "vuln_key": "CVE-2024-52522",
+   "repo": "https://github.com/rclone/rclone",
+   "sha": "01ccf204f42b4f68541b16843292439090a2dcf0",
+   "url": "https://github.com/rclone/rclone/commit/01ccf204f42b4f68541b16843292439090a2dcf0",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-3271",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-hrxh-9w67-g4cv",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "JLSEC-2026-279",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 35,
+   "vuln_key": "CVE-2023-29193",
+   "repo": "https://github.com/authzed/spicedb",
+   "sha": "9bbd7d76b6eaba33fe0236014f9b175d21232999",
+   "url": "https://github.com/authzed/spicedb/commit/9bbd7d76b6eaba33fe0236014f9b175d21232999",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2023-1723",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-cjr9-mr35-7xh6",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 36,
+   "vuln_key": "CVE-2025-3730",
+   "repo": "https://github.com/timocafe/tewart-pytorch",
+   "sha": "46fc5d8e360127361211cb237d5f9eef0223e567",
+   "url": "https://github.com/timocafe/tewart-pytorch/commit/46fc5d8e360127361211cb237d5f9eef0223e567",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-887c-mr87-cxwp",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1970",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 37,
+   "vuln_key": "CVE-2026-45739",
+   "repo": "https://github.com/strawberry-graphql/strawberry",
+   "sha": "9315ef80a621ae50ca0bc5c82f560ca4ee7e47a9",
+   "url": "https://github.com/strawberry-graphql/strawberry/commit/9315ef80a621ae50ca0bc5c82f560ca4ee7e47a9",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2282",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-x97m-qp5c-w9xj",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 38,
+   "vuln_key": "CVE-2026-55067",
+   "repo": "https://github.com/go-vikunja/vikunja",
+   "sha": "b31d606b8879ebe98fbb2ac5d8b3066b86f59868",
+   "url": "https://github.com/go-vikunja/vikunja/commit/b31d606b8879ebe98fbb2ac5d8b3066b86f59868",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-569v-q83c-3j3g",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-6307",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 39,
+   "vuln_key": "CVE-2026-112402",
+   "repo": "https://github.com/python-pillow/pillow",
+   "sha": "aafa6c75f7cdabb9f409a8aac7c780bea31d08d9",
+   "url": "https://github.com/python-pillow/pillow/commit/aafa6c75f7cdabb9f409a8aac7c780bea31d08d9",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-4331",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-7mwm-ghpf-9vrm",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 40,
+   "vuln_key": "CVE-2024-1753",
+   "repo": "https://github.com/containers/buildah",
+   "sha": "9de9c20ff368beb84b84fe660773d352519dc1c5",
+   "url": "https://github.com/containers/buildah/commit/9de9c20ff368beb84b84fe660773d352519dc1c5",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-2658",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-pmf3-c36m-g5cf",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 41,
+   "vuln_key": "CVE-2022-35993",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "cf70b79d2662c0d3c6af74583641e345fc939467",
+   "url": "https://github.com/tensorflow/tensorflow/commit/cf70b79d2662c0d3c6af74583641e345fc939467",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-wq6q-6m32-9rv9",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1044",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3255",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3378",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 42,
+   "vuln_key": "CVE-2021-37672",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "a4e138660270e7599793fa438cd7b2fc2ce215a6",
+   "url": "https://github.com/tensorflow/tensorflow/commit/a4e138660270e7599793fa438cd7b2fc2ce215a6",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-294",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-585",
+     "kind": "git_range"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-783",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-5hj3-vjjf-f5m7",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 43,
+   "vuln_key": "CVE-2025-65105",
+   "repo": "https://github.com/apptainer/apptainer",
+   "sha": "4313b42717e18a4add7dd7503528bc15af905981",
+   "url": "https://github.com/apptainer/apptainer/commit/4313b42717e18a4add7dd7503528bc15af905981",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2025-4176",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-j3rw-fx6g-q46j",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 44,
+   "vuln_key": "CVE-2026-114619",
+   "repo": "https://github.com/authlib/authlib",
+   "sha": "e3bd41cb29dcfee434453b135ffb487884baeedf",
+   "url": "https://github.com/authlib/authlib/commit/e3bd41cb29dcfee434453b135ffb487884baeedf",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-4359",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-q686-2qmg-hqc7",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 45,
+   "vuln_key": "CVE-2021-39216",
+   "repo": "https://github.com/bytecodealliance/wasmtime",
+   "sha": "398a73f0dd862dbe703212ebae8e34036a18c11c",
+   "url": "https://github.com/bytecodealliance/wasmtime/commit/398a73f0dd862dbe703212ebae8e34036a18c11c",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2021-321",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-4873-36h9-wv49",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 46,
+   "vuln_key": "CVE-2026-8084",
+   "repo": "https://github.com/osgeo/gdal",
+   "sha": "a791f70f8eaec540974ec989ca6fb00266b7646c",
+   "url": "https://github.com/osgeo/gdal/commit/a791f70f8eaec540974ec989ca6fb00266b7646c",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2153",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "osv",
+     "sourceId": "JLSEC-2026-767",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 47,
+   "vuln_key": "CVE-2016-9909",
+   "repo": "https://github.com/html5lib/html5lib-python",
+   "sha": "9b8d8eb5afbc066b7fac9390f5ec75e5e8a7cab7",
+   "url": "https://github.com/html5lib/html5lib-python/commit/9b8d8eb5afbc066b7fac9390f5ec75e5e8a7cab7",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2017-14",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-v9v9-xffq-rwr4",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 48,
+   "vuln_key": "CVE-2024-47616",
+   "repo": "https://github.com/pomerium/pomerium",
+   "sha": "e018cf0fc0979d2abe25ff705db019feb7523444",
+   "url": "https://github.com/pomerium/pomerium/commit/e018cf0fc0979d2abe25ff705db019feb7523444",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-3179",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-r7rh-jww5-5fjr",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 49,
+   "vuln_key": "CVE-2026-115893",
+   "repo": "https://github.com/bytecodealliance/wasmtime",
+   "sha": "222ff3a65dab9aa7011f8c246937751a0bac5abd",
+   "url": "https://github.com/bytecodealliance/wasmtime/commit/222ff3a65dab9aa7011f8c246937751a0bac5abd",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-mghf-wjfp-p5xm",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "JLSEC-2026-2446",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 50,
+   "vuln_key": "CVE-2026-104874",
+   "repo": "https://github.com/aio-libs/multidict",
+   "sha": "350b4a07bf8ff851b6d7544e81b1c748bdc74c40",
+   "url": "https://github.com/aio-libs/multidict/commit/350b4a07bf8ff851b6d7544e81b1c748bdc74c40",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-54p9-h82j-f925",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-4244",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 51,
+   "vuln_key": "CVE-2026-82760",
+   "repo": "https://github.com/team-alembic/ash_authentication",
+   "sha": "d5a5d4cb5cc17fbd6e2a120a6111b47accad4b8e",
+   "url": "https://github.com/team-alembic/ash_authentication/commit/d5a5d4cb5cc17fbd6e2a120a6111b47accad4b8e",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "EEF-CVE-2026-82760",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 52,
+   "vuln_key": "CVE-2024-52595",
+   "repo": "https://github.com/fedora-python/lxml_html_clean",
+   "sha": "c5d816f86eb3707d72a8ecf5f3823e0daa1b3808",
+   "url": "https://github.com/fedora-python/lxml_html_clean/commit/c5d816f86eb3707d72a8ecf5f3823e0daa1b3808",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2024-160",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-5jfw-gq64-q45f",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 53,
+   "vuln_key": "CVE-2026-39804",
+   "repo": "https://github.com/mtrudel/bandit",
+   "sha": "8156921a51e684a951221da7bc30a70a022f722e",
+   "url": "https://github.com/mtrudel/bandit/commit/8156921a51e684a951221da7bc30a70a022f722e",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "EEF-CVE-2026-39804",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-frh3-6pv6-rc8j",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 54,
+   "vuln_key": "CVE-2026-34041",
+   "repo": "https://github.com/nektos/act",
+   "sha": "0c739c8e39c41aa5a07665f732da9cab6df0097a",
+   "url": "https://github.com/nektos/act/commit/0c739c8e39c41aa5a07665f732da9cab6df0097a",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-4891",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-xmgr-9pqc-h5vw",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 55,
+   "vuln_key": "CVE-2024-37307",
+   "repo": "https://github.com/cilium/cilium",
+   "sha": "bf9a1ae1b2d2b2c9cca329d7aa96aa4858032a61",
+   "url": "https://github.com/cilium/cilium/commit/bf9a1ae1b2d2b2c9cca329d7aa96aa4858032a61",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2024-2922",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-wh78-7948-358j",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 56,
+   "vuln_key": "CVE-2026-33904",
+   "repo": "https://github.com/ellanetworks/core",
+   "sha": "999f606c5cae261471d9e3f063d7ecd1bd754076",
+   "url": "https://github.com/ellanetworks/core/commit/999f606c5cae261471d9e3f063d7ecd1bd754076",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-4874",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-9h59-p45g-445h",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 57,
+   "vuln_key": "CVE-2024-1183",
+   "repo": "https://github.com/gradio-app/gradio",
+   "sha": "7ba8c5da45b004edd12c0460be9222f5b5f5f055",
+   "url": "https://github.com/gradio-app/gradio/commit/7ba8c5da45b004edd12c0460be9222f5b5f5f055",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-qh6x-j82h-vpf9",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1419",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 58,
+   "vuln_key": "CVE-2026-113800",
+   "repo": "https://github.com/electron/electron",
+   "sha": "922073f8601479e93071f56f0745041291b206fd",
+   "url": "https://github.com/electron/electron/commit/922073f8601479e93071f56f0745041291b206fd",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-fw47-9c62-h3vw",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "JLSEC-2026-2501",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 59,
+   "vuln_key": "CVE-2022-3292",
+   "repo": "https://github.com/ikus060/rdiffweb",
+   "sha": "2406780831618405a13113377a784f3102465f40",
+   "url": "https://github.com/ikus060/rdiffweb/commit/2406780831618405a13113377a784f3102465f40",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2022-296",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-7fqm-jm52-f9vc",
+     "kind": "ref_web"
+    }
+   ]
+  }
+ ]
+}
