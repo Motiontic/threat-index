@@ -1,265 +1,109 @@
-# PROOF — github-guard-host
+# PROOF — fix-reach (advisory reachability check, guard (b))
 
-The owner approved this on 17 Dec 2026, after the broken-feeds investigation (PR #87, root cause R6):
+The owner approved this on 17 Dec 2026, with a budget of about 8,000 GitHub requests. Spec: `SPEC.md`. Branch
+`csakash/advisory-reachability-check-fix`, base `main` `50b42a6`.
 
-- A GitHub 403/429 now stops only the host that answered, and the stop reason names that host.
-- Raw-file requests (`raw.githubusercontent.com`) carry the GitHub token, as `api.github.com` requests already
-  did.
+A collector job sets `fix_commits.reachable` for advisory `silver` commits: GitHub through the existing GitHub guard,
+other hosts over git protocol v2. It records `reach_status`, `reach_method` and `reach_checked_at`, runs in bounded
+hourly slices that resume where they stopped, and **never changes a grade or `ADVISORY_GOLD_CLEARED`** (still
+`false`; that stays a human decision after a fresh blind sample).
 
-Spec: `SPEC.md`. Branch `feat/github-guard-host`, base `main` `1caa4a7`.
+**Sensitive paths (flag for a human reviewer):**
 
-**Sensitive path:** `packages/db/migrations/control/0004_github_host_stop.sql`, a new migration that adds one
-table. The owner approved it on 17 Dec 2026. Staging applies it on merge. No applied migration is edited.
+- `packages/db/migrations/advisories/0008_fix_reach.sql`: three new nullable columns and `reach_attempts` (NOT NULL
+  DEFAULT 0) on `fix_commits`, and a partial index. No applied migration is edited.
+- `packages/db/migrations/control/0005_fix_reach_spend.sql`: one new one-row table.
+- `apps/collector/wrangler.jsonc`: a fifth cron, `20 * * * *` (staging inherits it).
+- New outbound requests: `api.github.com` (through the guard, with the token) and the git hosts of the 13 non-GitHub
+  rows (no credentials).
 
-**Migration numbering (checked 17 Dec 2026):** D1 records applied migrations per database, by file name.
+Migration numbers: no branch on `origin` adds `control/0005*` or `advisories/0008*` (checked 17 Dec 2026, 67
+branches). The folders are applied per database, so the two never clash.
 
-| Database (staging)   | Folder                            | Applied (`SELECT id, name, applied_at FROM d1_migrations`)                       | Evidence                         |
-| -------------------- | --------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
-| `ti_control_staging` | `packages/db/migrations/control/` | 0001_init, 0002_run_alerts, 0003_github_budget                                   | `$E/mig-ti_control_staging.json` |
-| `ti_vulns_staging`   | `packages/db/migrations/vulns/`   | 0001–0003, and `0004_epss_vulnrichment.sql` (17 Dec 07:57, from the EPSS branch) | `$E/mig-ti_vulns_staging.json`   |
+## Size of a full run (staging, 17 Dec 2026, read-only `wrangler d1 execute ti_advisories_staging --remote`)
 
-- The EPSS migration is `packages/db/migrations/vulns/0004_epss_vulnrichment.sql`, applied to the vulns
-  database. This one is `packages/db/migrations/control/0004_github_host_stop.sql`, for the control database.
-- The next free number in `control/` is 0004: no other branch on GitHub, and no local loop, adds a control
-  migration.
-- Every tool reads migrations per folder: `wrangler d1 migrations apply` with each database's
-  `migrations_dir`, `scripts/deploy.mjs`, and the Workers test pools (`test/workers-project.mts`,
-  `apps/collector/vitest.workers.mts`).
-- So the two never clash, and they can land in either order. The file name is unchanged.
-- Production has applied control 0001–0002 and vulns 0001–0003 (`$E/mig-ti_control.json`,
-  `$E/mig-ti_vulns.json`).
+| Host   | Advisory silver rows | Distinct commits (one check each) | Repos |
+| ------ | -------------------- | --------------------------------- | ----- |
+| GitHub | 7,973                | 7,376                             | 1,797 |
+| Other  | 13                   | 13                                | 12    |
 
-Evidence lives outside the repo, in the session scratch folder `gh/` (called `$E`). Every staging number comes
-from a read-only `npx wrangler d1 execute ti_control_staging --remote --json --command "SELECT …"`; the output
-file is named next to each number.
-
-## What changed
-
-**Per-host stops** (`packages/core/src/github-budget.ts`):
-
-- New table `github_host_stop (host PRIMARY KEY, until, reason, at)`, migration 0004.
-- `reserveGithub(db, now, host)` refuses only while that host has an active stop.
-- `recordGithubResponse(…, host)` stops only that host, and the reason reads `status 429 from
-  raw.githubusercontent.com`.
-- A host's stop is still only ever extended, never shortened.
-- **The hourly cap is now 4,000 requests (was 1,000), owner decision of 17 Dec 2026.** It stays one total
-  across every host.
-- **GitHub's own budget still stops us.** When `X-RateLimit-Remaining` drops below 20% of `X-RateLimit-Limit`
-  (`GITHUB_STOP_AT_REMAINING`), requests stop until `X-RateLimit-Reset`, as before. This stop now covers
-  **every** GitHub host, stored under the host key `*`. The token's budget is shared by every host it is sent
-  to, and raw requests now carry it. 403/429, secondary-limit and Retry-After stops stay per host.
-- `github_stop` (0003) is no longer read or written. It stays, so that reverting the code still works.
-
-**`docs/fix-commits.md`** (shared with the fix-commits lane): rule 4 said the fix-commit fetcher uses "the same
-limits" as this guard, so it now reads 4,000 an hour across hosts, with every host stopped at 20% remaining.
-Rule 5 now stops the host that answered.
-
-**`packages/patterns/src/http.ts`:**
-
-- The per-process stop is a map keyed by host.
-- Errors name the host.
-- Any request whose start URL is on `https://raw.githubusercontent.com` carries the `github` credential when one
-  is configured.
-- The existing rules still apply: the credential goes to the start URL's own origin only, and is dropped on a
-  cross-origin redirect.
-- This covers the git pattern's file downloads and the heavy-pattern checks that read raw files (Metasploit,
-  MITRE ATT&CK, MITRE ATLAS). No source file changed.
-
-**Ops:**
-
-- `githubUsage` returns `stops` (every active host stop). `stop` is kept and holds the stop that ends last.
-- The watchdog reports one "GitHub stop" finding per host, naming the host.
-- /ops lists every stop.
-
-**Not changed:**
-
-- The E2B jobs' downloads: they run outside the guard and carry no token.
-- The cap, the in-flight limit and the midnight rule.
-
-### Why the token now goes to raw.githubusercontent.com (a deliberate behaviour change)
-
-`packages/patterns/test/git.test.ts` used to assert "the token goes to api.github.com only". Raw downloads
-without a token count against the unauthenticated per-IP limit of Cloudflare's shared egress. On staging that
-gave a 429 on 7 days (see below), and each one stopped every git source until midnight. The owner chose to
-send the token, so the assertion now says:
-
-- every request in that test goes to `api.github.com` or `raw.githubusercontent.com`, and every one carries the
-  token;
-- at least one is a raw download.
-
-A new test pins where the token must not go: `example.test`, a cross-origin redirect target, and any request
-when no token is configured. The log check is unchanged: the token never appears in logs or receipts.
-
-## Measured (staging `ti_control_staging`)
-
-**PR #80 reached staging on 2026-12-05 at 12:00 UTC.**
-
-- That is the first `github_budget` hour (`$E/m1.json`).
-- Staging has made 30,185 GitHub requests since.
-- Its single stop row reads `status 429`, set 2026-12-17T00:00:26 until 18 Dec 00:00 (`$E/m2.json`).
-
-**Runs the old guard blocked since then:** 150 runs failed with `github-budget` (`$E/blocked.json`; classified
-in `$E/blocked-classified.txt`).
-
-| Cause                                              | Runs | Sources                                                                                                                                  |
-| -------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Got the 429 itself                                 | 7    | cve-list, on 9, 10, 11, 14, 15, 16 and 17 Dec                                                                                            |
-| Refused by the day-long stop that followed         | 131  | cve-list 17; github-advisory-db, metasploit, nuclei-templates, openssf-malicious-packages, poc-in-github 22 each; trickest-cve 2; vcdb 2 |
-| Refused by the 1,000-an-hour cap, no stop that day | 12   | cve-list                                                                                                                                 |
-
-- By source (`$E/b1.json`, all runs since 5 Dec 12:00 in brackets):
-
-  | Source                     | Blocked    |
-  | -------------------------- | ---------- |
-  | cve-list                   | 36 (of 97) |
-  | github-advisory-db         | 22 (of 97) |
-  | metasploit                 | 22 (of 97) |
-  | nuclei-templates           | 22 (of 97) |
-  | openssf-malicious-packages | 22 (of 97) |
-  | poc-in-github              | 22 (of 97) |
-  | trickest-cve               | 2 (of 12)  |
-  | vcdb                       | 2 (of 12)  |
-
-- Twelve hours reached the 1,000 cap while the API token still had 4,489–4,906 of 5,000 left (`$E/b4.json`).
-  The cap counts raw downloads too. It is left unchanged; that is a separate decision for the owner.
-
-**Which host answered the 429s is not proven.**
-
-- The old reason does not record the host.
-- In every case the request came from cve-list, which downloads many raw files per step.
-- `api.github.com` reported 4,975 of 5,000 left in the hour of the 17 Dec stop.
-- So raw.githubusercontent.com is likely. The new reason names the host, so the next stop will settle it.
-
-**Replay: what per-host stops would have let through** (`$E/replay.mjs` over `blocked.json` and `status.json`,
-output `$E/replay.txt`).
-
-- Assumes the 429 came from raw.
-- A blocked run gets through when it needs only `api.github.com`: its commits check and compare, then either
-  nothing new or a hand-off to E2B.
-- A run that downloads files in the Worker needs raw. Metasploit's check is itself a raw HEAD, so it always
-  needs raw.
-- Each source's share comes from its own unblocked runs over the same period:
-
-  | Source                     | Blocked after a stop | Needed only api | Expected through |
-  | -------------------------- | -------------------- | --------------- | ---------------- |
-  | nuclei-templates           | 22                   | 100%            | 22.0             |
-  | poc-in-github              | 22                   | 55%             | 12.0             |
-  | openssf-malicious-packages | 22                   | 32%             | 6.9              |
-  | github-advisory-db         | 22                   | 27%             | 5.9              |
-  | cve-list                   | 17                   | 33%             | 5.6              |
-  | vcdb                       | 2                    | 90%             | 1.8              |
-  | trickest-cve               | 2                    | 50%             | 1.0              |
-  | metasploit                 | 22                   | 0%              | 0                |
-  | **Total**                  | **131**              |                 | **≈ 55**         |
-
-- Per-host stops alone would therefore have saved about 55 of the 131 refused runs.
-- The rest need raw files on the stopped day. The token on raw is what should remove the per-IP 429 itself.
-  That can only be measured once this runs on staging.
-
-**Replay through the new code:** the unit tests replay the 17 Dec case.
-
-- `packages/patterns/test/github-guard.test.ts` › "a 429 from raw.githubusercontent.com does not stop
-  api.github.com": after a raw 429, an `api.github.com` request is still sent, in the same process and in a
-  fresh one through the shared guard. A raw request stays refused.
-- `packages/core/src/github-budget.test.ts` › "a 429 from raw.githubusercontent.com stops raw only;
-  api.github.com keeps reserving" checks the same rule on the guard's SQL.
-- `packages/db/test/github-budget.workers.test.ts` checks it on real D1 (Workers pool, `make ci`).
-- The new and changed tests fail on `main`'s code: 12 failed when this branch's tests ran against
-  `main`'s `http.ts` and `github-budget.ts`, and all of them pass on this branch.
+- **GitHub requests:** about 7,400 when GitHub takes `HEAD` in a compare (one per commit), plus 2 more for each
+  commit that is not found (a few percent: about 7,500–7,800 in all). If GitHub does not take `HEAD`, add one repo
+  lookup per repo per tick (about 1,800–2,000): the 8,000 cap then stops the run with roughly 1,000 commits left,
+  for the owner to decide on.
+- **Time:** 150 GitHub requests an hour, so about 50 hours (2 days) of ticks, fewer when the hour is busy.
+- **Other hosts:** 13 commits, 12 repos: at most about 25 requests, done in the first tick.
+- `own_record` is 0 on **every** one of these rows today (`fix_refs.cves` is NULL for records stored before 0007).
+  So even with `reachable = 1`, no advisory row passes both guards until the records are parsed again. The order
+  (`own_record` first) needs no change for that.
 
 ## Testing
 
-- `pnpm build` (laptop), on `main` `d77c08f` (after #89, #86 and #87): 2,189 passed, 3 skipped, 0 failed.
-- Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
-  and all 6 steps passed (see "CI" below).
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests) on the laptop: green, 2,213 tests.
+- `apps/collector/test/fix-reach.test.ts` (unit, 24 tests), each with a fake GitHub/git server and a fake guard:
+  commit on the default branch (one request, reserved and recorded), missing commit (404) vs missing repo, a
+  force-pushed-away SHA (GitHub still serves it, compare says `diverged` → `off_default`), GitHub not taking `HEAD`,
+  the guard refusing mid-run then the next tick resuming with nothing asked twice and a third tick sending nothing,
+  a 403 secondary-limit stop, no token / total cap / pause / busy hour send nothing, the per-tick and total caps,
+  a 5xx retried after 7 days, a v2 git host (present and `not our ref`), a v0-only host (`unsupported`, no fetch),
+  a 429 host skipped for the tick, a redirect to GitHub refused, pkt-line parsing. After review: a 401 pauses the
+  job after one request, an unexpected 4xx ends the tick without marking, an oversize compare is `off_default`,
+  `ahead` and an empty repo (409), the 8-minute tick deadline, at most 3 attempts, a v0 server (tip `exists`,
+  otherwise `unsupported`, no fetch), a web page instead of a git advertisement, an `info/refs` redirect followed
+  by the fetch with every hop counted, 403 and 418 refusals.
+- `apps/collector/test/fix-reach.workers.test.ts` (Workers, real D1): the to-do query picks advisory silver only,
+  `own_record` first, one check for two rows of the same commit; grades untouched; `fix_reach_spend`,
+  `github_budget` and the write meter move; an active `github_host_stop` blocks the request and the row waits; a
+  403 writes the stop for every Worker; retry and pause; `EXPLAIN QUERY PLAN` shows the to-do query and the result
+  UPDATE use `fix_commits_reach_todo` (no table scan); attempts stop at 3; a 401 sets `paused`.
+- `apps/loader/test/fix-commits.workers.test.ts`: a derive that rewrites the row keeps `reachable` and the reach
+  columns, and the row stays silver.
+- `pnpm preview --migrate` was never run on this branch, so editing the unmerged migration 0008 (adding
+  `reach_attempts`) touched no database.
+- Witness: deployment `MTI-6`. Attempt 1 (first commit) and attempt 4 (`23dfa99`, all review fixes) green: `make ci`
+  with Biome, check-no-fetch, `tsc`, unit tests and Workers tests (65 files, 1,186 tests, the fix-reach D1 and loader
+  tests among them); `ti-ci: gate files: same as main`.
 
-### Test changes (each on its own line)
+## Review
 
-- `packages/patterns/test/git.test.ts`: the "token goes to api.github.com only" assertion becomes "api.github.com and raw.githubusercontent.com both carry it". Deliberate behaviour change, owner decision, reason above.
-- `packages/patterns/test/github-guard.test.ts`: "a 403 stops GitHub" now expects the stop on the host that answered (its refusals use the same host) and a new assertion that raw.githubusercontent.com is still sent; the in-memory guard keeps stops per host. Two tests added.
-- `packages/core/src/github-budget.test.ts`: the fake D1 keeps stops per host. Every existing assertion now passes a host, and reasons end in "from <host>". The cap test reserves over two hosts and checks that both are refused at the cap. Three tests added: raw-only stop, `githubHostOf`, host in the reason.
-- **Cap 1,000 → 4,000 (owner decision), deliberate:**
-  - `github-budget.test.ts`: the constants test expects `[4000, 2, 0.2]`; the cap test is now "refuses the 4,001st reservation" and counts 4,000; usage reports `hourlyCap: 4000`.
-  - `packages/db/test/github-budget.workers.test.ts`: the race test starts at cap − 10 and expects exactly 10 more, and pins the cap at 4,000.
-  - `apps/collector/test/watchdog.workers.test.ts`: the capped hour holds 4,000 requests (4,005 today) instead of 1,000.
-- **Low remaining budget stops every host, deliberate:**
-  - `github-budget.test.ts` "stops until X-RateLimit-Reset" adds: raw is refused too, the stop row is `*`, its reason says every host, and both hosts open at the reset.
-  - "Never shortens an active stop" now uses a shorter Retry-After stop on the same host, since the low-remaining stop is stored under `*`; it also checks the `*` stop.
-  - `github-budget.workers.test.ts` gets the same Retry-After change, plus a new real-D1 test that a low budget stops both hosts until the reset.
-  - `packages/patterns/test/github-guard.test.ts` "stops after X-RateLimit-Remaining 900 of 5000" adds that raw is refused in the same process and both hosts open at the reset.
-- These cap and low-budget assertions fail on the previous commit's code: 6 tests failed when the new tests ran against `92f4b15`'s `github-budget.ts` and `http.ts`.
-- `packages/db/test/github-budget.workers.test.ts`: the stop test uses `github_host_stop`, and adds that another host still reserves. "Keeps one stop row" becomes "one row per host" (a duplicate host insert is rejected). Usage includes `stops`.
-- `apps/collector/test/watchdog.workers.test.ts`, `apps/collector/test/helpers.ts`: insert and clear `github_host_stop`; the finding must name the host.
-- `packages/db/src/tables.test.ts`, `test/db-tables.test.ts`: the table count goes up by one (45 to 46 on `main` after #89, which added four tables), and `github_host_stop` gets rule `none`. These change with every new table.
-- No assertion was loosened. Each changed test still checks the same refusal, now for the host that answered, and adds a check that the other host stays open.
+A fresh-context reviewer read the diff (no shared context). Findings and what was done: Three rounds; the third
+converged (its one cosmetic note does not apply: PR rows have no grade, so they are never in the index).
 
-## CI
-
-**Run 2, after the cap and low-budget change:** commit `5383b4b`, same sandbox template and runner, console
-`$E/ci-run-2/console.txt`.
-
-- **All 6 steps passed**, exit 0. The sandbox was killed after 215 s.
-- test: 162 files, 2,064 passed, 2 skipped.
-- test-workers: 62 files, 1,173 passed, one more than run 1: the new real-D1 low-budget test.
-- The commit after it only changes PROOF and SPEC.
-
-Run 1 (before the cap change):
-
-`make ci` ran in an E2B `ti-loop-runner` sandbox on Linux, Node 22.23.3, at commit `272d141` (the code; the
-later commit only adds this PROOF and SPEC). Runner: `$E/e2b/ci-run.mjs`; console: `$E/ci-run-1/console.txt`;
-step logs: `$E/ci-run-1/evidence.tgz`.
-
-- `main` has no Makefile yet, so the run took PR #85's `Makefile` and `scripts/ci/run.sh` (at `546edfb`), as PR
-  #85's own loop did on `main`.
-- No secret entered the sandbox: the repo is public and was cloned over HTTPS. The sandbox was killed after
-  195 s.
-- **All 6 steps passed**, exit 0:
-
-  | Step         | Result                                                                                                                     |
-  | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-  | node         | pass                                                                                                                       |
-  | lint         | pass                                                                                                                       |
-  | no-fetch     | pass                                                                                                                       |
-  | typecheck    | pass                                                                                                                       |
-  | test         | 162 files, 2,064 passed, 2 skipped                                                                                         |
-  | test-workers | 62 files, 1,172 passed, including `packages/db/test/github-budget.workers.test.ts` on migration 0004 and the watchdog test |
+| #   | Finding                                                                                                                                                                                           | Done                                                                                                                                                                                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | High: a 401 (bad token) marked rows `error` and kept spending, about 7,900 of the 8,000 in two days                                                                                               | 401 pauses the job (`fix_reach_spend.paused = 1`) after one request. Tested.                                                                                                                                                                                           |
+| 2   | High: the result UPDATE (`WHERE repo AND ref`) scanned the whole table                                                                                                                            | UPDATE repeats the partial index's conditions, so it searches `fix_commits_reach_todo` and touches only advisory silver rows. Query plan tested in Workers.                                                                                                            |
+| 3   | Medium: a large compare (many changed files) threw `too-large` and became `error`, re-fetched weekly                                                                                              | At most 256 KB read; a larger answer is `off_default` (only an answer with files gets that big). Tested.                                                                                                                                                               |
+| 4   | Medium: `error` rows retried forever                                                                                                                                                              | `reach_attempts` column; at most 3 tries. Tested in unit and Workers.                                                                                                                                                                                                  |
+| 5   | Medium: the POST went to the original address after `info/refs` redirected                                                                                                                        | The fetch goes where `info/refs` was served. Tested.                                                                                                                                                                                                                   |
+| 6   | Medium: redirect hops not counted against the other-host caps                                                                                                                                     | Every hop is counted. Tested.                                                                                                                                                                                                                                          |
+| 7   | Low/medium: a tick killed at wall time loses its unsaved spend                                                                                                                                    | No row is started after 8 minutes, so the tick always ends and saves. Tested.                                                                                                                                                                                          |
+| 8   | Low: dumb-HTTP or HTML `info/refs` parsed as pkt-lines; v0 tips compared only for a repo's first row                                                                                              | Requires the git advertisement content type; v0 tips cached per repo. Tested.                                                                                                                                                                                          |
+| 10  | (round 2) High: an unexpected 4xx ended the tick unsaved, so one such row would block the job every tick                                                                                          | Any 4xx other than 401/403/404/409/410/422/451 is that row's `error` (counted, 3 tries at most); the tick goes on. Tested.                                                                                                                                             |
+| 11  | (round 2) High: the guard stops `api.github.com` for every source until midnight on **any** 403, and a 403 can be one repo's own (blocked, SAML SSO); the unsaved row would do it again every day | The row that got a 403 is saved as `error` with its attempts used up, so it is never asked again; the tick ends. The guard's "any 403 stops the host" rule (docs/fix-commits.md rule 5) is left as it is: changing it is the owner's call. Tested in unit and Workers. |
+| 12  | (round 2) Low: a `behind` answer over 256 KB (a huge commit message) would be `off_default`                                                                                                       | Closed, not changed: it fails closed (reachable 0 can only keep a row out of gold).                                                                                                                                                                                    |
+| 13  | (round 2) Low: a redirect target that refused was not remembered for the tick                                                                                                                     | The refusing host (after redirects) is added to the tick's refused set, and a cached `info/refs` base on a refused host gets no fetch.                                                                                                                                 |
+| 14  | (round 3) Medium-high: a blocked repo's other commits would each cause another daily stop                                                                                                         | A 403 about the repo closes every to-do commit of that repo in one UPDATE. Tested in unit and Workers.                                                                                                                                                                 |
+| 15  | (round 3) Low-medium: a rate-limit 403 also closed its row for good                                                                                                                               | The job reads the 403's headers and body as the guard records them: a secondary limit, remaining 0 or Retry-After leaves the row for later. Tested.                                                                                                                    |
+| 9   | Low: the partial index is not counted on the loader's write meter                                                                                                                                 | Closed, not changed: it costs a write only when an advisory silver commit is first stored (about 8,000 rows in all); declaring it would charge every `fix_commits` write one unit more. Noted in `schema/advisories.ts`.                                               |
 
 ## Risk
 
-- **Token on raw.githubusercontent.com:**
-  - It goes only to `https://raw.githubusercontent.com` itself: an exact origin match, and never after a
-    cross-origin redirect.
-  - The token is never logged and never written to a receipt (tested).
-  - raw.githubusercontent.com is operated by GitHub.
-  - Raw downloads may now count against the token's 5,000-an-hour budget, which is not documented for public
-    repositories. Staging used at most 1,000 an hour (the old cap), and the API stayed above 4,489 of 5,000.
-- **Cap 4,000:** up to 4,000 GitHub requests an hour across hosts. GitHub's own limit is the backstop: below
-  20% remaining (1,000 of 5,000), every GitHub host stops until the reset. Only `api.github.com` sends
-  `X-RateLimit-*` headers, so the backstop reads the token's budget from API responses. Raw responses don't
-  report it, so a raw-only burst is limited by our cap and by raw's own 403/429.
-- **Per-host stops:**
-  - A 403/429 on one host no longer stops the others. Each host still stops itself on its own 403/429,
-    secondary-limit message or Retry-After, and a low token budget stops them all.
-  - The hourly cap still covers every host together.
-  - Rows are keyed by the GitHub host a request or redirect reached. Only GitHub hosts, at most a handful;
-    `githubUsage` reads at most 20.
-- **Migration 0004:** adds one table. Reverting the code leaves the table unused, and the old `github_stop`
-  table is still there.
-- **Not verified:**
-  - Which host answered the past 429s.
-  - Whether GitHub's raw host accepts the token for higher limits on public repositories. GitHub documents
-    tokens on raw for private repositories; the effect on public-repo limits will show on staging after
-    merge.
+- **GitHub ban risk:** every GitHub request goes through `packages/patterns/src/http.ts` with
+  `githubGuardFor(DB_CONTROL)`: shared hourly cap, per-host stops on 403/429, a stop on every host at 20% remaining,
+  at most 2 in flight, no retry. On top: 150 per tick, none past 3,000 in the hour, 8,000 in all.
+- **Reading a change:** the compare answer for a commit off the default branch carries that commit's file list; the
+  job reads at most 256 KB of it, uses only `status` and keeps nothing (`docs/fix-commits.md` rule 3 forbids using the API to read a change).
+- **`off_default` is 0:** backports that live only on a release branch fail guard (b). That is fail-closed and
+  documented; it can only keep rows out of gold.
+- **Writes:** one UPDATE per checked commit (advisory silver rows only, through the partial index), batched by 10,
+  metered (steady). No grade is written.
+- **A bad token** pauses the job after one request; unpause with `UPDATE fix_reach_spend SET paused = 0` once fixed.
+- **Other hosts:** no credentials, https only, never redirected to GitHub, one request at a time, a refusing host
+  is left alone for the tick.
 
 ## How to revert
 
-`git revert` the PR's commits. Migration 0004 stays applied; its table is then simply unused. The old code reads
-and writes `github_stop` again: clear its row if it holds a stale stop.
-
-## Merge order
-
-PR #87 is merged (`d77c08f`); this branch's own commits are rebased on it. The conflicts in
-`packages/core/src/github-budget.ts` and `packages/patterns/src/http.ts` were resolved to this PR's design (per-host
-`reserve`/`record`, `githubHostOf`; #87's `hostOf` helper in `http.ts` is gone because the host now comes from
-`githubBefore`). In `github-budget.test.ts` both sides are kept: #87's "githubStopFor host" test and this PR's
-`githubHostOf` tests.
+- Pause without a deploy: `UPDATE fix_reach_spend SET paused = 1` in ti_control.
+- Revert the PR: the cron and job go away. The migrations stay applied and are harmless (nullable columns, a partial
+  index, an unused table); the loader then writes `reachable` again from the stored value, as before.

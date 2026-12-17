@@ -172,10 +172,17 @@ export const fixCommits = sqliteTable(
     bisected: integer('bisected').notNull().default(0),
     ownRecord: integer('own_record').notNull().default(0),
     reachable: integer('reachable'),
+    // 0008_fix_reach.sql (appended): how guard (b) was checked, by apps/collector/src/fix-reach.ts
+    reachStatus: text('reach_status'),
+    reachMethod: text('reach_method'),
+    reachCheckedAt: text('reach_checked_at'),
+    reachAttempts: integer('reach_attempts').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),
     index('fix_commits_by_published').on(t.published),
     index('fix_commits_by_seen').on(t.firstSeen),
+    // Not declared here: 0008_fix_reach.sql's partial index fix_commits_reach_todo. It holds only advisory silver
+    // commits not yet checked, so the meter (one unit per declared index on every write) would overcount it.
   ],
 );

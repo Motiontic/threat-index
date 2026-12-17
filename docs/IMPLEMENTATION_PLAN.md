@@ -107,6 +107,7 @@ threat-index/
 - `45 14 * * *`: daily sources, after EPSS publishes (~13:30 UTC).
 - `30 2 * * *`: nightly fold (raw/ → lake/) and the search-index rebuild.
 - `0 5 * * 1`: weekly sources (ATT&CK, CWE, CAPEC, AIID, AIAAIC…) and lake compaction.
+- `20 * * * *`: hourly, the fix commit reachability check (`apps/collector/src/fix-reach.ts`, docs/fix-commits.md).
 
 **Free-plan limits this design respects** (Cloudflare docs, 22 Nov 2026):
 
