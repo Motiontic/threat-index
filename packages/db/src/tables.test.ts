@@ -26,7 +26,7 @@ describe('TABLES', () => {
   }
 
   it('has every migration table exactly once, in its own folder database, and nothing else', () => {
-    expect(fromSql.length).toBe(45); // +epss, epss_history, epss_days, vulnrichment (vulns 0004); +fix_refs, fix_commits (advisories 0006); +github_budget, github_stop (control 0003)
+    expect(fromSql.length).toBe(46); // +epss, epss_history, epss_days, vulnrichment (vulns 0004); +fix_refs, fix_commits (advisories 0006); +github_budget, github_stop (control 0003); +github_host_stop (control 0004)
     expect(new Set(fromSql.map(([t]) => t)).size).toBe(fromSql.length);
     expect([...TABLES.values()].map((t) => [t.name, t.db]).sort()).toEqual([...fromSql].sort());
   });
@@ -57,6 +57,7 @@ describe('TABLES', () => {
       epss_history: 'upsert',
       epss_days: 'upsert',
       vulnrichment: 'newer',
+      github_host_stop: 'none',
     });
     for (const t of TABLES.values()) {
       if (t.db === 'ti_users') expect(t.rule).toBe('none');

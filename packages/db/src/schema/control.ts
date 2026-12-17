@@ -72,8 +72,17 @@ export const githubBudget = sqliteTable('github_budget', {
   rateLimit: integer('rate_limit'),
 });
 
+/** 0003. No longer read or written since 0004 (stops are per host); kept so a revert still works. */
 export const githubStop = sqliteTable('github_stop', {
   id: integer('id').primaryKey(),
+  until: text('until').notNull(),
+  reason: text('reason').notNull(),
+  at: text('at').notNull(),
+});
+
+/** migrations/control/0004_github_host_stop.sql. Written only by packages/core/src/github-budget.ts. */
+export const githubHostStop = sqliteTable('github_host_stop', {
+  host: text('host').primaryKey(),
   until: text('until').notNull(),
   reason: text('reason').notNull(),
   at: text('at').notNull(),

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 const db = env.DB_CONTROL;
 const NOW = new Date('2026-12-04T10:15:00.000Z');
 const MIDNIGHT = '2026-12-05T00:00:00.000Z';
+const API = 'api.github.com';
+const RAW = 'raw.githubusercontent.com';
 const requests = async (hour = '2026-12-04T10') =>
   (
     await db
@@ -14,56 +16,73 @@ const requests = async (hour = '2026-12-04T10') =>
   )?.n;
 
 beforeEach(async () => {
-  await db.batch([db.prepare('DELETE FROM github_budget'), db.prepare('DELETE FROM github_stop')]);
+  await db.batch([
+    db.prepare('DELETE FROM github_budget'),
+    db.prepare('DELETE FROM github_stop'),
+    db.prepare('DELETE FROM github_host_stop'),
+  ]);
 });
 
-describe('github guard on real D1 (control 0003)', () => {
+describe('github guard on real D1 (control 0003, 0004)', () => {
   // protects=AC14 on real SQL: the cap UPDATE stops at 1,000 even when many reservations race;
   // fails_when=parallel reservations pass the cap, or the count ends above 1,000;
   // no_claim=behaviour across separate D1 replicas (D1 has one primary that serialises writes).
   it('parallel reservations never pass the hourly cap', async () => {
     await db.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-12-04T10', 990)").run();
-    const got = await Promise.all(Array.from({ length: 30 }, () => reserveGithub(db, NOW)));
+    const got = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => reserveGithub(db, NOW, i % 2 ? API : RAW)),
+    );
     expect(got.filter(Boolean)).toHaveLength(GITHUB_HOURLY_CAP - 990);
     expect(await requests()).toBe(GITHUB_HOURLY_CAP);
   });
 
-  // protects=AC14 on real SQL: a 403 writes the stop row and the NOT EXISTS clause refuses reservations;
-  // a later, shorter stop does not replace it;
-  // fails_when=the upsert shortens the stop, or a reservation passes while it is active;
-  // no_claim=http.ts behaviour (patterns tests).
-  it('a 403 stop refuses reservations until midnight and is never shortened', async () => {
-    expect(await reserveGithub(db, NOW)).toBe(true);
-    await recordGithubResponse(db, 403, new Headers(), NOW);
+  // protects=AC14 on real SQL: a 403 writes the host's stop row and the NOT EXISTS clause refuses that host;
+  // a later, shorter stop does not replace it; another host keeps reserving (per-host rule, 17 Dec 2026);
+  // fails_when=the upsert shortens the stop, a reservation to that host passes while it is active, or the stop
+  // refuses another host; no_claim=http.ts behaviour (patterns tests).
+  it('a 403 stop refuses that host until midnight, is never shortened, and leaves other hosts open', async () => {
+    expect(await reserveGithub(db, NOW, RAW)).toBe(true);
+    await recordGithubResponse(db, 403, new Headers(), NOW, undefined, RAW);
     await recordGithubResponse(
       db,
       200,
       new Headers({ 'x-ratelimit-remaining': '1', 'x-ratelimit-limit': '5000' }),
       new Date('2026-12-04T10:20:00.000Z'),
+      undefined,
+      RAW,
     );
-    expect(await db.prepare('SELECT until, reason FROM github_stop').first()).toEqual({
-      until: MIDNIGHT,
-      reason: 'status 403',
+    expect(await db.prepare('SELECT host, until, reason FROM github_host_stop').all()).toMatchObject({
+      results: [{ host: RAW, until: MIDNIGHT, reason: `status 403 from ${RAW}` }],
     });
-    expect(await reserveGithub(db, NOW)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW)).toBe(false);
     expect(await requests()).toBe(1);
-    expect(await reserveGithub(db, new Date(MIDNIGHT))).toBe(true);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    expect(await requests()).toBe(2);
+    expect(await reserveGithub(db, new Date(MIDNIGHT), RAW)).toBe(true);
   });
 
-  // protects=the migration's CHECK keeps github_stop to one row; githubUsage reads the real tables;
-  // fails_when=a second stop row can be inserted, or usage sums another day;
+  // protects=one stop row per host; githubUsage reads the real tables and lists active host stops;
+  // fails_when=a host gets two rows, or usage sums another day, or an expired stop is listed;
   // no_claim=/ops renders it.
-  it('keeps one stop row and reports usage', async () => {
+  it('keeps one stop row per host and reports usage', async () => {
+    await db
+      .prepare("INSERT INTO github_host_stop (host, until, reason, at) VALUES (?1, 'x', 'y', 'z')")
+      .bind(RAW)
+      .run();
     await expect(
-      db.prepare("INSERT INTO github_stop (id, until, reason, at) VALUES (2, 'x', 'y', 'z')").run(),
+      db
+        .prepare("INSERT INTO github_host_stop (host, until, reason, at) VALUES (?1, 'x2', 'y', 'z')")
+        .bind(RAW)
+        .run(),
     ).rejects.toThrow();
+    await db.prepare('DELETE FROM github_host_stop').run();
     await db.batch([
       db.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-12-03T23', 500)"),
       db.prepare(
         "INSERT INTO github_budget (hour, requests, rate_remaining, rate_limit) VALUES ('2026-12-04T09', 12, 4800, 5000)",
       ),
     ]);
-    await reserveGithub(db, NOW);
+    await reserveGithub(db, NOW, API);
     expect(await githubUsage(db, NOW)).toEqual({
       day: '2026-12-04',
       requestsToday: 13,
@@ -72,6 +91,11 @@ describe('github guard on real D1 (control 0003)', () => {
       rateRemaining: 4800,
       rateLimit: 5000,
       stop: null,
+      stops: [],
     });
+    await recordGithubResponse(db, 429, new Headers(), NOW, undefined, RAW);
+    expect((await githubUsage(db, NOW)).stops).toEqual([
+      { host: RAW, until: MIDNIGHT, reason: `status 429 from ${RAW}`, at: NOW.toISOString() },
+    ]);
   });
 });

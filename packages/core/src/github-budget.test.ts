@@ -4,6 +4,7 @@ import {
   GITHUB_MAX_IN_FLIGHT,
   GITHUB_STOP_AT_REMAINING,
   githubGuardFor,
+  githubHostOf,
   githubStopFor,
   githubUsage,
   isGithubUrl,
@@ -30,7 +31,8 @@ interface StopRow {
 
 class FakeD1 {
   hours = new Map<string, HourRow>();
-  stop: StopRow | null = null;
+  /** github_host_stop, by host. */
+  stops = new Map<string, StopRow>();
   statements = 0;
   metered = 0;
 
@@ -67,9 +69,10 @@ class FakeD1 {
       return one;
     }
     if (sql.startsWith('UPDATE github_budget SET requests = requests + 1')) {
-      const [hour, cap, now] = a as [string, number, string];
+      const [hour, cap, now, host] = a as [string, number, string, string];
       const row = this.hours.get(hour);
-      const stopped = this.stop !== null && this.stop.until > now;
+      const hostStop = this.stops.get(host);
+      const stopped = hostStop !== undefined && hostStop.until > now;
       if (!row || row.requests + 1 > cap || stopped) return none;
       row.requests++;
       return one;
@@ -86,10 +89,11 @@ class FakeD1 {
       this.hours.set(hour, row);
       return one;
     }
-    if (sql.startsWith('INSERT INTO github_stop (id, until, reason, at) VALUES (1, ?1, ?2, ?3)')) {
-      const [until, reason, at] = a as [string, string, string];
-      if (this.stop && !(until > this.stop.until)) return none;
-      this.stop = { until, reason, at };
+    if (sql.startsWith('INSERT INTO github_host_stop (host, until, reason, at) VALUES (?1, ?2, ?3, ?4)')) {
+      const [host, until, reason, at] = a as [string, string, string, string];
+      const held = this.stops.get(host);
+      if (held && !(until > held.until)) return none;
+      this.stops.set(host, { until, reason, at });
       return one;
     }
     if (sql.startsWith('SELECT COALESCE(SUM(requests), 0) AS total')) {
@@ -108,8 +112,11 @@ class FakeD1 {
         meta: { changes: 0 },
       };
     }
-    if (sql.startsWith('SELECT until, reason, at FROM github_stop')) {
-      const live = this.stop && this.stop.until > (a[0] as string) ? [{ ...this.stop }] : [];
+    if (sql.startsWith('SELECT host, until, reason, at FROM github_host_stop WHERE until > ?1')) {
+      const live = [...this.stops]
+        .filter(([, r]) => r.until > (a[0] as string))
+        .map(([host, r]) => ({ host, ...r }))
+        .sort((x, y) => (x.until === y.until ? (x.host < y.host ? -1 : 1) : x.until < y.until ? 1 : -1));
       return { results: live, meta: { changes: 0 } };
     }
     throw new Error(`fake D1: unexpected SQL: ${sql}`);
@@ -123,6 +130,8 @@ const fake = () => {
 const NOW = new Date('2026-12-04T10:15:00.000Z');
 const MIDNIGHT = '2026-12-05T00:00:00.000Z';
 const h = (o: Record<string, string> = {}) => new Headers(o);
+const API = 'api.github.com';
+const RAW = 'raw.githubusercontent.com';
 
 describe('constants and hosts', () => {
   // protects=the limits the spec fixes (1,000 an hour, 2 in flight, stop below 20%) and the four guarded hosts;
@@ -162,26 +171,49 @@ describe('reserveGithub', () => {
   // no_claim=the UPDATE is atomic in real D1 under concurrency (packages/db/test/github-budget.workers.test.ts).
   it('refuses the 1,001st reservation in an hour, and opens again the next hour', async () => {
     const { f, db } = fake();
-    for (let i = 0; i < GITHUB_HOURLY_CAP; i++) expect(await reserveGithub(db, NOW)).toBe(true);
-    expect(await reserveGithub(db, NOW)).toBe(false);
+    for (let i = 0; i < GITHUB_HOURLY_CAP; i++)
+      expect(await reserveGithub(db, NOW, i % 2 ? API : RAW)).toBe(true);
+    // One cap across every host.
+    expect(await reserveGithub(db, NOW, API)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW)).toBe(false);
     expect(f.hours.get('2026-12-04T10')?.requests).toBe(1000);
-    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'))).toBe(true);
+    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API)).toBe(true);
     expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
   });
 
-  // protects=AC14: a 403 stops every GitHub request until the next UTC midnight, across every Worker sharing D1;
-  // fails_when=a reservation passes during the stop, the stop ends before midnight, or a refusal is counted;
-  // no_claim=http.ts does not send the refused request (packages/patterns/test/github-guard.test.ts).
-  it('a 403 sets a stop until the next UTC midnight and refuses every reservation until then', async () => {
+  // protects=AC14: a 403 stops requests to the host that answered until the next UTC midnight, across every
+  // Worker sharing D1; fails_when=a reservation to that host passes during the stop, the stop ends before
+  // midnight, or a refusal is counted; no_claim=http.ts does not send the refused request (github-guard.test.ts).
+  it('a 403 sets a stop until the next UTC midnight and refuses that host until then', async () => {
     const { f, db } = fake();
-    expect(await reserveGithub(db, NOW)).toBe(true);
-    const stop = await recordGithubResponse(db, 403, h(), NOW);
-    expect(stop).toEqual({ until: MIDNIGHT, reason: 'status 403' });
-    expect(f.stop).toEqual({ until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() });
-    expect(await reserveGithub(db, NOW)).toBe(false);
-    expect(await reserveGithub(db, new Date('2026-12-04T23:59:59.999Z'))).toBe(false);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    const stop = await recordGithubResponse(db, 403, h(), NOW, undefined, API);
+    expect(stop).toEqual({ until: MIDNIGHT, reason: `status 403 from ${API}` });
+    expect(f.stops.get(API)).toEqual({
+      until: MIDNIGHT,
+      reason: `status 403 from ${API}`,
+      at: NOW.toISOString(),
+    });
+    expect(await reserveGithub(db, NOW, API)).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T23:59:59.999Z'), API)).toBe(false);
     expect(f.hours.get('2026-12-04T10')?.requests).toBe(1);
-    expect(await reserveGithub(db, new Date(MIDNIGHT))).toBe(true);
+    expect(await reserveGithub(db, new Date(MIDNIGHT), API)).toBe(true);
+  });
+
+  // protects=the owner's rule of 17 Dec 2026: a stop is per host. One 429 from raw.githubusercontent.com (per-IP
+  // limits on shared egress) must not stop api.github.com, whose token budget is separate;
+  // fails_when=a raw 429 refuses an api.github.com reservation, or the raw stop is not kept;
+  // no_claim=GitHub's limits for the two hosts are in fact independent (GitHub documents them separately).
+  it('a 429 from raw.githubusercontent.com stops raw only; api.github.com keeps reserving', async () => {
+    const { f, db } = fake();
+    expect(await recordGithubResponse(db, 429, h(), NOW, undefined, RAW)).toEqual({
+      until: MIDNIGHT,
+      reason: `status 429 from ${RAW}`,
+    });
+    expect(await reserveGithub(db, NOW, RAW)).toBe(false);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    expect(await reserveGithub(db, NOW, 'codeload.github.com')).toBe(true);
+    expect([...f.stops.keys()]).toEqual([RAW]);
   });
 
   // protects=the guard reaches the same decisions through the object the collector passes to http.ts;
@@ -190,10 +222,11 @@ describe('reserveGithub', () => {
   it('githubGuardFor wraps reserve and record', async () => {
     const { f, db } = fake();
     const guard = githubGuardFor(db);
-    expect(await guard.reserve(NOW)).toBe(true);
-    await guard.record(429, h(), NOW);
-    expect(f.stop?.reason).toBe('status 429');
-    expect(await guard.reserve(NOW)).toBe(false);
+    expect(await guard.reserve(NOW, RAW)).toBe(true);
+    await guard.record(429, h(), NOW, undefined, RAW);
+    expect(f.stops.get(RAW)?.reason).toBe(`status 429 from ${RAW}`);
+    expect(await guard.reserve(NOW, RAW)).toBe(false);
+    expect(await guard.reserve(NOW, API)).toBe(true);
   });
 });
 
@@ -203,16 +236,18 @@ describe('write meter (R4, review)', () => {
   // no_claim=the real SQL (packages/db/test/github-budget.workers.test.ts runs it in D1).
   it('counts 2 units per reservation and 1 per recorded row', async () => {
     const { f, db } = fake();
-    await reserveGithub(db, NOW);
+    await reserveGithub(db, NOW, API);
     expect(f.metered).toBe(2);
     await recordGithubResponse(
       db,
       200,
       h({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-limit': '5000' }),
       NOW,
+      undefined,
+      API,
     );
     expect(f.metered).toBe(3);
-    await recordGithubResponse(db, 200, h(), NOW);
+    await recordGithubResponse(db, 200, h(), NOW, undefined, API);
     expect(f.metered).toBe(3);
   });
 });
@@ -229,13 +264,13 @@ describe('recordGithubResponse', () => {
       'x-ratelimit-limit': '5000',
       'x-ratelimit-reset': String(reset),
     });
-    expect(await recordGithubResponse(db, 200, headers, NOW)).toEqual({
+    expect(await recordGithubResponse(db, 200, headers, NOW, undefined, API)).toEqual({
       until: '2026-12-04T10:47:00.000Z',
-      reason: 'rate limit remaining 900 of 5000',
+      reason: `rate limit remaining 900 of 5000 from ${API}`,
     });
     expect(f.hours.get('2026-12-04T10')).toMatchObject({ rate_remaining: 900, rate_limit: 5000 });
-    expect(await reserveGithub(db, NOW)).toBe(false);
-    expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'))).toBe(true);
+    expect(await reserveGithub(db, NOW, API)).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T10:47:00.000Z'), API)).toBe(true);
 
     const ok = fake();
     const fine = h({
@@ -243,8 +278,8 @@ describe('recordGithubResponse', () => {
       'x-ratelimit-limit': '5000',
       'x-ratelimit-reset': String(reset),
     });
-    expect(await recordGithubResponse(ok.db, 200, fine, NOW)).toBeNull();
-    expect(ok.f.stop).toBeNull();
+    expect(await recordGithubResponse(ok.db, 200, fine, NOW, undefined, API)).toBeNull();
+    expect(ok.f.stops.size).toBe(0);
     expect(ok.f.hours.get('2026-12-04T10')).toMatchObject({ rate_remaining: 1001, rate_limit: 5000 });
   });
 
@@ -279,15 +314,21 @@ describe('recordGithubResponse', () => {
   // no_claim=two Workers racing on the row (the real upsert's WHERE does this in D1).
   it('never shortens an active stop', async () => {
     const { f, db } = fake();
-    await recordGithubResponse(db, 403, h(), NOW);
+    await recordGithubResponse(db, 403, h(), NOW, undefined, API);
     const reset = Math.floor(Date.parse('2026-12-04T10:47:00.000Z') / 1000);
     await recordGithubResponse(
       db,
       200,
       h({ 'x-ratelimit-remaining': '1', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': String(reset) }),
       new Date('2026-12-04T10:20:00.000Z'),
+      undefined,
+      API,
     );
-    expect(f.stop).toEqual({ until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() });
+    expect(f.stops.get(API)).toEqual({
+      until: MIDNIGHT,
+      reason: `status 403 from ${API}`,
+      at: NOW.toISOString(),
+    });
   });
 });
 
@@ -309,9 +350,25 @@ describe('githubUsage', () => {
       rateRemaining: 4000,
       rateLimit: 5000,
       stop: null,
+      stops: [],
     });
-    f.stop = { until: MIDNIGHT, reason: 'status 403', at: NOW.toISOString() };
-    expect((await githubUsage(db, NOW)).stop).toEqual(f.stop);
+    const rawStop = { until: MIDNIGHT, reason: `status 429 from ${RAW}`, at: NOW.toISOString() };
+    const apiStop = {
+      until: '2026-12-04T10:47:00.000Z',
+      reason: `rate limit remaining 1 of 5000 from ${API}`,
+      at: NOW.toISOString(),
+    };
+    f.stops.set(RAW, rawStop);
+    f.stops.set(API, apiStop);
+    const u = await githubUsage(db, NOW);
+    expect(u.stop).toEqual({ ...rawStop, host: RAW });
+    expect(u.stops).toEqual([
+      { ...rawStop, host: RAW },
+      { ...apiStop, host: API },
+    ]);
+    expect((await githubUsage(db, new Date('2026-12-04T11:00:00.000Z'))).stops).toEqual([
+      { ...rawStop, host: RAW },
+    ]);
     expect((await githubUsage(db, new Date(MIDNIGHT))).stop).toBeNull();
   });
 });
@@ -325,5 +382,23 @@ describe('githubStopFor host', () => {
     });
     expect(githubStopFor(429, new Headers(), now)?.reason).toBe('status 429');
     expect(githubStopFor(429, new Headers(), now, undefined, 'bad host\n')?.reason).toBe('status 429');
+  });
+});
+
+describe('githubHostOf', () => {
+  // protects=stops are kept under one name per host; fails_when=case or a trailing dot makes a second key, or
+  // a non-GitHub URL gets a host; no_claim=none.
+  it('normalises GitHub hosts and rejects everything else', () => {
+    expect(githubHostOf('https://RAW.githubusercontent.com./a/b')).toBe(RAW);
+    expect(githubHostOf('https://api.github.com/repos/x/y')).toBe(API);
+    expect(githubHostOf('https://github.com.evil.test/')).toBeNull();
+    expect(githubHostOf('not a url')).toBeNull();
+  });
+
+  // protects=the stop reason names the host that answered; fails_when=a reason omits the host, or a host that is
+  // not a plain name reaches the stored reason; no_claim=none.
+  it('githubStopFor names a plain host in the reason, and only a plain host', () => {
+    expect(githubStopFor(429, h(), NOW, undefined, RAW)?.reason).toBe(`status 429 from ${RAW}`);
+    expect(githubStopFor(429, h(), NOW, undefined, 'bad host\n')?.reason).toBe('status 429');
   });
 });

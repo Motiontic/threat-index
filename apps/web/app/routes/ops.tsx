@@ -104,13 +104,13 @@ export default function Ops({ loaderData }: Route.ComponentProps) {
           <p>
             GitHub requests today: {num(report.github.requestsToday)} (busiest hour{' '}
             {num(report.github.busiestHour)} of {num(report.github.hourlyCap)}).{' '}
-            {report.github.stop ? (
-              <Chip tone="bad">
-                stopped until {when(report.github.stop.until)}: {report.github.stop.reason}
-              </Chip>
-            ) : (
-              'No stop active.'
-            )}
+            {(report.github.stops ?? (report.github.stop ? [report.github.stop] : [])).length > 0
+              ? (report.github.stops ?? (report.github.stop ? [report.github.stop] : [])).map((s) => (
+                  <Chip key={`${s.until}-${s.reason}`} tone="bad">
+                    stopped until {when(s.until)}: {s.reason}
+                  </Chip>
+                ))
+              : 'No stop active.'}
           </p>
         )}
       </Panel>

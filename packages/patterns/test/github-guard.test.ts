@@ -19,21 +19,29 @@ afterEach(resetGithubProcessState);
  * counts calls so a test can see whether a request was reserved.
  */
 function memoryGuard(opts: { refuse?: boolean; throws?: boolean } = {}) {
-  const state = { reserved: 0, refused: 0, recorded: [] as number[], stopUntil: '' };
+  const state = {
+    reserved: 0,
+    refused: 0,
+    recorded: [] as number[],
+    hosts: [] as string[],
+    stops: new Map<string, string>(),
+  };
   const guard: GithubGuard = {
-    async reserve(now) {
+    async reserve(now, host) {
       if (opts.throws) throw new Error('D1 down');
-      if (opts.refuse || state.reserved >= GITHUB_HOURLY_CAP || state.stopUntil > now.toISOString()) {
+      const stopped = (state.stops.get(host) ?? '') > now.toISOString();
+      if (opts.refuse || state.reserved >= GITHUB_HOURLY_CAP || stopped) {
         state.refused++;
         return false;
       }
       state.reserved++;
       return true;
     },
-    async record(status, headers, now, body) {
+    async record(status, headers, now, body, host) {
       state.recorded.push(status);
-      const stop = githubStopFor(status, headers, now, body);
-      if (stop && stop.until > state.stopUntil) state.stopUntil = stop.until;
+      state.hosts.push(host);
+      const stop = githubStopFor(status, headers, now, body, host);
+      if (stop && stop.until > (state.stops.get(host) ?? '')) state.stops.set(host, stop.until);
     },
   };
   return { guard, state };
@@ -50,11 +58,13 @@ async function failure(p: Promise<unknown>): Promise<PatternError> {
 }
 
 describe('GitHub hosts in request()', () => {
-  // protects=AC14: a GitHub 403 fails the step with github-budget (no wait, no retry) and the next GitHub
-  // request is not sent, in this process and, through the shared guard, in a fresh one;
-  // fails_when=the 403 is retried or waited on, or any later GitHub request reaches fetch before midnight;
+  // protects=AC14 and the owner's per-host rule (17 Dec 2026): a GitHub 403 fails the step with github-budget
+  // (no wait, no retry) and the next request to that host is not sent, in this process and, through the shared
+  // guard, in a fresh one; another GitHub host is still sent;
+  // fails_when=the 403 is retried or waited on, a later request to the same host reaches fetch before midnight,
+  // or the stop also blocks raw.githubusercontent.com;
   // no_claim=the stop survives in D1 (packages/core/src/github-budget.test.ts and the Workers test cover that).
-  it('a 403 stops GitHub until the next UTC midnight and the next GitHub request is not sent', async () => {
+  it('a 403 stops that GitHub host until the next UTC midnight; other GitHub hosts are still sent', async () => {
     const { guard, state } = memoryGuard();
     const h = makeCtx({ source, routes: [route(API, reply('', 403, { 'retry-after': '1' }))] });
     h.ctx.githubGuard = guard;
@@ -63,20 +73,28 @@ describe('GitHub hosts in request()', () => {
     expect(err.message).toContain(MIDNIGHT);
     expect(h.requests).toHaveLength(1);
     expect(h.waits).toEqual([]);
+    expect(err.message).toContain('api.github.com');
     expect(state.recorded).toEqual([403]);
+    expect(state.hosts).toEqual(['api.github.com']);
 
-    // Same process, other source, no guard: refused before fetch.
-    const next = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
-    expect((await failure(request(next.ctx, RAW))).code).toBe('github-budget');
+    // Same process, other source, no guard: the same host is refused before fetch.
+    const next = makeCtx({ source, routes: [route(API, reply('{}'))] });
+    expect((await failure(request(next.ctx, API))).code).toBe('github-budget');
     expect(next.requests).toHaveLength(0);
 
     // A fresh process (no local stop) with the shared guard: still refused, still not sent.
     resetGithubProcessState();
-    const fresh = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    const fresh = makeCtx({ source, routes: [route(API, reply('{}'))] });
     fresh.ctx.githubGuard = guard;
-    expect((await failure(request(fresh.ctx, RAW))).code).toBe('github-budget');
+    expect((await failure(request(fresh.ctx, API))).code).toBe('github-budget');
     expect(fresh.requests).toHaveLength(0);
     expect(state.refused).toBe(1);
+
+    // raw.githubusercontent.com is another host: sent, with and without the shared guard.
+    const raw = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    raw.ctx.githubGuard = guard;
+    expect((await request(raw.ctx, RAW)).text).toBe('{}');
+    expect(raw.requests).toHaveLength(1);
 
     // Non-GitHub hosts are not affected by the GitHub stop.
     const other = makeCtx({ source, routes: [route(OTHER, reply('ok'))] });
@@ -215,5 +233,64 @@ describe('GitHub hosts in request()', () => {
     expect((await request(h.ctx, OTHER)).text).toBe('{"ok":1}');
     expect(h.requests.map((r) => r.url)).toEqual([OTHER, RAW]);
     expect(state.reserved).toBe(1);
+  });
+
+  // protects=the owner's per-host rule, on the 17 Dec 2026 staging case: a 429 from raw.githubusercontent.com
+  // fails that step, and api.github.com requests (cve-list's compare, GHSA's commits) still go out, through the
+  // shared guard in a fresh process too; fails_when=a raw 429 stops api.github.com anywhere;
+  // no_claim=GitHub's limits for the two hosts are in fact independent.
+  it('a 429 from raw.githubusercontent.com does not stop api.github.com', async () => {
+    const { guard, state } = memoryGuard();
+    const h = makeCtx({ source, routes: [route(RAW, reply('', 429))] });
+    h.ctx.githubGuard = guard;
+    const err = await failure(request(h.ctx, RAW));
+    expect(err).toMatchObject({ code: 'github-budget', status: 429 });
+    expect(err.message).toContain('raw.githubusercontent.com');
+
+    const api = makeCtx({ source, routes: [route(API, reply('sha'))] });
+    api.ctx.githubGuard = guard;
+    expect((await request(api.ctx, API)).text).toBe('sha');
+    resetGithubProcessState();
+    const fresh = makeCtx({ source, routes: [route(API, reply('sha')), route(RAW, reply('{}'))] });
+    fresh.ctx.githubGuard = guard;
+    expect((await request(fresh.ctx, API)).text).toBe('sha');
+    expect((await failure(request(fresh.ctx, RAW))).code).toBe('github-budget');
+    expect(fresh.requests.map((q) => new URL(q.url).host)).toEqual(['api.github.com']);
+    expect(state.stops.has('api.github.com')).toBe(false);
+  });
+});
+
+describe('the GitHub token on raw.githubusercontent.com', () => {
+  const RAW_REDIRECT = 'https://raw.githubusercontent.com/github/advisory-database/abc/moved.json';
+  // protects=the token goes with raw-file requests (owner decision, 17 Dec 2026) and nowhere else: not to other
+  // hosts, not across a redirect to another origin, and not when no token is configured;
+  // fails_when=a raw request goes out without the token, or the token reaches example.test or a redirect target;
+  // no_claim=GitHub accepts the token on raw.githubusercontent.com (documented for private repos; public repos
+  // count it against the token's limit).
+  it('is sent to raw.githubusercontent.com only, and dropped on a cross-origin redirect', async () => {
+    const credentials = { github: 'ghp_SECRET' };
+    const h = makeCtx({
+      source,
+      credentials,
+      routes: [
+        route(RAW, reply('{}')),
+        route(RAW_REDIRECT, reply('', 302, { location: OTHER })),
+        route(OTHER, reply('ok')),
+      ],
+    });
+    await request(h.ctx, RAW);
+    await request(h.ctx, OTHER);
+    await request(h.ctx, RAW_REDIRECT);
+    expect(h.requests.map((q) => [new URL(q.url).host, q.headers.authorization])).toEqual([
+      ['raw.githubusercontent.com', 'Bearer ghp_SECRET'],
+      ['example.test', undefined],
+      ['raw.githubusercontent.com', 'Bearer ghp_SECRET'],
+      ['example.test', undefined],
+    ]);
+    expect(JSON.stringify(h.logs)).not.toContain('ghp_SECRET');
+
+    const none = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
+    await request(none.ctx, RAW);
+    expect(none.requests[0]?.headers.authorization).toBeUndefined();
   });
 });

@@ -3,15 +3,19 @@
  * host is reserved here first, in the `github_budget` / `github_stop` tables of ti_control:
  *
  *   - at most GITHUB_HOURLY_CAP requests per UTC hour, across every Worker;
- *   - none at all while a stop is active;
- *   - a 403 or 429, or a response naming a secondary rate limit, stops every GitHub request until the next UTC
- *     midnight (a larger Retry-After wins). There is no wait-and-retry;
- *   - X-RateLimit-Remaining below GITHUB_STOP_AT_REMAINING of the limit stops until X-RateLimit-Reset.
+ *   - none to a host while that host has an active stop;
+ *   - a 403 or 429, or a response naming a secondary rate limit, stops requests to the host that answered until
+ *     the next UTC midnight (a larger Retry-After wins). There is no wait-and-retry;
+ *   - X-RateLimit-Remaining below GITHUB_STOP_AT_REMAINING of the limit stops that host until X-RateLimit-Reset.
+ *
+ * Stops are per host (`github_host_stop`, migration 0004): one 429 from raw.githubusercontent.com (per-IP
+ * limits) must not stop api.github.com, whose token budget is separate. Until 0004 one row in `github_stop`
+ * stopped every host; that table is no longer read or written.
  *
  * `packages/patterns/src/http.ts` calls this through `PatternContext.githubGuard` and also keeps at most
  * GITHUB_MAX_IN_FLIGHT requests in flight per process. These tables are written only here, never by the
  * generic writer (`NEVER_WRITTEN` in packages/db/src/table-info.ts). To clear a stuck stop, delete the
- * `github_stop` row.
+ * `github_host_stop` row for that host.
  */
 import { utcDay } from './budget';
 
@@ -56,12 +60,24 @@ export function isGithubUrl(url: string): boolean {
   }
 }
 
+/**
+ * The host a stop is kept under: the lowercased hostname of a GitHub URL (see isGithubUrl), without trailing
+ * dots. Null for anything that is not a GitHub URL.
+ */
+export function githubHostOf(url: string): string | null {
+  if (!isGithubUrl(url)) return null;
+  return new URL(url).hostname.toLowerCase().replace(/\.+$/, '');
+}
+
+/** A host name safe to store and print: what githubHostOf returns. */
+const HOST_SHAPE = /^[a-z0-9.-]{1,100}$/;
+
 /** The calls http.ts makes. The collector builds one over DB_CONTROL with `githubGuardFor`. */
 export interface GithubGuard {
-  /** False means the request must not be sent. */
-  reserve(now: Date): Promise<boolean>;
-  /** `body` is a short piece of an error response's body, when one was read; `host` the host that answered. */
-  record(status: number, headers: Headers, now: Date, body?: string, host?: string): Promise<void>;
+  /** False means the request to `host` must not be sent. */
+  reserve(now: Date, host: string): Promise<boolean>;
+  /** `body` is a short piece of an error response's body, when one was read. `host` answered. */
+  record(status: number, headers: Headers, now: Date, body: string | undefined, host: string): Promise<void>;
 }
 
 export interface GithubStop {
@@ -107,10 +123,8 @@ export function githubStopFor(
   host?: string,
 ): GithubStop | null {
   const stop = stopFor(status, headers, now, body);
-  // The host goes into the stored reason so /ops and the watchdog say which GitHub host answered.
-  return stop && host && /^[a-z0-9.-]{1,100}$/.test(host)
-    ? { ...stop, reason: `${stop.reason} from ${host}` }
-    : stop;
+  if (stop && host !== undefined && HOST_SHAPE.test(host)) stop.reason = `${stop.reason} from ${host}`;
+  return stop;
 }
 
 function stopFor(status: number, headers: Headers, now: Date, body?: string): GithubStop | null {
@@ -157,11 +171,11 @@ function meterGuardWrites(db: D1Database, n: number, now: Date): D1PreparedState
 }
 
 /**
- * Reserves one GitHub request for this UTC hour. False, and nothing counted, while a stop is active or when
- * the hour already has GITHUB_HOURLY_CAP. The check and the count are one UPDATE, so two Workers can never
- * both take the last slot.
+ * Reserves one GitHub request to `host` for this UTC hour. False, and nothing counted, while that host has an
+ * active stop or when the hour already has GITHUB_HOURLY_CAP (one cap across every host). The check and the
+ * count are one UPDATE, so two Workers can never both take the last slot.
  */
-export async function reserveGithub(db: D1Database, now: Date = new Date()): Promise<boolean> {
+export async function reserveGithub(db: D1Database, now: Date, host: string): Promise<boolean> {
   const hour = utcHour(now);
   const [, res] = await db.batch([
     db.prepare('INSERT INTO github_budget (hour) VALUES (?1) ON CONFLICT (hour) DO NOTHING').bind(hour),
@@ -169,26 +183,26 @@ export async function reserveGithub(db: D1Database, now: Date = new Date()): Pro
       .prepare(
         `UPDATE github_budget SET requests = requests + 1
          WHERE hour = ?1 AND requests + 1 <= ?2
-           AND NOT EXISTS (SELECT 1 FROM github_stop WHERE id = 1 AND until > ?3)`,
+           AND NOT EXISTS (SELECT 1 FROM github_host_stop WHERE host = ?4 AND until > ?3)`,
       )
-      .bind(hour, GITHUB_HOURLY_CAP, now.toISOString()),
+      .bind(hour, GITHUB_HOURLY_CAP, now.toISOString(), host),
     meterGuardWrites(db, RESERVE_WRITES, now),
   ]);
   return (res?.meta.changes ?? 0) > 0;
 }
 
 /**
- * Stores the last X-RateLimit-Remaining/Limit seen this hour and, when the response calls for it, sets the
- * stop. A stop is only ever extended: a later, shorter one never replaces it. Returns the stop this response
- * asked for, or null.
+ * Stores the last X-RateLimit-Remaining/Limit seen this hour and, when the response calls for it, stops the
+ * host that answered. A host's stop is only ever extended: a later, shorter one never replaces it. Returns the
+ * stop this response asked for, or null.
  */
 export async function recordGithubResponse(
   db: D1Database,
   status: number,
   headers: Headers,
-  now: Date = new Date(),
-  body?: string,
-  host?: string,
+  now: Date,
+  body: string | undefined,
+  host: string,
 ): Promise<GithubStop | null> {
   const stmts: D1PreparedStatement[] = [];
   const remaining = intHeader(headers, 'x-ratelimit-remaining');
@@ -209,11 +223,11 @@ export async function recordGithubResponse(
     stmts.push(
       db
         .prepare(
-          `INSERT INTO github_stop (id, until, reason, at) VALUES (1, ?1, ?2, ?3)
-           ON CONFLICT (id) DO UPDATE SET until = excluded.until, reason = excluded.reason, at = excluded.at
-           WHERE excluded.until > github_stop.until`,
+          `INSERT INTO github_host_stop (host, until, reason, at) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT (host) DO UPDATE SET until = excluded.until, reason = excluded.reason, at = excluded.at
+           WHERE excluded.until > github_host_stop.until`,
         )
-        .bind(stop.until, stop.reason.slice(0, 200), now.toISOString()),
+        .bind(host.slice(0, 100), stop.until, stop.reason.slice(0, 200), now.toISOString()),
     );
   }
   if (stmts.length > 0) await db.batch([...stmts, meterGuardWrites(db, stmts.length, now)]);
@@ -223,7 +237,7 @@ export async function recordGithubResponse(
 /** The guard http.ts calls, over ti_control. */
 export function githubGuardFor(db: D1Database): GithubGuard {
   return {
-    reserve: (now) => reserveGithub(db, now),
+    reserve: (now, host) => reserveGithub(db, now, host),
     record: async (status, headers, now, body, host) => {
       await recordGithubResponse(db, status, headers, now, body, host);
     },
@@ -240,8 +254,10 @@ export interface GithubUsage {
   /** The last X-RateLimit-* GitHub sent today, or null. */
   rateRemaining: number | null;
   rateLimit: number | null;
-  /** The active stop, or null. */
-  stop: { until: string; reason: string; at: string } | null;
+  /** The active host stop that ends last, or null. */
+  stop: { until: string; reason: string; at: string; host: string } | null;
+  /** Every active host stop, the one that ends last first. */
+  stops: { until: string; reason: string; at: string; host: string }[];
 }
 
 /** Today's GitHub use and any active stop, for /ops and the watchdog. Read only. */
@@ -261,12 +277,16 @@ export async function githubUsage(db: D1Database, now: Date = new Date()): Promi
       )
       .bind(day),
     db
-      .prepare('SELECT until, reason, at FROM github_stop WHERE id = 1 AND until > ?1')
+      .prepare(
+        'SELECT host, until, reason, at FROM github_host_stop WHERE until > ?1 ORDER BY until DESC, host LIMIT 20',
+      )
       .bind(now.toISOString()),
   ]);
   const t = (totals?.results[0] ?? {}) as { total?: number; busiest?: number };
   const r = last?.results[0] as { rate_remaining: number | null; rate_limit: number | null } | undefined;
-  const s = stop?.results[0] as { until: string; reason: string; at: string } | undefined;
+  const stops = ((stop?.results ?? []) as { host: string; until: string; reason: string; at: string }[]).map(
+    (s) => ({ until: s.until, reason: s.reason, at: s.at, host: s.host }),
+  );
   return {
     day,
     requestsToday: t.total ?? 0,
@@ -274,6 +294,7 @@ export async function githubUsage(db: D1Database, now: Date = new Date()): Promi
     hourlyCap: GITHUB_HOURLY_CAP,
     rateRemaining: r?.rate_remaining ?? null,
     rateLimit: r?.rate_limit ?? null,
-    stop: s ? { until: s.until, reason: s.reason, at: s.at } : null,
+    stop: stops[0] ?? null,
+    stops,
   };
 }

@@ -1,6 +1,7 @@
 import {
   GITHUB_MAX_IN_FLIGHT,
   type GithubStop,
+  githubHostOf,
   githubStopFor,
   isGithubUrl,
   namesSecondaryRateLimit,
@@ -65,14 +66,22 @@ const STATES = new WeakMap<PatternContext, State>();
 /**
  * GitHub limits that hold per process (one Worker isolate, one Node process), across every context, with or
  * without `ctx.githubGuard`: at most GITHUB_MAX_IN_FLIGHT requests at once, and after a 403/429 (or a low
- * X-RateLimit-Remaining, or a Retry-After) no GitHub request until the stop ends.
+ * X-RateLimit-Remaining, or a Retry-After) no request to the host that answered until its stop ends.
  */
 interface GithubProcessState {
   active: number;
   waiters: Array<() => void>;
-  stop: GithubStop | null;
+  /** Per host (githubHostOf). */
+  stops: Map<string, GithubStop>;
 }
-const GITHUB: GithubProcessState = { active: 0, waiters: [], stop: null };
+const GITHUB: GithubProcessState = { active: 0, waiters: [], stops: new Map() };
+/**
+ * Raw files on GitHub get the GitHub token too, as api.github.com requests do. Without it they count against
+ * the shared egress IP's unauthenticated limit, and on 17 Dec 2026 one 429 from there stopped every git source.
+ * The usual credential rules hold: the start URL's own origin only, never after a cross-origin redirect.
+ */
+const RAW_GITHUB_ORIGIN = 'https://raw.githubusercontent.com';
+const GITHUB_AUTH = { credential: 'github', header: 'authorization', scheme: 'Bearer' } as const;
 /** Bytes of a GitHub 4xx body read to see whether it names a secondary rate limit. Never logged. */
 const GITHUB_ERROR_PEEK_BYTES = 2048;
 
@@ -80,12 +89,13 @@ const GITHUB_ERROR_PEEK_BYTES = 2048;
 export function resetGithubProcessState(): void {
   GITHUB.active = 0;
   GITHUB.waiters = [];
-  GITHUB.stop = null;
+  GITHUB.stops = new Map();
 }
 
-/** The per-process GitHub stop, if one is active at `now`. */
-export function githubProcessStop(now: Date): GithubStop | null {
-  return GITHUB.stop && GITHUB.stop.until > now.toISOString() ? GITHUB.stop : null;
+/** The per-process stop for `host`, if one is active at `now`. */
+export function githubProcessStop(now: Date, host: string): GithubStop | null {
+  const stop = GITHUB.stops.get(host);
+  return stop && stop.until > now.toISOString() ? stop : null;
 }
 
 function stateOf(ctx: PatternContext): State {
@@ -232,60 +242,52 @@ async function githubSlot(signal: AbortSignal): Promise<() => void> {
   };
 }
 
-/** Before a GitHub request is sent: refused while a stop is active or when the guard says no. */
-async function githubBefore(ctx: PatternContext): Promise<void> {
+/** Before a GitHub request is sent: refused while `host` has an active stop or when the guard says no. */
+async function githubBefore(ctx: PatternContext, host: string): Promise<void> {
   const now = ctx.now();
-  const stop = githubProcessStop(now);
+  const stop = githubProcessStop(now, host);
   if (stop)
     throw new PatternError(
-      `github-budget: GitHub requests stopped until ${stop.until} (${stop.reason})`,
+      `github-budget: requests to ${host} stopped until ${stop.until} (${stop.reason})`,
       'github-budget',
     );
   if (!ctx.githubGuard) return;
   let ok: boolean;
   try {
-    ok = await ctx.githubGuard.reserve(now);
+    ok = await ctx.githubGuard.reserve(now, host);
   } catch (cause) {
     // Fail closed: no reservation, no request.
     throw new PatternError('github-budget: could not reserve a GitHub request', 'github-budget', { cause });
   }
   if (!ok)
     throw new PatternError(
-      'github-budget: GitHub request refused (hourly cap reached or stop active)',
+      `github-budget: GitHub request to ${host} refused (hourly cap reached or ${host} stopped)`,
       'github-budget',
     );
 }
 
-/** After a GitHub response: records it, sets the per-process stop, and fails on a 403/429 (never retried). */
-function hostOf(url: string): string | undefined {
-  try {
-    return url ? new URL(url).hostname.toLowerCase() : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function githubAfter(ctx: PatternContext, res: Response, url?: string): Promise<void> {
+/** After a GitHub response: records it, stops `host` in this process, and fails on a 403/429 (never retried). */
+async function githubAfter(ctx: PatternContext, res: Response, host: string): Promise<void> {
   const status = res.status;
   let body: string | undefined;
   if (status >= 400 && status < 500 && res.body)
     body = (await readBody(res.body, GITHUB_ERROR_PEEK_BYTES, true)).text;
   const now = ctx.now();
-  const host = hostOf(res.url || url || '');
   const stop = githubStopFor(status, res.headers, now, body, host);
-  if (stop && (!GITHUB.stop || stop.until > GITHUB.stop.until)) GITHUB.stop = stop;
+  const held = GITHUB.stops.get(host);
+  if (stop && (!held || stop.until > held.until)) GITHUB.stops.set(host, stop);
   if (ctx.githubGuard) {
     try {
       await ctx.githubGuard.record(status, res.headers, now, body, host);
     } catch {
       // The per-process stop above still holds; the shared one is lost for this response.
-      ctx.log('github guard: record failed', { status });
+      ctx.log('github guard: record failed', { status, host });
     }
   }
   if (status === 403 || status === 429 || (status >= 400 && namesSecondaryRateLimit(body))) {
     await res.body?.cancel().catch(() => {});
     throw new PatternError(
-      `github-budget: GitHub answered ${status}; GitHub requests stopped until ${stop?.until ?? 'the next UTC midnight'}`,
+      `github-budget: ${host} answered ${status}; requests to ${host} stopped until ${stop?.until ?? 'the next UTC midnight'}`,
       'github-budget',
       { status },
     );
@@ -338,14 +340,14 @@ async function once(
       // Every hop to a GitHub host, a redirect target included, holds a slot and a reservation.
       releaseGithub?.();
       releaseGithub = null;
-      const github = isGithubUrl(url);
+      const github = githubHostOf(url);
       if (github) {
         try {
           releaseGithub = await githubSlot(controller.signal);
         } catch (cause) {
           throw abortOrNetwork(cause);
         }
-        await githubBefore(ctx);
+        await githubBefore(ctx, github);
       }
       const headers = new Headers({ 'user-agent': ctx.userAgent });
       if (opts.accept) headers.set('accept', opts.accept);
@@ -354,9 +356,10 @@ async function once(
         else headers.set('if-none-match', opts.validator);
       }
       if (opts.range) headers.set('range', `bytes=${opts.range.start}-${opts.range.end}`);
-      const secret = opts.auth ? ctx.credentials?.[opts.auth.credential] : undefined;
-      if (opts.auth && secret && sendCredential && new URL(url).origin === origin)
-        headers.set(opts.auth.header, opts.auth.scheme ? `${opts.auth.scheme} ${secret}` : secret);
+      const auth = opts.auth ?? (origin === RAW_GITHUB_ORIGIN ? GITHUB_AUTH : undefined);
+      const secret = auth ? ctx.credentials?.[auth.credential] : undefined;
+      if (auth && secret && sendCredential && new URL(url).origin === origin)
+        headers.set(auth.header, auth.scheme ? `${auth.scheme} ${secret}` : secret);
 
       let res: Response;
       try {
@@ -370,7 +373,7 @@ async function once(
         throw abortOrNetwork(cause);
       }
       status = res.status;
-      if (github) await githubAfter(ctx, res, url);
+      if (github) await githubAfter(ctx, res, github);
 
       if (status >= 300 && status < 400 && status !== 304) {
         const loc = res.headers.get('location');
