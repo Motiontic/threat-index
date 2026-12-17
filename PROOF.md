@@ -69,6 +69,10 @@ SPEC: `SPEC.md`. Part 1 (staging numbers and precision for #80) is in `docs/evid
   - `apps/api/src/lib/e2b.ts`: new egress hosts `git.kernel.org` and `nvd.nist.gov`, for the new job kind only.
   - `apps/api/src/lib/presign.ts`: the job's state prefix.
   - `apps/api/src/routes/internal-jobs.ts`: the new kind may read `fix_refs` and take `dryRun`.
+  - `apps/mcp/src/instructions.ts`, `apps/mcp/src/tools/fix-format.ts`, `apps/mcp/src/tools/mti_find_fixes.ts`:
+    the `origin` input and output. An item with an unknown origin is dropped; a missing origin reads as
+    `advisory`.
+  - `gloop risk fix-sources-cve` lists these 7 paths.
 - **Shared file:** `biome.json` gains `!docs/evidence`, so Biome leaves evidence files byte-for-byte as recorded.
 - **Visible change:** entry pages show an active `nvd` advisory row for CVEs NVD links a patch commit to, and a
   `cve-list` advisory row for kernel CVEs. Both are accurate, but they add about 35,000 + 21,000 advisory rows when
