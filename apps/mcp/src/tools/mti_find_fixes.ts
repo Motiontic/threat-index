@@ -39,7 +39,7 @@ export const tool: ToolDef<Args> = {
   enabled: true,
   title: 'Find fix commits',
   description:
-    "Lists the commits that fixed known vulnerabilities: the repository, the commit, its origin, a confidence level and the records that name it. Origin advisory (the default) is taken from OSV and GitHub Advisory records; cna_git from CVE records whose CNA names the fixing commit (Linux kernel); patch_ref from CVE List and NVD references tagged as a patch. Confidence follows the rule of the row's origin. Grade gold marks cna_git commits and advisory high commits not resting on an OSS-Fuzz bisection alone; grade silver marks patch_ref commits; bisected marks commits named only by OSS-Fuzz bisection. Filters by publish date, date first stored, ecosystem, origin, grade, minimum confidence and one vulnerability ID; a grade without an origin reads every origin.",
+    "Lists commits that fixed known vulnerabilities: repository, commit, origin, grade, confidence and the records that name it. Origins: advisory (the default; OSV and GitHub Advisory records), cna_git (the CVE's CNA names the commit; Linux kernel) and patch_ref (CVE List and NVD patch links). Grade gold: cna_git, and advisory high not resting on an OSS-Fuzz bisection alone; silver: patch_ref; bisected marks OSS-Fuzz bisection only. Filters by publish date, date first stored, ecosystem, origin, grade (alone, it reads every origin), minimum confidence and one vulnerability ID.",
   inputSchema: root(
     obj(
       {

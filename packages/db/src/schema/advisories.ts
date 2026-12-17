@@ -158,17 +158,16 @@ export const fixCommits = sqliteTable(
     sha: text('sha'),
     pr: integer('pr'),
     url: text('url').notNull(),
-    // 0007_fix_origin.sql
-    origin: text('origin').notNull().default('advisory'),
     confidence: text('confidence').notNull(),
-    // 0007_fix_origin.sql
-    grade: text('grade'),
-    bisected: integer('bisected').notNull().default(0),
     evidence: text('evidence').notNull(),
     ecosystems: text('ecosystems').notNull(),
     published: text('published'),
     firstSeen: text('first_seen').notNull(),
     changedAt: text('changed_at').notNull(),
+    // 0007_fix_origin.sql (ALTER TABLE ADD COLUMN appends, so these come last)
+    origin: text('origin').notNull().default('advisory'),
+    grade: text('grade'),
+    bisected: integer('bisected').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),
