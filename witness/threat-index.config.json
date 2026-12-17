@@ -1,0 +1,27 @@
+{
+  "repo": "Motiontic/threat-index",
+  "targetBranch": "main",
+  "deployable": true,
+  "migrationPaths": [],
+  "wiring": {
+    "PORT": "{{port}}"
+  },
+  "services": [
+    {
+      "name": "ti-ci",
+      "cwd": ".",
+      "runtime": {
+        "node": "22"
+      },
+      "install": "pnpm install --frozen-lockfile",
+      "build": "/bin/bash -c 'set -euo pipefail; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1; w=\"$(/usr/bin/mktemp -d \"${TMPDIR:-/tmp}/ti-ci.XXXXXX\")\"; g=\"$w/main.git\"; /usr/bin/git init -q --bare \"$g\"; /usr/bin/git --git-dir=\"$g\" -c transfer.fsckObjects=true fetch -q --depth 1 --no-tags https://github.com/Motiontic/threat-index.git +refs/heads/main:refs/heads/main; m=\"$(/usr/bin/git --git-dir=\"$g\" rev-parse --verify \"main^{commit}\")\"; if s=\"$(/usr/bin/git --git-dir=\"$g\" cat-file blob \"$m:scripts/ci/run.sh\" 2>/dev/null)\"; then export TI_CI_MAIN=\"$m\" TI_CI_MAIN_GIT=\"$g\"; exec /bin/bash -c \"$s\" ti-ci; fi; echo \"ti-ci: BOOTSTRAP: main $m has no scripts/ci/run.sh, so this run uses the branch copy\"; exec /bin/bash scripts/ci/run.sh'",
+      "start": "if [ -f scripts/ci/serve-report.mjs ]; then exec node scripts/ci/serve-report.mjs; fi; exec node -e \"require('node:http').createServer((q, s) => s.end('ok')).listen(Number(process.env.PORT))\"",
+      "port": 8000,
+      "health": "/health",
+      "routes": ["/health", "/"],
+      "dependsOn": [],
+      "public": true,
+      "primary": true
+    }
+  ]
+}
