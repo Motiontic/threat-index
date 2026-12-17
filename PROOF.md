@@ -66,16 +66,22 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 
 - **Witness (CI since #85): deployment MTI-1, attempt 6, on `3f9698f` (this branch rebased on main `15cab93`): all 6
   steps pass.** Unit tests: 172 files, 2120 passed, 2 skipped. Workers: 64 files, 1177 passed, including
-  `fix-origin-migration` (AC8), `fixes-plan` and the MCP tests. The logs are `proof/witness-MTI-1-attempt6.txt` and
+  `fix-origin-migration` (AC8), `fixes-plan` and the MCP tests. The logs are `proof/fix-sources-cve/witness-MTI-1-attempt6.txt` and
   `-part2.txt` (`witness logs`, colour codes stripped).
   - Its gate lists `biome.json` as a file that differs from main and needs a person's review (the `!docs/evidence`
     line; see Risk).
   - The 500 in the log for `/v1/entries/CVE-1900-0500` is a stub in the web smoke test: it must make the page answer
     502, and it does.
-  - Attempts 1–5 failed before #85 merged (main had no `scripts/ci/run.sh`).
+  - Attempts 1–5 failed before #85 merged (main had no `scripts/ci/run.sh`). Attempt 7 (a PROOF-only push) also
+    passed.
+  - After that, the branch was rebased again on main `14b91ec` (#89, EPSS and Vulnrichment). It conflicted in
+    `DATA_LICENSES.md`, `internal-jobs.ts`, `e2b/jobs/src/client.ts` and `entries.ts` (both sides kept), and in the
+    MCP tools-list snapshot. The snapshot was merged per tool, 3-way against #80's version, with no field changed by
+    both sides. #89 also added `proof/ci-e2b-run1.txt` and `run2.txt`, so this branch's logs moved to
+    `proof/fix-sources-cve/`. The Witness build of that rebase: WITNESS_FINAL
 - **Before the rebase, `make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on
   tree `4249e14` (before the advisory cut).
-  The log is `proof/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
+  The log is `proof/fix-sources-cve/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
   - Method, as in #85 and #89: template `ti-loop-runner`, Node 22.23.3, pnpm 10.34.9, Linux x86_64,
     `TI_LOOP_SANDBOX=1`. #85's `Makefile` and `scripts/ci/run.sh` (pr85 `546edfb`) are laid over a fresh HTTPS
     clone of this branch.
@@ -86,18 +92,18 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
     - `apps/api/test/fixes-plan.workers.test.ts` (3, the query plans);
     - `apps/api/test/fixes.workers.test.ts` (8);
     - `apps/mcp/test/{fixes,definitions,skills,tools}.workers.test.ts`.
-  - Run 1 (`proof/ci-e2b-run1.txt`, tree `f8c6e44`): 5 steps passed and test-workers **failed 4 of 1176**.
+  - Run 1 (`proof/fix-sources-cve/ci-e2b-run1.txt`, tree `f8c6e44`): 5 steps passed and test-workers **failed 4 of 1176**.
     - Fixed in `8dd29ee`:
       - `schema.workers.test.ts`: Drizzle had listed `origin`, `grade` and `bisected` before `changed_at`.
         `ALTER TABLE` appends columns, so the Drizzle table now lists them last.
       - `definitions.workers.test.ts`: the `mti_find_fixes` description was over the 600-character limit. It is
         now 578.
     - Fixed in `b4a01bb`: the two MCP snapshots. These are listed under the changed expectations below.
-  - Run 2 (`proof/ci-e2b-run2.txt`, tree `b4a01bb`): all 6 steps passed. Workers: 63 files, 1176 tests.
-  - Run 3 (`proof/ci-e2b-run3.txt`, tree `03fc223`, which added the AC8 test): lint failed on that test's
+  - Run 2 (`proof/fix-sources-cve/ci-e2b-run2.txt`, tree `b4a01bb`): all 6 steps passed. Workers: 63 files, 1176 tests.
+  - Run 3 (`proof/fix-sources-cve/ci-e2b-run3.txt`, tree `03fc223`, which added the AC8 test): lint failed on that test's
     formatting; every other step passed, including the new test. Fixed in `4249e14`.
-- `pnpm build` on the Mac after the rebase and the cut (Biome, check-no-fetch, `tsc`, vitest): **172 files, 2120
-  passed, 2 skipped, 0 failed**.
+- `pnpm build` on the Mac after the rebase on main `14b91ec` (#89) and the cut (Biome, check-no-fetch, `tsc`, vitest):
+  **179 files passed, 1 skipped; 2157 tests passed, 3 skipped, 0 failed**.
 - New tests in this round:
   - `packages/core/src/fix-commits-grade.test.ts` (13): commit page per host type; no url for an unknown host and
     the row deleted; `.git` kept or dropped per host and idempotent; short SHAs refused and stored ones deleted;
