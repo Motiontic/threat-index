@@ -78,7 +78,10 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
     `DATA_LICENSES.md`, `internal-jobs.ts`, `e2b/jobs/src/client.ts` and `entries.ts` (both sides kept), and in the
     MCP tools-list snapshot. The snapshot was merged per tool, 3-way against #80's version, with no field changed by
     both sides. #89 also added `proof/ci-e2b-run1.txt` and `run2.txt`, so this branch's logs moved to
-    `proof/fix-sources-cve/`. The Witness build of that rebase: WITNESS_FINAL
+    `proof/fix-sources-cve/`. **Witness MTI-1 attempt 8 on `607d662`: all 6 steps pass**. Unit tests: 179 files passed, 1 skipped;
+    2157 tests passed, 3 skipped. Workers: 64 files, 1178 passed, including `fix-origin-migration` and `fixes-plan`.
+    Logs: `proof/fix-sources-cve/witness-MTI-1-attempt8.txt` and `-tail.txt`. Later commits touch only `PROOF.md`
+    and `proof/`.
 - **Before the rebase, `make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on
   tree `4249e14` (before the advisory cut).
   The log is `proof/fix-sources-cve/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
