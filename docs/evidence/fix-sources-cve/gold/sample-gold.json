@@ -1,0 +1,1167 @@
+{
+ "seed": 20261217,
+ "n": 60,
+ "method": "random.Random(seed).sample over the gold population sorted by (vuln_key, repo, ref)",
+ "population_sha256": "9c50862fbf9309857d52f6c63ba09e4c0a80ed210b78dbbd93bae9ac62a3fd71",
+ "stats": {
+  "adv_high": 12674,
+  "adv_high_not_40hex_or_pr": 33,
+  "adv_high_bisected": 4655,
+  "cna_git": 112225,
+  "gold_advisory": 7986,
+  "gold_cna_git": 112225,
+  "gold_total": 120211
+ },
+ "sample": [
+  {
+   "idx": 0,
+   "vuln_key": "CVE-2022-49772",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "a80369c8ca50bc885d14386087a834659ec54a54",
+   "url": "https://git.kernel.org/stable/c/a80369c8ca50bc885d14386087a834659ec54a54",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-49772",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-49772",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 1,
+   "vuln_key": "CVE-2026-33310",
+   "repo": "https://github.com/intake/intake",
+   "sha": "d0c0b6b57c1cb3f73880655ded4a9b0e18e1fd1b",
+   "url": "https://github.com/intake/intake/commit/d0c0b6b57c1cb3f73880655ded4a9b0e18e1fd1b",
+   "origin": "advisory",
+   "stratum": "advisory_high",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-2185",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-37g4-qqqv-7m99",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 2,
+   "vuln_key": "CVE-2025-21970",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "4b8eeed4fb105770ce6dc84a2c6ef953c7b71cbb",
+   "url": "https://git.kernel.org/stable/c/4b8eeed4fb105770ce6dc84a2c6ef953c7b71cbb",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-21970",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2025-21970",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 3,
+   "vuln_key": "CVE-2025-40039",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "5cc679ba0f4505936124cd4179ba66bb0a4bd9f3",
+   "url": "https://git.kernel.org/stable/c/5cc679ba0f4505936124cd4179ba66bb0a4bd9f3",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-40039",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2025-40039",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 4,
+   "vuln_key": "CVE-2022-49002",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "a5c65cd56aed027f8a97fda8b691caaeb66d115e",
+   "url": "https://git.kernel.org/stable/c/a5c65cd56aed027f8a97fda8b691caaeb66d115e",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-49002",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-49002",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 5,
+   "vuln_key": "CVE-2024-50255",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "1e67d8641813f1876a42eeb4f532487b8a7fb0a8",
+   "url": "https://git.kernel.org/stable/c/1e67d8641813f1876a42eeb4f532487b8a7fb0a8",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-50255",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-50255",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 6,
+   "vuln_key": "CVE-2025-38683",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "4eff1e57a8ef98d70451b94e8437e458b27dd234",
+   "url": "https://git.kernel.org/stable/c/4eff1e57a8ef98d70451b94e8437e458b27dd234",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-38683",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2025-38683",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 7,
+   "vuln_key": "CVE-2023-53818",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "9eedb910a3be0005b88c696a8552c0d4c9937cd4",
+   "url": "https://git.kernel.org/stable/c/9eedb910a3be0005b88c696a8552c0d4c9937cd4",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2023-53818",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 8,
+   "vuln_key": "CVE-2026-80716",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "3035bb784cea3f338934f5042dd3f35225a51b2e",
+   "url": "https://git.kernel.org/stable/c/3035bb784cea3f338934f5042dd3f35225a51b2e",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-80716",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 9,
+   "vuln_key": "CVE-2021-47538",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "9469273e616ca8f1b6e3773c5019f21b4c8d828c",
+   "url": "https://git.kernel.org/stable/c/9469273e616ca8f1b6e3773c5019f21b4c8d828c",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2021-47538",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2021-47538",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 10,
+   "vuln_key": "CVE-2026-99678",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "a5d7ce30a20abcb1149a793879ac645547c9162d",
+   "url": "https://git.kernel.org/stable/c/a5d7ce30a20abcb1149a793879ac645547c9162d",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-99678",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 11,
+   "vuln_key": "CVE-2025-21776",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "d3a67adb365cdfdac4620daf38a82e57ca45806c",
+   "url": "https://git.kernel.org/stable/c/d3a67adb365cdfdac4620daf38a82e57ca45806c",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-21776",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 12,
+   "vuln_key": "CVE-2022-35965",
+   "repo": "https://github.com/tensorflow/tensorflow",
+   "sha": "bce3717eaef4f769019fd18e990464ca4a2efeea",
+   "url": "https://github.com/tensorflow/tensorflow/commit/bce3717eaef4f769019fd18e990464ca4a2efeea",
+   "origin": "advisory",
+   "stratum": "advisory_high",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-qxpx-j395-pw36",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1030",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3233",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-3363",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 13,
+   "vuln_key": "CVE-2026-90403",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "2634998247d24be34ba16a7666f31815ef1da00b",
+   "url": "https://git.kernel.org/stable/c/2634998247d24be34ba16a7666f31815ef1da00b",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-90403",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 14,
+   "vuln_key": "CVE-2026-89884",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "5026f927ef4150ba12da6f1098cf7952d77b14b6",
+   "url": "https://git.kernel.org/stable/c/5026f927ef4150ba12da6f1098cf7952d77b14b6",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-89884",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 15,
+   "vuln_key": "CVE-2022-49389",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "9ec4cbf1cc55d126759051acfe328d489c5d6e60",
+   "url": "https://git.kernel.org/stable/c/9ec4cbf1cc55d126759051acfe328d489c5d6e60",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-49389",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-49389",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 16,
+   "vuln_key": "CVE-2025-38482",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "70f2b28b5243df557f51c054c20058ae207baaac",
+   "url": "https://git.kernel.org/stable/c/70f2b28b5243df557f51c054c20058ae207baaac",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-38482",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2025-38482",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 17,
+   "vuln_key": "CVE-2026-99394",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "1faee6fac8cb907c6066f22af6669db0396faa3f",
+   "url": "https://git.kernel.org/stable/c/1faee6fac8cb907c6066f22af6669db0396faa3f",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-99394",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 18,
+   "vuln_key": "CVE-2026-143094",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "108fd14ce29474c94aa4ee007ba967eb0ae2c20b",
+   "url": "https://git.kernel.org/stable/c/108fd14ce29474c94aa4ee007ba967eb0ae2c20b",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-143094",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 19,
+   "vuln_key": "CVE-2025-39968",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "77a35be582dff4c80442ebcdce24d45eed8a6ce4",
+   "url": "https://git.kernel.org/stable/c/77a35be582dff4c80442ebcdce24d45eed8a6ce4",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-39968",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 20,
+   "vuln_key": "CVE-2026-143399",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "244e9be1933286109e3f42f80cd7cc4f972e8d4b",
+   "url": "https://git.kernel.org/stable/c/244e9be1933286109e3f42f80cd7cc4f972e8d4b",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-143399",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 21,
+   "vuln_key": "CVE-2026-23361",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "6f60a783860c77b309f7d81003b6a0c73feca49e",
+   "url": "https://git.kernel.org/stable/c/6f60a783860c77b309f7d81003b6a0c73feca49e",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-23361",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-23361",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 22,
+   "vuln_key": "CVE-2024-47747",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "338a0582b28e69460df03af50e938b86b4206353",
+   "url": "https://git.kernel.org/stable/c/338a0582b28e69460df03af50e938b86b4206353",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-47747",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-47747",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 23,
+   "vuln_key": "CVE-2026-143331",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "a042fbd163243f58845e24d872d4d245bf7d1039",
+   "url": "https://git.kernel.org/stable/c/a042fbd163243f58845e24d872d4d245bf7d1039",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-143331",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 24,
+   "vuln_key": "CVE-2026-90199",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "7ab69cef49ebdfee288287d62641b24ab1445ecc",
+   "url": "https://git.kernel.org/stable/c/7ab69cef49ebdfee288287d62641b24ab1445ecc",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-90199",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 25,
+   "vuln_key": "CVE-2024-39467",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "68e3cd4ecb8603936cccdc338929130045df2e57",
+   "url": "https://git.kernel.org/stable/c/68e3cd4ecb8603936cccdc338929130045df2e57",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-39467",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-39467",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 26,
+   "vuln_key": "CVE-2026-73294",
+   "repo": "https://github.com/semaphoreui/semaphore",
+   "sha": "a7a7a33a64aea382a0726b3722856f298663eacf",
+   "url": "https://github.com/semaphoreui/semaphore/commit/a7a7a33a64aea382a0726b3722856f298663eacf",
+   "origin": "advisory",
+   "stratum": "advisory_high",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "GO-2026-6435",
+     "kind": "ref_fix"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-xp7j-h7jc-4w8p",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 27,
+   "vuln_key": "CVE-2026-74546",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "96ad57d31763559d376416cdf3bf5ae79bbbebec",
+   "url": "https://git.kernel.org/stable/c/96ad57d31763559d376416cdf3bf5ae79bbbebec",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-74546",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 28,
+   "vuln_key": "CVE-2022-50551",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "5b06a8a25eba07628313aa3c5496522eff97be53",
+   "url": "https://git.kernel.org/stable/c/5b06a8a25eba07628313aa3c5496522eff97be53",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-50551",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-50551",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 29,
+   "vuln_key": "CVE-2026-90431",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "61862ed651b2493573e6d2192d5640bc6616f5d0",
+   "url": "https://git.kernel.org/stable/c/61862ed651b2493573e6d2192d5640bc6616f5d0",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-90431",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 30,
+   "vuln_key": "CVE-2025-39993",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "fa0f61cc1d828178aa921475a9b786e7fbb65ccb",
+   "url": "https://git.kernel.org/stable/c/fa0f61cc1d828178aa921475a9b786e7fbb65ccb",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-39993",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 31,
+   "vuln_key": "CVE-2026-139099",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "88979640f4155bf94ffdb71e202e6f2bbb77f5c6",
+   "url": "https://git.kernel.org/stable/c/88979640f4155bf94ffdb71e202e6f2bbb77f5c6",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-139099",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 32,
+   "vuln_key": "CVE-2019-14806",
+   "repo": "https://github.com/pallets/werkzeug",
+   "sha": "00bc43b1672e662e5e3b8cecd79e67fc968fa246",
+   "url": "https://github.com/pallets/werkzeug/commit/00bc43b1672e662e5e3b8cecd79e67fc968fa246",
+   "origin": "advisory",
+   "stratum": "advisory_high",
+   "evidence": [
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2019-140",
+     "kind": "git_range"
+    },
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-gq9m-qvpx-68hc",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 33,
+   "vuln_key": "CVE-2024-42247",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "217978a29c6ceca76d3c640bf94bdf50c268d801",
+   "url": "https://git.kernel.org/stable/c/217978a29c6ceca76d3c640bf94bdf50c268d801",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-42247",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-42247",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 34,
+   "vuln_key": "CVE-2026-99825",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "79b496ebe382866e3a05090b7dc9ae95e85e65b2",
+   "url": "https://git.kernel.org/stable/c/79b496ebe382866e3a05090b7dc9ae95e85e65b2",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-99825",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 35,
+   "vuln_key": "CVE-2024-41020",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "ed898f9ca3fa32c56c858b463ceb9d9936cc69c4",
+   "url": "https://git.kernel.org/stable/c/ed898f9ca3fa32c56c858b463ceb9d9936cc69c4",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-41020",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-41020",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 36,
+   "vuln_key": "CVE-2023-6976",
+   "repo": "https://github.com/mlflow/mlflow",
+   "sha": "5044878da0c1851ccfdd5c0a867157ed9a502fbc",
+   "url": "https://github.com/mlflow/mlflow/commit/5044878da0c1851ccfdd5c0a867157ed9a502fbc",
+   "origin": "advisory",
+   "stratum": "advisory_high",
+   "evidence": [
+    {
+     "source": "github-advisory-db",
+     "sourceId": "GHSA-wv8q-4f85-2p8p",
+     "kind": "ref_web"
+    },
+    {
+     "source": "osv",
+     "sourceId": "PYSEC-2026-1662",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 37,
+   "vuln_key": "CVE-2023-54178",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "f41c65f8d05be734898cbe72af59a401b97d298a",
+   "url": "https://git.kernel.org/stable/c/f41c65f8d05be734898cbe72af59a401b97d298a",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2023-54178",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 38,
+   "vuln_key": "CVE-2025-37907",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "ab680dc6c78aa035e944ecc8c48a1caab9f39924",
+   "url": "https://git.kernel.org/stable/c/ab680dc6c78aa035e944ecc8c48a1caab9f39924",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-37907",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2025-37907",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 39,
+   "vuln_key": "CVE-2026-43123",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "0b038c0be6827dd2dbb1ce4f8d92d97c80cbe9cc",
+   "url": "https://git.kernel.org/stable/c/0b038c0be6827dd2dbb1ce4f8d92d97c80cbe9cc",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-43123",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-43123",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 40,
+   "vuln_key": "CVE-2026-64420",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "ed2941e5db016a0c600b25f1972620e6e223d9fa",
+   "url": "https://git.kernel.org/stable/c/ed2941e5db016a0c600b25f1972620e6e223d9fa",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-64420",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-64420",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 41,
+   "vuln_key": "CVE-2026-53385",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "ff4806202749a51938236214adc0281481a57366",
+   "url": "https://git.kernel.org/stable/c/ff4806202749a51938236214adc0281481a57366",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-53385",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-53385",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 42,
+   "vuln_key": "CVE-2022-50256",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "09847723c12fc2753749cec3939a02ee92dac468",
+   "url": "https://git.kernel.org/stable/c/09847723c12fc2753749cec3939a02ee92dac468",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-50256",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-50256",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 43,
+   "vuln_key": "CVE-2026-31664",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "eda30846ea54f8ed218468e5480c8305ca645e37",
+   "url": "https://git.kernel.org/stable/c/eda30846ea54f8ed218468e5480c8305ca645e37",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-31664",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-31664",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 44,
+   "vuln_key": "CVE-2024-40983",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "3eb1b39627892c4e26cb0162b75725aa5fcc60c8",
+   "url": "https://git.kernel.org/stable/c/3eb1b39627892c4e26cb0162b75725aa5fcc60c8",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-40983",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-40983",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 45,
+   "vuln_key": "CVE-2021-47503",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "653926205741add87a6cf452e21950eebc6ac10b",
+   "url": "https://git.kernel.org/stable/c/653926205741add87a6cf452e21950eebc6ac10b",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2021-47503",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2021-47503",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 46,
+   "vuln_key": "CVE-2022-50418",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "72ef896e80b6ec7cdc1dd42577045f8e7c9c32b3",
+   "url": "https://git.kernel.org/stable/c/72ef896e80b6ec7cdc1dd42577045f8e7c9c32b3",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-50418",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-50418",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 47,
+   "vuln_key": "CVE-2026-139065",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "dd6cae2c9058467f03c148ea70154704a49922a1",
+   "url": "https://git.kernel.org/stable/c/dd6cae2c9058467f03c148ea70154704a49922a1",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-139065",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 48,
+   "vuln_key": "CVE-2026-72177",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "a8c0592a80e954825f2ba29e7f32893f1df762f2",
+   "url": "https://git.kernel.org/stable/c/a8c0592a80e954825f2ba29e7f32893f1df762f2",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-72177",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 49,
+   "vuln_key": "CVE-2026-63810",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "3804e6de30ae7b053d53341d9d6944356cf23b40",
+   "url": "https://git.kernel.org/stable/c/3804e6de30ae7b053d53341d9d6944356cf23b40",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-63810",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-63810",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 50,
+   "vuln_key": "CVE-2024-40920",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "caaa2129784a04dcade0ea92c12e6ff90bbd23d8",
+   "url": "https://git.kernel.org/stable/c/caaa2129784a04dcade0ea92c12e6ff90bbd23d8",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-40920",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-40920",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 51,
+   "vuln_key": "CVE-2026-98114",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "37952f03d5171eb3a33b2abc2cf6e456d69ff4a1",
+   "url": "https://git.kernel.org/stable/c/37952f03d5171eb3a33b2abc2cf6e456d69ff4a1",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-98114",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-98114",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 52,
+   "vuln_key": "CVE-2026-80807",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "ec6ddf271dfa4c7e3147bc2c8b2bad4315f316a1",
+   "url": "https://git.kernel.org/stable/c/ec6ddf271dfa4c7e3147bc2c8b2bad4315f316a1",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-80807",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 53,
+   "vuln_key": "CVE-2026-23247",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "165573e41f2f66ef98940cf65f838b2cb575d9d1",
+   "url": "https://git.kernel.org/stable/c/165573e41f2f66ef98940cf65f838b2cb575d9d1",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-23247",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-23247",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 54,
+   "vuln_key": "CVE-2026-23442",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "83d705d35e583cb1b1eacf196dfe7b77d442018e",
+   "url": "https://git.kernel.org/stable/c/83d705d35e583cb1b1eacf196dfe7b77d442018e",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-23442",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 55,
+   "vuln_key": "CVE-2022-49748",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "08245672cdc6505550d1a5020603b0a8d4a6dcc7",
+   "url": "https://git.kernel.org/stable/c/08245672cdc6505550d1a5020603b0a8d4a6dcc7",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2022-49748",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2022-49748",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 56,
+   "vuln_key": "CVE-2026-68118",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "234f9ffbd9b2c1b24ec67200ea3cff07401bec48",
+   "url": "https://git.kernel.org/stable/c/234f9ffbd9b2c1b24ec67200ea3cff07401bec48",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-68118",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2026-68118",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 57,
+   "vuln_key": "CVE-2024-56547",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "224b62028959858294789772d372dcb36cf5f820",
+   "url": "https://git.kernel.org/stable/c/224b62028959858294789772d372dcb36cf5f820",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2024-56547",
+     "kind": "git_range"
+    },
+    {
+     "source": "nvd",
+     "sourceId": "CVE-2024-56547",
+     "kind": "ref_fix"
+    }
+   ]
+  },
+  {
+   "idx": 58,
+   "vuln_key": "CVE-2026-99683",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "8f282b6f383b79a8ed363fbf904485e5eafaca92",
+   "url": "https://git.kernel.org/stable/c/8f282b6f383b79a8ed363fbf904485e5eafaca92",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2026-99683",
+     "kind": "git_range"
+    }
+   ]
+  },
+  {
+   "idx": 59,
+   "vuln_key": "CVE-2025-40276",
+   "repo": "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux",
+   "sha": "8355eea2a2e9c323021dfdcb95d7767d382123c4",
+   "url": "https://git.kernel.org/stable/c/8355eea2a2e9c323021dfdcb95d7767d382123c4",
+   "origin": "cna_git",
+   "stratum": "cna_git",
+   "evidence": [
+    {
+     "source": "cve-list",
+     "sourceId": "CVE-2025-40276",
+     "kind": "git_range"
+    }
+   ]
+  }
+ ]
+}

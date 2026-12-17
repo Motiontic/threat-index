@@ -91,11 +91,11 @@ measured origin by accident.
   ```sql
   ALTER TABLE fix_commits ADD COLUMN origin TEXT NOT NULL DEFAULT 'advisory'
     CHECK (origin IN ('advisory','cna_git','patch_ref'));
-  CREATE INDEX fix_commits_by_origin ON fix_commits (origin, published);
+  -- amended 2026-12-17 (section F): grade and bisected columns, stored rows graded and short SHAs removed.
   ```
 
-  Existing rows become `advisory`, which is what they are. Meter cost of `fix_commits` rises from 3 to 4 units
-  (one more index).
+  Existing rows become `advisory`, which is what they are. Amended 2026-12-17: no index on origin (review: the
+  planner could pick it over the published, first_seen or primary-key index), so the meter cost stays at 3 units.
 - Drizzle schema and `table-info.ts`: the column and index.
 - `packages/linker/src/fixes.ts`: `FIX_SOURCES` gains `cve-list` and `nvd`.
 
@@ -136,6 +136,26 @@ Same method as part 1 (`docs/evidence/fix-commits-2026-12-17/README.md`): 100 ro
 recorded seed from the rows the new parser code produces on the real upstream files (kernel vulns snapshot;
 NVD 2002–2026 feeds), each commit opened with `git fetch --depth=2` and judged against the CVE text.
 Precision is reported per origin with a 95% Wilson interval in `docs/evidence/fix-sources-cve/`.
+
+### F. Owner decisions of 2026-12-17 (amendment)
+
+1. **Grades.** `grade` = `gold` for `cna_git` commits and `advisory` `high` commits that do not rest on an OSS-Fuzz
+   bisection alone; `silver` for `patch_ref` commits (one tier: every `patch_ref` commit is `medium`, every PR
+   `low`); null otherwise. Gold is claimed only at 95% or higher measured precision. `bisected` = 1 when only
+   OSS-Fuzz records (`OSV-YYYY-N`) name the row and one does by a GIT range; such a row keeps `high` but is never
+   gold. API: `grade` filter (`gold`, `silver`, `any`); a grade without an origin reads every origin. Items carry
+   `grade` and `bisected: true`.
+2. **Defects found in #80, fixed here.**
+   - `fixUrl` builds the commit page on every host seen in the data (GitLab instances, Gitea, googlesource, cgit and
+     gitweb hosts) and returns null for an unknown host; such a row is not stored, so a `url` is never a bare repo.
+   - `normaliseRepo` drops `.git` only on hosts that serve the repo either way; elsewhere it is kept so the repo
+     clones. Two spellings of one repo join in `deriveFixCommits`, keeping the `.git` one.
+   - Only full 40-hex SHAs: a short SHA no full SHA of the record extends is dropped (`badSha`); `parseRef`, the
+     API and the MCP refuse anything shorter; migration 0007 deletes stored short-SHA rows.
+   - A record with no CVE alias but exactly one linked CVE page (NVD, cve.org, MITRE) keys its fix rows by that CVE
+     (`fixVulnKey`); the record stays its own vulnerability, and `vuln=<id>` and its entry page still find them.
+3. **Proof.** A fresh 60-row random sample of gold (seed recorded), judged by two independent judges, with a 95%
+   interval: `docs/evidence/fix-sources-cve/gold/`.
 
 ## Acceptance criteria
 

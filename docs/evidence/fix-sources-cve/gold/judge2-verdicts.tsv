@@ -1,0 +1,61 @@
+idx	verdict	reason
+0	Y	Stable backport; drops snd_BUG() from NULL port check in snd_usbmidi_output_open as described.
+1	Y	Changes getshell default to False across intake catalog code, matching the described 2.0.9 mitigation.
+2	Y	Removes mlx5_lag_is_shared_fdb checks in bridge LAG rep lookup, as described.
+3	Y	Stable backport; down_write in rpc_open and down_read in rpc_method, as described.
+4	Y	Stable backport; adds pci_dev_put on error path in dmar_dev_scope_init.
+5	Y	Makes __hci_cmd_sync_sk return ERR_PTR(-ENODATA) instead of NULL, removing the null deref.
+6	Y	Stable backport; moves VF namespace change to workqueue under rtnl_lock as described.
+7	Y	Adds missing of_node_put on error path in zynq_early_slcr_init.
+8	Y	Stable backport; wakes group members' sleep queues in snd_pcm_unlink before relinking.
+9	Y	Stable backport; adds rxrpc_free_peer that puts local ref before freeing candidate.
+10	Y	Stable backport; caps count_fsb at MAXEXTLEN in xfs_iomap_write_direct.
+11	Y	Stable backport; hub_probe rejects hubs with more than one config or interface.
+12	Y	Adds empty sorted_inputs check in UpperBound/LowerBound kernels, avoiding nullptr deref.
+13	Y	Stable backport; fixes goto label and adds rfkill/debug/unregister cleanup in rtl_pci_probe.
+14	Y	Stable backport; adds NULL check on mdp->scp with -EPROBE_DEFER.
+15	Y	Moves usb_put_dev to sdev_free error path in stub_probe, fixing refcount leak.
+16	Y	Bounds-checks options[1] to 1..15 before shift in das6402_attach.
+17	Y	Stable backport; marks scrub incomplete and returns error on broken parent pointers.
+18	Y	Stable backport; unmaps DMA buffers on both timeout error paths.
+19	Y	Stable backport; adds I40E_MAX_VF_CLOUD_FILTER limit check for VF cloud filters.
+20	Y	Stable backport; validates VAT inode size and lengthHeader bounds in udf_load_vat.
+21	Y	Stable backport; adds readl flush after MSI-X writel before ATU unmap.
+22	Y	Stable backport; adds del_timer_sync before free_netdev in ether3_remove.
+23	Y	Stable backport; rejects IOTLB updates with empty or invalid perm bits.
+24	Y	Stable backport; adds evcn range checks in mi_enum_attr as described.
+25	Y	Stable backport; adds i_xattr_nid range check in sanity_check_inode.
+26	Y	Adds ValidateGitURL rejecting leading-dash URLs (option injection) in repository validation and git client.
+27	Y	Stable backport; reads fan data once via READ_ONCE before validity check and division.
+28	Y	Stable backport; rejects chiprev >= 32 in brcmf_fw_alloc_request.
+29	Y	Stable backport; adds deleting flag and cancels crash handler work in rproc_del.
+30	Y	Checks ictx->disconnected under lock in writer paths and sets it under lock in disconnect.
+31	Y	Stable backport; fixes error-path unmapping and slot cleanup in bgmac TX ring.
+32	Y	Uses Docker container id from /proc/self/cgroup for machine id, making debugger PIN unique.
+33	Y	Stable backport; uses get_unaligned_be64 in swap_endian.
+34	Y	Only writes back implicit f_pos when splice returns non-negative.
+35	Y	Stable backport; compat fcntl_setlk64 path now uses locks_remove_posix on race.
+36	Y	validate_path_is_safe now returns the validated path and handlers use it, closing arbitrary file write.
+37	Y	Stable backport; adds NULL checks on kasprintf results in of unittest.
+38	Y	Reorders submitted_jobs_lock before file_priv lock in ivpu_job_submit.
+39	Y	Stable backport; checks con2fb_acquire_newinfo return value in fbcon_init.
+40	Y	Stable backport; moves dev_set_drvdata after successful probe steps.
+41	Y	Stable backport; adds vc NULL check before vcs_scr_updated.
+42	Y	Adds encoder bridge removal at meson_drv_unbind, fixing dangling bridge_list entries.
+43	Y	Stable backport; adds memset_after for padding in build_polexpire.
+44	Y	Stable backport; adds skb_dst_force before tipc_crypto_rcv.
+45	Y	Removes scsi_remove_host call from pm8001_alloc error path.
+46	Y	Stable backport; frees mhi controller on read_addr_from_dt failure via common label.
+47	Y	Stable backport; requires impuselen >= sizeof(logicalVolIntegrityDescImpUse).
+48	Y	Stable backport; fixes kobject put order in damon access_pattern_add_dirs error paths.
+49	Y	Stable backport; stops registering bdev pseudo-fs so userspace cannot mount it.
+50	Y	Stable backport; uses nbp_vlan_group_rcu in br_mst_set_state.
+51	Y	Stable backport; parse_dacl returns errors propagated to parse_sec_desc.
+52	Y	Stable backport; range-checks vd_vblocknr and vd_offset in GC ioctl.
+53	Y	Reintroduces ports into TS offset via combined siphash seq/ts_off computation.
+54	Y	Stable backport; adds idev NULL checks in ipv6_srh_rcv and seg6_hmac_validate_skb.
+55	Y	Uses BIT_ULL(i) instead of 1 << i for even_ctr_mask.
+56	Y	Stable backport; adds challenge ACK for non-exact RST in SYN-RECEIVED with shared quota.
+57	Y	Stable backport; nocb_cb_wait only parks when nocb_cb_sleep, handling sneaked-in barrier.
+58	Y	Stable backport; restricts coherent page translation to domain file, rejects self maps, sets VM_IO.
+59	Y	Stable backport; forces sgt creation (cache flush) for write-combine BOs in panthor.
