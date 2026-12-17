@@ -78,12 +78,48 @@ interface GithubProcessState {
 }
 const GITHUB: GithubProcessState = { active: 0, waiters: [], stops: new Map() };
 /**
- * Raw files on GitHub get the GitHub token too, as api.github.com requests do. Without it they count against
- * the shared egress IP's unauthenticated limit, and on 17 Dec 2026 one 429 from there stopped every git source.
- * The usual credential rules hold: the start URL's own origin only, never after a cross-origin redirect.
+ * Raw files on GitHub get the GitHub token too, as api.github.com requests do. Since 18 Dec 2026 a raw file URL is
+ * sent to the contents API instead whenever a token is held (rawToContentsUrl); only a raw URL that cannot be mapped
+ * still goes to raw.githubusercontent.com, with the token. The usual credential rules hold: the start URL's own
+ * origin only, never after a cross-origin redirect.
  */
 const RAW_GITHUB_ORIGIN = 'https://raw.githubusercontent.com';
 const GITHUB_AUTH = { credential: 'github', header: 'authorization', scheme: 'Bearer' } as const;
+/** The media type that makes the contents API answer with the file's bytes (up to 100 MB) instead of JSON. */
+export const GITHUB_RAW_MEDIA = 'application/vnd.github.raw';
+
+/**
+ * `https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}` as the contents API URL
+ * `https://api.github.com/repos/{owner}/{repo}/contents/{path}?ref={ref}`, or null when `url` is not a plain raw
+ * file URL (a query, a fragment, a `refs/…` ref whose end is ambiguous, or fewer than four segments).
+ *
+ * Why (18 Dec 2026): raw.githubusercontent.com answered 429 to the first raw fetch of the 18:00 staging cycle,
+ * with the token attached, while the same token had 4,844 of 5,000 api.github.com requests left. Raw answers
+ * carry no X-RateLimit headers with or without a token, so its limit is not the token's: it is the shared
+ * Cloudflare egress IP's, and nothing MTI does can budget it. The contents API with GITHUB_RAW_MEDIA serves the
+ * same bytes, counts each request (a 304 too) against the token's own 5,000 an hour, and reports what is left
+ * in X-RateLimit-Remaining, which the guard already reads and stops on.
+ */
+export function rawToContentsUrl(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.origin !== RAW_GITHUB_ORIGIN || u.search || u.hash) return null;
+  const parts = u.pathname.split('/').slice(1);
+  if (parts.length < 4 || parts.some((p) => p === '' || p === '.' || p === '..')) return null;
+  const [owner, repo, ref, ...path] = parts as [string, string, string, ...string[]];
+  if (ref === 'refs') return null;
+  let refValue: string;
+  try {
+    refValue = decodeURIComponent(ref);
+  } catch {
+    return null;
+  }
+  return `https://api.github.com/repos/${owner}/${repo}/contents/${path.join('/')}?ref=${encodeURIComponent(refValue)}`;
+}
 /** Bytes of a GitHub 4xx body read to see whether it names a secondary rate limit. Never logged. */
 const GITHUB_ERROR_PEEK_BYTES = 2048;
 
@@ -120,10 +156,17 @@ function stateOf(ctx: PatternContext): State {
 
 export async function request(
   ctx: PatternContext,
-  url: string,
-  opts: RequestOptions = {},
+  rawUrl: string,
+  rawOpts: RequestOptions = {},
 ): Promise<HttpResult> {
   if (!ctx.userAgent.trim()) throw new PatternError('a User-Agent with a contact is required', 'runtime');
+  // With a token, a raw GitHub file is read through the contents API (rawToContentsUrl). Without one the raw URL
+  // stays: the unauthenticated API allows 60 requests an hour per IP, which is worse than raw.
+  const contents = ctx.credentials?.github ? rawToContentsUrl(rawUrl) : null;
+  const url = contents ?? rawUrl;
+  const opts: RequestOptions = contents
+    ? { ...rawOpts, accept: GITHUB_RAW_MEDIA, auth: GITHUB_AUTH }
+    : rawOpts;
   let origin: string;
   try {
     const u = new URL(url);

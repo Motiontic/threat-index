@@ -1,3 +1,4 @@
+import { gitArchiveUrl } from '@ti/core/git-archive';
 import type { Cursor } from '@ti/core/types';
 import { PatternError } from './errors';
 import { type HttpResult, request } from './http';
@@ -91,7 +92,7 @@ async function headSha(
   });
 }
 
-const archive = (repo: string, sha: string) => `https://github.com/${repo}/archive/${sha}.tar.gz`;
+const archive = gitArchiveUrl;
 
 export async function check(ctx: PatternContext): Promise<'unchanged' | 'changed'> {
   const { repo, branch } = config(ctx);

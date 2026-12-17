@@ -92,38 +92,47 @@ describe('sourceHealth', () => {
 });
 
 describe('healthInputs and healthForAll', () => {
-  it('takes the later of the run and job success, and gives a carried source its carrier health', () => {
+  // protects=the 17 Dec 2026 staging gap: Vulnrichment showed "failing" because a stale CARRIED_BY entry gave it CVE
+  // List's state; since #89 it has its own pull and jobs, so its own completed load decides;
+  // fails_when=a source takes another source's health, or the later of run and job success is not used;
+  // no_claim=what /v1/sources renders (apps/api tests).
+  it('takes the later of the run and job success; each source has its own health', () => {
     const inputs = healthInputs(
-      [{ source_id: 'cve-list', last_success: ago(10), status: 'heavy', error: null, started_at: ago(1) }],
-      [{ source_id: 'cve-list', last_success: ago(1), status: 'complete', error: null, created_at: ago(1) }],
+      [
+        {
+          source_id: 'cve-list',
+          last_success: ago(10),
+          status: 'failed',
+          error: 'github-budget',
+          started_at: ago(0.5),
+        },
+      ],
+      [
+        { source_id: 'cve-list', last_success: ago(1), status: 'complete', error: null, created_at: ago(1) },
+        {
+          source_id: 'cisa-vulnrichment',
+          last_success: ago(0.7),
+          status: 'complete',
+          error: null,
+          created_at: ago(1),
+        },
+      ],
     );
     expect(inputs.get('cve-list')?.lastSuccess).toBe(ago(1));
     const out = healthForAll(
       [
         { id: 'cve-list', cadence: '3h', licence: 'on', built: true },
-        { id: 'cisa-vulnrichment', cadence: 'with-cve-list', licence: 'on', built: false },
+        { id: 'cisa-vulnrichment', cadence: 'with-cve-list', licence: 'on', built: true },
         { id: 'epss', cadence: 'daily', licence: 'ask', built: false },
       ],
       inputs,
       new Map(),
       NOW,
     );
-    expect(out.get('cisa-vulnrichment')?.state).toBe('live');
-    expect(out.get('cisa-vulnrichment')?.reason).toMatch(/^through cve-list/);
+    expect(out.get('cve-list')?.state).toBe('failing');
+    expect(out.get('cisa-vulnrichment')).toMatchObject({ state: 'live', lastSuccess: ago(0.7) });
+    expect(out.get('cisa-vulnrichment')?.reason).not.toMatch(/cve-list/);
     expect(out.get('epss')?.state).toBe('not-built');
-
-    // Paused by its own override: the reason names the operator, not the carrier.
-    const paused = healthForAll(
-      [
-        { id: 'cve-list', cadence: '3h', licence: 'on', built: true },
-        { id: 'cisa-vulnrichment', cadence: 'with-cve-list', licence: 'on', built: false },
-      ],
-      inputs,
-      new Map([['cisa-vulnrichment', { ingest: false }]]),
-      NOW,
-    ).get('cisa-vulnrichment');
-    expect(paused?.state).toBe('paused');
-    expect(paused?.reason).not.toMatch(/through cve-list/);
   });
 
   it('healthCounts: coming = not built + off; paused is neither live nor coming', () => {

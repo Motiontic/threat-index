@@ -11,6 +11,7 @@ import {
   healthInputs,
   healthSince,
   healthSourceOf,
+  LOAD_JOB_KINDS_SQL,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -97,7 +98,7 @@ async function lateSources(env: Env, now: Date): Promise<Finding[]> {
          FROM runs
        UNION ALL
        SELECT source_id, CASE WHEN status = 'complete' THEN finished_at END, created_at
-         FROM jobs WHERE source_id IS NOT NULL AND kind IN ('first-load', 'big-file')
+         FROM jobs WHERE source_id IS NOT NULL AND kind IN (${LOAD_JOB_KINDS_SQL})
      ) GROUP BY source_id`,
   ).all<{ source_id: string; last_success: string | null; first_run: string }>();
   const rows = new Map(res.results.map((r) => [r.source_id, r]));

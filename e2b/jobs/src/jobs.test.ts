@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { deflateRawSync, gunzipSync, crc32 as zlibCrc32 } from 'node:zlib';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
 import { describe, expect, it } from 'vitest';
 import kev from '../../../fixtures/cisa-kev/sample.json';
@@ -320,5 +320,103 @@ describe('quiet change rows', () => {
     expect(
       big.logs.some((l) => l.extra?.event === 'changes.held' && l.extra?.held === 100 && l.extra?.jobId),
     ).toBe(true);
+  });
+});
+
+/** A classic single-disk zip of `files` (deflated), as CWE serves `cwec_latest.xml.zip`. */
+function zipOf(files: { name: string; data: Buffer }[]): Buffer {
+  const u16 = (v: number) => {
+    const b = Buffer.alloc(2);
+    b.writeUInt16LE(v);
+    return b;
+  };
+  const u32 = (v: number) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(v >>> 0);
+    return b;
+  };
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const f of files) {
+    const name = Buffer.from(f.name);
+    const comp = deflateRawSync(f.data);
+    const crc = zlibCrc32(f.data);
+    const head = [u16(20), u16(0), u16(8), u16(0), u16(0), u32(crc), u32(comp.length), u32(f.data.length)];
+    const local = Buffer.concat([u32(0x04034b50), ...head, u16(name.length), u16(0), name, comp]);
+    centrals.push(
+      Buffer.concat([
+        u32(0x02014b50),
+        u16(20),
+        ...head,
+        u16(name.length),
+        u16(0),
+        u16(0),
+        u16(0),
+        u16(0),
+        u32(0),
+        u32(offset),
+        name,
+      ]),
+    );
+    locals.push(local);
+    offset += local.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.concat([
+    u32(0x06054b50),
+    u16(0),
+    u16(0),
+    u16(files.length),
+    u16(files.length),
+    u32(cd.length),
+    u32(offset),
+    u16(0),
+  ]);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+describe('first-load of a zipped file (CWE)', () => {
+  const CWE_URL = 'https://cwe.mitre.org/data/xml/cwec_latest.xml.zip';
+  const xml = Buffer.from(fixture('cwe', 'cwec-sample.xml'));
+
+  // protects=the 17 Dec 2026 staging failure: CWE's source URL is `cwec_latest.xml.zip`, and the zip bytes reached
+  // the XML parser ("cwe: unexpected root element <M>"); now the job unpacks the single .xml and loads it;
+  // fails_when=a .zip file input is parsed without unpacking, or an archive with no single .xml is accepted;
+  // no_claim=the full 19 MB cwec_v5.1.xml (the parser tests read the sample; the size cap is ZIPPED_FILE_MAX_BYTES).
+  it('unpacks the single .xml from the zip and loads its techniques', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    const fetchFn = fakeFetch({
+      [CWE_URL]: () =>
+        new Response(zipOf([{ name: 'cwec_v5.1.xml', data: xml }]) as BodyInit, {
+          headers: { 'content-type': 'application/zip' },
+        }),
+    });
+    await firstLoad(job({ sourceId: 'cwe', url: CWE_URL }), ctx, { ...noDuckdb, fetch: fetchFn });
+    const chunkKeys = api.puts.filter((k) => k.startsWith('inbox/') && k.endsWith('.ndjson.gz'));
+    const rows = chunkKeys.flatMap((k) => lines(api.store.get(k)));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.table))).toContain('techniques');
+    expect(api.puts.at(-1)).toBe(inboxManifestKey(JOB_ID));
+    expect(JSON.stringify(logs)).toContain('cwec_v5.1.xml');
+  });
+
+  it('fails when the zip holds no single .xml', async () => {
+    for (const files of [
+      [{ name: 'readme.txt', data: Buffer.from('x') }],
+      [
+        { name: 'a.xml', data: xml },
+        { name: 'b.xml', data: xml },
+      ],
+    ]) {
+      const api = fakeApi();
+      const { ctx } = fakeCtx(api);
+      const fetchFn = fakeFetch({ [CWE_URL]: () => new Response(zipOf(files) as BodyInit) });
+      await expect(
+        firstLoad(job({ sourceId: 'cwe', url: CWE_URL }), ctx, { ...noDuckdb, fetch: fetchFn }),
+      ).rejects.toThrow(/zip: expected one \.xml file/);
+      expect(api.puts.filter((k) => k.startsWith('inbox/'))).toEqual([]);
+    }
   });
 });
