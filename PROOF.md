@@ -64,7 +64,15 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 
 ## Testing
 
-- **Witness (CI since #85):** WITNESS_LINE
+- **Witness (CI since #85): deployment MTI-1, attempt 6, on `3f9698f` (this branch rebased on main `15cab93`): all 6
+  steps pass.** Unit tests: 172 files, 2120 passed, 2 skipped. Workers: 64 files, 1177 passed, including
+  `fix-origin-migration` (AC8), `fixes-plan` and the MCP tests. The logs are `proof/witness-MTI-1-attempt6.txt` and
+  `-part2.txt` (`witness logs`, colour codes stripped).
+  - Its gate lists `biome.json` as a file that differs from main and needs a person's review (the `!docs/evidence`
+    line; see Risk).
+  - The 500 in the log for `/v1/entries/CVE-1900-0500` is a stub in the web smoke test: it must make the page answer
+    502, and it does.
+  - Attempts 1–5 failed before #85 merged (main had no `scripts/ci/run.sh`).
 - **Before the rebase, `make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on
   tree `4249e14` (before the advisory cut).
   The log is `proof/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
@@ -222,7 +230,7 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 
 ## Open for the owner
 
-1. Approve the sensitive paths (migration 0007 now also adds `fix_refs.cves`, `fix_commits.own_record` and
+1. Approve the sensitive paths and the Witness gate file `biome.json` (migration 0007 now also adds `fix_refs.cves`, `fix_commits.own_record` and
    `fix_commits.reachable`; the MCP description changed again).
 2. On staging: `pnpm preview --migrate`, deploy, a dry run of `fix-commits-backfill-cve`, then the fill. Re-running
    `fix-commits-backfill` (#80) then fills `fix_refs.cves` for advisory records (it rewrites each stored advisory
