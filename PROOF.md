@@ -169,11 +169,9 @@ output `$E/replay.txt`).
 
 ## Testing
 
-- `pnpm build` (laptop): 2,063 passed, 2 skipped, **1 failed** (`$E/pnpm-build.log`).
-  - The failure is `e2b/jobs/src/launch.test.ts` › "a real out-of-memory abort …".
-  - It also fails on `main` `1caa4a7` on this Mac (PR #87's PROOF; PR #85 fixes it).
-  - It passes on Linux in E2B.
-- `make ci` in an E2B `ti-loop-runner` sandbox: all 6 steps pass (see "CI" below).
+- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, on `main` `15cab93`): 2,093 passed, 2 skipped, 0 failed.
+- Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
+  and all 6 steps passed (see "CI" below).
 
 ### Test changes (each on its own line)
 
@@ -260,6 +258,8 @@ and writes `github_stop` again: clear its row if it holds a stale stop.
 
 ## Merge order
 
-PR #87 changes `githubStopFor` in the same files (a host argument and a "from <host>" reason). This PR uses the
-same signature and reason format. Merge #87 first, then rebase this branch; the conflicts are in
-`packages/core/src/github-budget.ts`, `github-budget.test.ts` and `packages/patterns/src/http.ts`.
+This branch is rebased on PR #87 (`feat/broken-feeds`): merge #87 first, then this PR. The conflicts in
+`packages/core/src/github-budget.ts` and `packages/patterns/src/http.ts` were resolved to this PR's design (per-host
+`reserve`/`record`, `githubHostOf`; #87's `hostOf` helper in `http.ts` is gone because the host now comes from
+`githubBefore`). In `github-budget.test.ts` both sides are kept: #87's "githubStopFor host" test and this PR's
+`githubHostOf` tests.
