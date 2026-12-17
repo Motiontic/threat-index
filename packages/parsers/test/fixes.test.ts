@@ -73,18 +73,21 @@ describe('fix extraction from OSV records', () => {
     expect(advisory(parseUbuntu(ubu))?.fixes).toBeUndefined();
   });
 
-  it('a short SHA that prefixes a full one in the same repo is folded into it', () => {
-    const fixes = fixesOf({
-      references: [
-        { type: 'WEB', url: `https://github.com/o/r/commit/${sha('a').slice(0, 7)}` },
-        { type: 'FIX', url: `https://github.com/o/r/commit/${sha('a')}` },
-        { type: 'WEB', url: `https://github.com/other/r/commit/${sha('a').slice(0, 7)}` },
-      ],
-    });
-    expect(fixes).toEqual([
-      { repo: 'https://github.com/o/r', sha: sha('a'), kind: 'ref_fix' },
-      { repo: 'https://github.com/other/r', sha: 'aaaaaaa', kind: 'ref_web' },
-    ]);
+  it('a short SHA that prefixes a full one in the same repo is folded into it; any other is dropped', () => {
+    // fix-sources-cve defect 3 (owner-approved): a short SHA no full one extends is dropped and counted.
+    const skips = emptySkips();
+    const fixes = fixesOf(
+      {
+        references: [
+          { type: 'WEB', url: `https://github.com/o/r/commit/${sha('a').slice(0, 7)}` },
+          { type: 'FIX', url: `https://github.com/o/r/commit/${sha('a')}` },
+          { type: 'WEB', url: `https://github.com/other/r/commit/${sha('a').slice(0, 7)}` },
+        ],
+      },
+      skips,
+    );
+    expect(fixes).toEqual([{ repo: 'https://github.com/o/r', sha: sha('a'), kind: 'ref_fix' }]);
+    expect(skips.badSha).toBe(1);
   });
 
   it('a GIT range with an unusable repo is skipped and counted', () => {
@@ -161,7 +164,7 @@ describe('matchFixUrl and fixUrl', () => {
     expect(matchFixUrl(`https://github.com/o/r/commit/${sha('a')}x`)).toBeNull();
   });
 
-  it('builds commit and PR URLs per host, and falls back to the repo', () => {
+  it('builds commit and PR URLs per host, and gives none for an unknown host', () => {
     expect(fixUrl('https://github.com/o/r', { sha: sha('a') })).toBe(
       `https://github.com/o/r/commit/${sha('a')}`,
     );
@@ -172,6 +175,7 @@ describe('matchFixUrl and fixUrl', () => {
       `https://bitbucket.org/t/r/commits/${sha('a')}`,
     );
     expect(fixUrl('https://github.com/o/r', { pr: 3 })).toBe('https://github.com/o/r/pull/3');
-    expect(fixUrl('https://git.example.org/x', { sha: sha('a') })).toBe('https://git.example.org/x');
+    // fix-sources-cve defect 1 (owner-approved): never a bare repo link; an unknown host has no commit page.
+    expect(fixUrl('https://git.example.org/x', { sha: sha('a') })).toBeNull();
   });
 });

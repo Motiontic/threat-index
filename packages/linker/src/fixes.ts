@@ -40,7 +40,8 @@ export function fixRefRows(r: AdvisoryRecord): FixRefRow[] {
   const source = text(r.source);
   const sourceId = vulnId(r.sourceId);
   const modified = typeof r.modified === 'string' && r.modified !== '' ? r.modified : null;
-  const vulnKey = vulnId(r.vulnKey ?? r.sourceId) ?? sourceId;
+  // A record with no CVE alias but one linked CVE page keys its fixes by that CVE (defect 4).
+  const vulnKey = vulnId(r.vulnKey ?? r.fixVulnKey ?? r.sourceId) ?? sourceId;
   if (!source || !FIX_SOURCES.has(source) || !sourceId || !modified || !vulnKey) return [];
   if (r.status !== 'active' || r.malicious === true) return [];
   const ecosystem = firstEcosystem(r);

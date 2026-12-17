@@ -18,7 +18,13 @@ describe('cleanFixItem', () => {
   // protects=a well-formed API item reaches the agent unchanged (nulls for absent fields);
   // fails_when=a valid item is dropped or altered; no_claim=that the API sent the right rows.
   it('keeps a canonical item as it is', () => {
-    expect(cleanFixItem(good)).toEqual({ ...good, pr: null, origin: 'advisory' });
+    expect(cleanFixItem(good)).toEqual({
+      ...good,
+      pr: null,
+      origin: 'advisory',
+      grade: null,
+      bisected: false,
+    });
     const pr = {
       ...good,
       sha: undefined,

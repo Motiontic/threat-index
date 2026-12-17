@@ -47,6 +47,7 @@ describe('parseFixesParams', () => {
       minConfidence: 'medium',
       kind: 'commit',
       origin: 'advisory',
+      grade: 'any',
       limit: DEFAULT_FIX_LIMIT,
     });
     const p = params(

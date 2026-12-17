@@ -161,6 +161,9 @@ export const fixCommits = sqliteTable(
     // 0007_fix_origin.sql
     origin: text('origin').notNull().default('advisory'),
     confidence: text('confidence').notNull(),
+    // 0007_fix_origin.sql
+    grade: text('grade'),
+    bisected: integer('bisected').notNull().default(0),
     evidence: text('evidence').notNull(),
     ecosystems: text('ecosystems').notNull(),
     published: text('published'),

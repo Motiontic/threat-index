@@ -1,4 +1,4 @@
-import { FIX_CONFIDENCES, FIX_ORIGINS, fixUrl, normaliseRepo } from '@ti/core/fix-commits';
+import { FIX_CONFIDENCES, FIX_GRADES, FIX_ORIGINS, fixUrl, normaliseRepo } from '@ti/core/fix-commits';
 import { canonicalEcosystem } from '@ti/core/packages';
 import { FIX_KINDS } from '@ti/core/types';
 import { clean } from '../clean';
@@ -14,7 +14,7 @@ import { arr, int, nstr, obj, str } from '../schema';
 
 const KEY_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const SRC_RE = /^[a-z0-9_-]{1,64}$/;
-const SHA_RE = /^[0-9a-f]{7,40}$/;
+const SHA_RE = /^[0-9a-f]{40}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})?)?$/;
 const MAX_EVIDENCE = 20;
 const MAX_ECOSYSTEMS = 20;
@@ -27,6 +27,8 @@ export interface FixOut {
   url: string;
   origin: (typeof FIX_ORIGINS)[number];
   confidence: (typeof FIX_CONFIDENCES)[number];
+  grade: (typeof FIX_GRADES)[number] | null;
+  bisected: boolean;
   ecosystems: string[];
   published: string | null;
   firstSeen: string;
@@ -41,6 +43,8 @@ export const FIX_OUT_SCHEMA = obj({
   url: str(400),
   origin: { type: 'string', enum: [...FIX_ORIGINS] },
   confidence: { type: 'string', enum: [...FIX_CONFIDENCES] },
+  grade: { type: ['string', 'null'], enum: [...FIX_GRADES, null] },
+  bisected: { type: 'boolean' },
   ecosystems: arr(str(40), MAX_ECOSYSTEMS),
   published: nstr(40),
   firstSeen: str(40),
@@ -78,13 +82,18 @@ export function cleanFixItem(raw: unknown): FixOut | null {
       : null;
   if (hasSha ? !sha : pr === null) return null;
   const url = fixUrl(repo, sha ? { sha } : { pr: pr as number });
-  if (x.url !== url) return null;
+  if (url === null || x.url !== url) return null;
 
   // An API from before fix-sources-cve sends no origin; it only ever served advisory rows.
   const origin = x.origin === undefined ? 'advisory' : FIX_ORIGINS.find((o) => o === x.origin);
   if (!origin) return null;
   const confidence = FIX_CONFIDENCES.find((c) => c === x.confidence);
   if (!confidence) return null;
+  // An API from before the grades sends neither field: the item is ungraded and not marked bisected.
+  const grade = x.grade === undefined || x.grade === null ? null : FIX_GRADES.find((g) => g === x.grade);
+  if (grade === undefined) return null;
+  if (x.bisected !== undefined && x.bisected !== true) return null;
+  const bisected = x.bisected === true;
   const firstSeen = plain(x.firstSeen, DATE_RE, 40);
   if (!firstSeen) return null;
   const published =
@@ -107,7 +116,21 @@ export function cleanFixItem(raw: unknown): FixOut | null {
   // No record left to name it: nothing backs the item.
   if (evidence.length === 0) return null;
 
-  return { vulnKey, repo, sha, pr, url, origin, confidence, ecosystems, published, firstSeen, evidence };
+  return {
+    vulnKey,
+    repo,
+    sha,
+    pr,
+    url,
+    origin,
+    confidence,
+    grade,
+    bisected,
+    ecosystems,
+    published,
+    firstSeen,
+    evidence,
+  };
 }
 
 /** Checked items from a list, at most `max`. */

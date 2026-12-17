@@ -6,7 +6,7 @@ import { requireUser } from '../lib/auth';
 import { cachedPublic, guarded, isSignedIn } from '../lib/cache';
 import { creditsFor } from '../lib/credits';
 import type { AppEnv } from '../lib/env';
-import { ENTRY_FIX_COMMITS, evidenceSources, fixItemsFrom, readFixRows } from '../lib/fixes';
+import { ENTRY_FIX_COMMITS, evidenceSources, fixItemsFrom, fixKeysFor, readFixRows } from '../lib/fixes';
 import {
   type AdvisoryRow,
   type DisplayMap,
@@ -109,7 +109,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
           .all<ChangeRow>()
       ).results ?? [])
     : [];
-  const fixRows = full ? await readFixRows(env.DB_ADVISORIES, [key]) : [];
+  const fixRows = full ? await readFixRows(env.DB_ADVISORIES, await fixKeysFor(env.DB_ADVISORIES, key)) : [];
   const risk = await readRisk(env.DB_VULNS, key);
 
   const sources = parseStringArray(row.sources);

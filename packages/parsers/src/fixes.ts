@@ -20,7 +20,10 @@ const SHA = '([0-9a-f]{7,40})';
 const RANK: Record<FixKind, number> = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 };
 
 export interface FixSkips {
-  /** A GIT range `fixed` value that is not 40 hex characters. */
+  /**
+   * A SHA that is not 40 hex characters: a GIT range `fixed` value, or a short or truncated commit link that no full
+   * SHA of the same repo in the record extends. Only full SHAs are stored (SPEC fix-sources-cve, defect 3).
+   */
   badSha: number;
   /** A repo URL that could not be normalised. */
   badRepo: number;
@@ -105,7 +108,7 @@ function kindOfReference(type: unknown): FixKind {
 /**
  * Every fix the record names, strongest evidence first (GIT ranges, then references in record order), at most
  * MAX_FIXES. One entry per (repo, sha) or (repo, pr), with the strongest kind seen. A short SHA that prefixes a
- * full SHA of the same repo is folded into it.
+ * full SHA of the same repo is folded into it; any other short SHA is dropped and counted in `badSha`.
  */
 export function fixesOf(osv: Obj, skips: FixSkips = emptySkips()): FixRef[] {
   const found: FixRef[] = [];
@@ -166,7 +169,11 @@ function mergeFixes(found: FixRef[], skips: FixSkips): FixRef[] {
     let item = f;
     if (f.sha !== undefined && f.sha.length < 40) {
       const full = (fullByRepo.get(f.repo) ?? []).find((s) => s.startsWith(f.sha as string));
-      if (full) item = { ...f, sha: full };
+      if (!full) {
+        skips.badSha += 1;
+        continue;
+      }
+      item = { ...f, sha: full };
     }
     const k = keyOf(item);
     const prev = byKey.get(k);

@@ -18,19 +18,20 @@ import { resolveKey } from '../lib/resolve-key';
 const route = new Hono<AppEnv>();
 
 /**
- * The key fix rows are stored under for an id: the hot key when MTI holds the vulnerability, otherwise the key
- * a fix record with this id was stored under (a cold GHSA or PYSEC record is keyed by its CVE alias), otherwise
- * the id itself. The lookup uses the fix_refs primary key (source, source_id).
+ * The key fix rows are stored under for an id: the key a fix record with this id was stored under (a GHSA or PYSEC
+ * record is keyed by its CVE alias, a GO record with only a linked CVE page by that CVE), otherwise the hot key when
+ * MTI holds the vulnerability, otherwise the id itself. The fix_refs lookup uses its primary key (source, source_id).
  */
 async function fixVulnKey(env: ReadEnv, id: string): Promise<string> {
-  const hot = await resolveKey(env, id);
-  if (hot) return hot;
+  // The fix records' own key first: a record with no CVE alias but one linked CVE page stores its fixes under that
+  // CVE (SPEC fix-sources-cve, defect 4) while staying its own vulnerability.
   const row = await env.DB_ADVISORIES.prepare(
     "SELECT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db', 'cve-list', 'nvd') AND source_id = ?1 LIMIT 1",
   )
     .bind(id)
     .first<{ vuln_key: string }>();
-  return row?.vuln_key ?? id;
+  if (row) return row.vuln_key;
+  return (await resolveKey(env, id)) ?? id;
 }
 
 /**

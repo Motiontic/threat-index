@@ -119,6 +119,10 @@ export interface FixItem {
   /** Where the evidence comes from; `confidence` follows this origin's rule (docs/fix-commits.md). */
   origin: 'advisory' | 'cna_git' | 'patch_ref';
   confidence: 'high' | 'medium' | 'low';
+  /** gold or silver (docs/fix-commits.md, "Grades"); absent for an ungraded row. Commits only. */
+  grade?: 'gold' | 'silver';
+  /** Present (true) when only OSS-Fuzz records name the commit, one by bisection: never gold. */
+  bisected?: true;
   ecosystems: string[];
   published?: string;
   firstSeen: string;

@@ -78,6 +78,12 @@ export interface AdvisoryRecord {
   products?: ProductRef[];
   /** Fix commits and PRs the record names (parsers/src/fixes.ts), at most 50. Absent when none. */
   fixes?: FixRef[];
+  /**
+   * Only with `fixes` and a null `vulnKey`: the one CVE the record links to on nvd.nist.gov, cve.org or cve.mitre.org
+   * (SPEC fix-sources-cve, defect 4). Its fix rows are keyed by this CVE so they join the CVE's other fix rows; the
+   * record itself stays its own vulnerability.
+   */
+  fixVulnKey?: string;
 }
 
 /** Where a fix link came from, strongest first: an OSV GIT range, a FIX reference, a WEB reference, any other. */

@@ -42,7 +42,13 @@ import { createReadStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createGunzip, gzipSync } from 'node:zlib';
-import { deriveFixCommits, type FixConfidence, type FixOrigin, type FixRefRow } from '@ti/core/fix-commits';
+import {
+  deriveFixCommits,
+  type FixCommitRow,
+  type FixConfidence,
+  type FixOrigin,
+  type FixRefRow,
+} from '@ti/core/fix-commits';
 import { isCve, normaliseId } from '@ti/core/ids';
 import {
   type InboxChunkRef,
@@ -116,6 +122,13 @@ export interface SourceCounts {
   dropped: number;
 }
 export type OriginSplit = Record<FixOrigin, Record<FixConfidence, number>>;
+/** The same rows by grade (docs/fix-commits.md, "Grades"); `bisected` counts rows labelled OSS-Fuzz bisected. */
+export interface GradeSplit {
+  gold: number;
+  silver: number;
+  ungraded: number;
+  bisected: number;
+}
 export interface CveBackfillCounts {
   jobId: string;
   createdAt: string;
@@ -138,6 +151,8 @@ export interface CveBackfillCounts {
    * stored advisory rows, as the loader would after the fill.
    */
   derivedSince2024?: OriginSplit;
+  /** Dry run only: the same rows by grade. */
+  gradesSince2024?: GradeSplit;
   complete: boolean;
 }
 export interface CveBackfillOptions {
@@ -497,6 +512,7 @@ export async function backfillCve(
         days: Math.ceil(counts.writes / limits.dailyWriteCap),
       };
       counts.derivedSince2024 = derivedSplit(items, others, now().toISOString());
+      counts.gradesSince2024 = gradeSplit(items, others, now().toISOString());
     } else if (counts.complete) {
       // 7. Write run: the records after `after`, until the cap or the time budget stops it.
       let remaining = Math.max(0, limits.dailyWriteCap - state.writesToday);
@@ -561,26 +577,49 @@ export async function backfillCve(
   ctx.log('state written', { chunks: uploaded.length, units: counts.writes, done: state.done });
 }
 
+/** `fix_commits` rows of CVEs whose earliest record is from HOT_SINCE on, as the loader would derive them. */
+function* derivedSince(
+  items: readonly Item[],
+  others: ReadonlyMap<string, FixRefRow[]>,
+  now: string,
+): Generator<FixCommitRow> {
+  const byVuln = new Map<string, FixRefRow[]>();
+  for (const it of items)
+    for (const r of it.rows) byVuln.set(r.vuln_key, [...(byVuln.get(r.vuln_key) ?? []), r]);
+  for (const [vulnKey, mine] of byVuln) {
+    if (!isCve(vulnKey)) continue;
+    const refs = [...mine, ...(others.get(vulnKey) ?? [])];
+    const dates = refs.flatMap((r) => (typeof r.published === 'string' ? [r.published] : [])).sort(cmp);
+    if (!dates[0] || dates[0] < HOT_SINCE) continue;
+    yield* deriveFixCommits(vulnKey, refs, [], now).upserts;
+  }
+}
+
 /** `fix_commits` rows of CVEs whose earliest record is from HOT_SINCE on, by origin and confidence. */
 export function derivedSplit(
   items: readonly Item[],
   others: ReadonlyMap<string, FixRefRow[]>,
   now: string,
 ): OriginSplit {
-  const byVuln = new Map<string, FixRefRow[]>();
-  for (const it of items)
-    for (const r of it.rows) byVuln.set(r.vuln_key, [...(byVuln.get(r.vuln_key) ?? []), r]);
   const out: OriginSplit = {
     advisory: { high: 0, medium: 0, low: 0 },
     cna_git: { high: 0, medium: 0, low: 0 },
     patch_ref: { high: 0, medium: 0, low: 0 },
   };
-  for (const [vulnKey, mine] of byVuln) {
-    if (!isCve(vulnKey)) continue;
-    const refs = [...mine, ...(others.get(vulnKey) ?? [])];
-    const dates = refs.flatMap((r) => (typeof r.published === 'string' ? [r.published] : [])).sort(cmp);
-    if (!dates[0] || dates[0] < HOT_SINCE) continue;
-    for (const u of deriveFixCommits(vulnKey, refs, [], now).upserts) out[u.origin][u.confidence]++;
+  for (const u of derivedSince(items, others, now)) out[u.origin][u.confidence]++;
+  return out;
+}
+
+/** The same rows by grade. */
+export function gradeSplit(
+  items: readonly Item[],
+  others: ReadonlyMap<string, FixRefRow[]>,
+  now: string,
+): GradeSplit {
+  const out: GradeSplit = { gold: 0, silver: 0, ungraded: 0, bisected: 0 };
+  for (const u of derivedSince(items, others, now)) {
+    out[u.grade ?? 'ungraded']++;
+    if (u.bisected === 1) out.bisected++;
   }
   return out;
 }

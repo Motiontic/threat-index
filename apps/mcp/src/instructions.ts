@@ -25,7 +25,7 @@ const TOOL_LINES: Record<ToolName, string> = {
   mti_deep_query:
     'a long history query (CVE history, package advisories, EPSS history, company breaches, KEV additions); runs only as a task.',
   mti_find_fixes:
-    'the commits that fixed known vulnerabilities, by date, ecosystem, origin, confidence or ID.',
+    'the commits that fixed known vulnerabilities, by date, ecosystem, origin, grade, confidence or ID.',
 };
 
 const HEAD = `MTI (Motiontic Threat Index) is a read-only database of known vulnerabilities, malicious packages,

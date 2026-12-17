@@ -162,6 +162,9 @@ describe('fix-commits-backfill-cve (SPEC fix-sources-cve AC10)', () => {
     expect(c.writes).toBe(12 * (2 + 4));
     expect(c.derivedSince2024?.cna_git.high).toBe(10);
     expect(c.derivedSince2024?.patch_ref.medium).toBe(2);
+    // Grades (owner decision 2026-12-17): cna_git commits are gold, patch_ref commits silver.
+    expect(c.gradesSince2024?.gold).toBe(c.derivedSince2024?.cna_git.high);
+    expect(c.gradesSince2024?.silver).toBe(c.derivedSince2024?.patch_ref.medium);
     expect(c.complete).toBe(true);
   });
 

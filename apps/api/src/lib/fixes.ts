@@ -2,10 +2,13 @@ import type { FixItem } from '@ti/core/api';
 import {
   atLeast,
   FIX_CONFIDENCES,
+  FIX_GRADES,
   FIX_ORIGINS,
   type FixCommitRow,
   type FixConfidence,
+  type FixGrade,
   type FixOrigin,
+  fixUrl,
   normaliseRepo,
   parseRef,
   readEvidence,
@@ -29,6 +32,7 @@ const MAX_CURSOR_CHARS = 1024;
 
 export type FixKindFilter = 'commit' | 'pr' | 'any';
 export type FixOriginFilter = FixOrigin | 'any';
+export type FixGradeFilter = FixGrade | 'any';
 
 export interface FixesParams {
   since?: string; // YYYY-MM-DD
@@ -38,6 +42,8 @@ export interface FixesParams {
   kind: FixKindFilter;
   /** Default `advisory`: a caller that never names an origin gets exactly the rows #80 served. */
   origin: FixOriginFilter;
+  /** Default `any` (no filter). Naming a grade without an origin reads every origin. */
+  grade: FixGradeFilter;
   vuln?: string; // valid id, not yet resolved
   limit: number;
   cursor?: FixCursor;
@@ -69,9 +75,11 @@ export type FixDbRow = Pick<
   | 'ecosystems'
   | 'published'
   | 'first_seen'
->;
+> &
+  // Read with every row; optional so a row shaped before the grades (tests, an old fixture) still converts.
+  Partial<Pick<FixCommitRow, 'grade' | 'bisected'>>;
 const COLS =
-  'vuln_key, repo, ref, sha, pr, url, origin, confidence, evidence, ecosystems, published, first_seen';
+  'vuln_key, repo, ref, sha, pr, url, origin, confidence, grade, bisected, evidence, ecosystems, published, first_seen';
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
@@ -146,6 +154,7 @@ export function parseFixesParams(sp: URLSearchParams): FixesParse {
     minConfidence: 'medium',
     kind: 'commit',
     origin: 'advisory',
+    grade: 'any',
     limit: DEFAULT_FIX_LIMIT,
   };
 
@@ -189,6 +198,15 @@ export function parseFixesParams(sp: URLSearchParams): FixesParse {
     const found = origin === 'any' ? 'any' : FIX_ORIGINS.find((o) => o === origin);
     if (!found) return { ok: false, param: 'origin' };
     out.origin = found;
+  }
+
+  const grade = one('grade');
+  if (grade !== null) {
+    const found = grade === 'any' ? 'any' : FIX_GRADES.find((g) => g === grade);
+    if (!found) return { ok: false, param: 'grade' };
+    out.grade = found;
+    // Gold and silver span origins: a grade without an origin reads them all.
+    if (origin === null && found !== 'any') out.origin = 'any';
   }
 
   const vuln = one('vuln');
@@ -253,6 +271,7 @@ export function fixesQuery(p: FixesParams, vulnKey: string | undefined): { sql: 
   }
   // After the cursor, so the earlier placeholders keep the numbers #80 gave them.
   if (p.origin !== 'any') where.push(`origin = ${arg(p.origin)}`);
+  if (p.grade !== 'any') where.push(`grade = ${arg(p.grade)}`);
   const limit = arg(p.limit + 1);
   const sql = `SELECT ${COLS} FROM fix_commits WHERE ${where.join(' AND ')} ORDER BY ${col}, vuln_key, repo, ref LIMIT ${limit}`;
   return { sql, binds };
@@ -283,16 +302,28 @@ export function toFixItem(row: FixDbRow, visible: (source: string) => boolean): 
   const origin =
     row.origin === undefined || row.origin === null ? 'advisory' : FIX_ORIGINS.find((o) => o === row.origin);
   if (!origin) return null;
+  // A row stored before fix-sources-cve may hold a short SHA or a bare repo url: it is not served. The url is
+  // rebuilt here, so a stored one never reaches a caller (SPEC fix-sources-cve, defects 1 and 3).
+  const ref = parseRef(row.ref);
+  if (!ref || ('sha' in ref ? row.sha !== ref.sha || row.pr !== null : row.pr !== ref.pr || row.sha !== null))
+    return null;
+  const url = fixUrl(row.repo, ref);
+  if (url === null) return null;
+  const grade =
+    row.grade === undefined || row.grade === null ? null : FIX_GRADES.find((g) => g === row.grade);
+  if (grade === undefined) return null;
   const item: FixItem = {
     vulnKey: row.vuln_key,
     repo: row.repo,
-    url: row.url,
+    url,
     origin,
     confidence,
     ecosystems: parseStringArray(row.ecosystems),
     firstSeen: row.first_seen,
     evidence,
   };
+  if (grade) item.grade = grade;
+  if (row.bisected === 1) item.bisected = true;
   if (row.sha !== null) item.sha = row.sha;
   if (row.pr !== null) item.pr = row.pr;
   if (row.published !== null) item.published = row.published;
@@ -303,6 +334,24 @@ export function toFixItem(row: FixDbRow, visible: (source: string) => boolean): 
 export const evidenceSources = (rows: readonly FixDbRow[]): string[] => [
   ...new Set(rows.flatMap((r) => readEvidence(r.evidence).map((e) => e.source))),
 ];
+
+/**
+ * The keys whose fix rows belong on the page of `key`: the key itself and the key the fix records with this id
+ * were stored under. A GO or GHSA record with no CVE alias but one linked CVE page keys its fixes by that CVE
+ * (SPEC fix-sources-cve, defect 4), so its own page still lists them. One read on the fix_refs primary key.
+ */
+export async function fixKeysFor(db: D1Database, key: string): Promise<string[]> {
+  const rows =
+    (
+      await db
+        .prepare(
+          "SELECT DISTINCT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db', 'cve-list', 'nvd') AND source_id = ?1 LIMIT 5",
+        )
+        .bind(key)
+        .all<{ vuln_key: string }>()
+    ).results ?? [];
+  return [...new Set([key, ...rows.map((r) => r.vuln_key)])];
+}
 
 /**
  * The fix rows of some vulnerabilities: advisory origin first, then cna_git, then patch_ref; inside an origin high

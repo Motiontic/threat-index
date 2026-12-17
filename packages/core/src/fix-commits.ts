@@ -7,6 +7,8 @@ import type { FixKind } from './types';
  */
 
 const MAX_REPO_LENGTH = 300;
+/** A commit is always named by its full 40-hex SHA: a short or truncated one is never stored or served. */
+const FULL_SHA_REF = /^[0-9a-f]{40}$/;
 const PATH_CHARS = /^[A-Za-z0-9._~/-]+$/;
 /** Hosts whose paths are case-insensitive: their repo paths are lower-cased. */
 const CASELESS_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org']);
@@ -16,8 +18,10 @@ const INTERNAL_HOST =
   /(^|\.)(internal|local|localhost|localdomain|lan|home|corp|intranet|test|invalid|example|onion|arpa|alt)$/;
 
 /**
- * The canonical form of a repository URL: https, lower-case host without `www.`, no `.git`, trailing `/`, query or
- * fragment. github.com, gitlab.com and bitbucket.org paths are lower-cased. Null when it cannot be one.
+ * The canonical form of a repository URL: https, lower-case host without `www.`, no trailing `/`, query or
+ * fragment. `.git` is dropped only on hosts that serve the repo with or without it (`stripsGitSuffix`); elsewhere
+ * (cgit, gitweb, self-hosted git) it is kept, because the stripped URL does not clone there. github.com, gitlab.com
+ * and bitbucket.org paths are lower-cased. Null when it cannot be one.
  */
 export function normaliseRepo(raw: string): string | null {
   let s = raw.trim();
@@ -38,10 +42,8 @@ export function normaliseRepo(raw: string): string | null {
   if (url.username || url.password || url.port) return null;
   const host = url.hostname.toLowerCase().replace(/^www\./, '');
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(host) || INTERNAL_HOST.test(host)) return null;
-  let path = url.pathname
-    .replace(/\/+$/, '')
-    .replace(/\.git$/i, '')
-    .replace(/\/+$/, '');
+  let path = url.pathname.replace(/\/+$/, '');
+  if (stripsGitSuffix(host)) path = path.replace(/\.git$/i, '').replace(/\/+$/, '');
   if (
     !path ||
     path === '/' ||
@@ -64,26 +66,119 @@ export function normaliseRepo(raw: string): string | null {
 export const KERNEL_STABLE_REPO = 'https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux';
 export const KERNEL_MAINLINE_REPO = 'https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux';
 
-/** The web address of a commit or PR, built by MTI (never copied from a source). */
-export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string {
-  const host = new URL(repo).hostname;
-  const gitlab = host === 'gitlab.com' || host.startsWith('gitlab.');
+/** Self-hosted GitLab instances seen in fix data (every `gitlab.*` host is one too): commits at `/-/commit/<sha>`. */
+const GITLAB_HOSTS = new Set([
+  'gitlab.com',
+  '0xacab.org',
+  'code.citadel.org',
+  'code.videolan.org',
+  'code.vtiger.com',
+  'edugit.org',
+  'foss.heptapod.net',
+  'framagit.org',
+  'git.drupalcode.org',
+  'git.lavasoftware.org',
+  'git.lysator.liu.se',
+  'git.openldap.org',
+  'invent.kde.org',
+  'lab.louiz.org',
+  'salsa.debian.org',
+  'source.denx.de',
+]);
+/** Gitea and Forgejo instances: commits at `/commit/<sha>`. */
+const GITEA_HOSTS = new Set(['codeberg.org', 'git.osgeo.org', 'git.robur.coop', 'git.spip.net', 'gitea.com']);
+
+const isGitLab = (host: string) => GITLAB_HOSTS.has(host) || host.startsWith('gitlab.');
+const isGoogleSource = (host: string) => host.endsWith('.googlesource.com');
+
+/**
+ * Hosts that serve a repo both with and without `.git` (forges, googlesource, git.kernel.org), so `normaliseRepo`
+ * drops it there and the same repo always gets one name. Elsewhere `.git` is part of the clone URL.
+ */
+export function stripsGitSuffix(host: string): boolean {
+  return (
+    host === 'github.com' ||
+    host === 'bitbucket.org' ||
+    host === 'git.kernel.org' ||
+    isGitLab(host) ||
+    GITEA_HOSTS.has(host) ||
+    isGoogleSource(host)
+  );
+}
+
+/** The repository's name without `.git`: the last path segment, or the path after `prefix`. */
+function repoName(path: string, prefix = ''): string | null {
+  const bare = path.replace(/\.git$/i, '');
+  if (prefix)
+    return bare.startsWith(prefix) && bare.length > prefix.length ? bare.slice(prefix.length) : null;
+  const name = bare.split('/').filter(Boolean).pop();
+  return name ?? null;
+}
+
+const gitweb = (base: string, name: string | null, sha: string) =>
+  name ? `${base}?p=${name}.git;a=commit;h=${sha}` : null;
+const cgit = (base: string, name: string | null, sha: string) =>
+  name ? `${base}${name}/commit/?id=${sha}` : null;
+
+/**
+ * Commit pages of hosts that are not a forge: cgit or gitweb, each with its own address for a repo. Keyed by host;
+ * each takes the repo path (`/git/qemu`, maybe ending in `.git`) and a full SHA.
+ */
+const COMMIT_PAGES: Record<string, (path: string, sha: string) => string | null> = {
+  'anongit.freedesktop.org': (p, sha) => cgit('https://cgit.freedesktop.org/', repoName(p, '/git/'), sha),
+  'code.qt.io': (p, sha) =>
+    cgit('https://code.qt.io/cgit/', repoName(p, '/') && `${repoName(p, '/')}.git`, sha),
+  'git.code.sf.net': (p, sha) => {
+    const m = /^\/p\/([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?$/.exec(p);
+    return m ? `https://sourceforge.net/p/${m[1]}/${m[2]}/ci/${sha}/` : null;
+  },
+  'git.ghostscript.com': (p, sha) => gitweb('https://git.ghostscript.com/', repoName(p), sha),
+  'git.gnupg.org': (p, sha) => gitweb('https://git.gnupg.org/cgi-bin/gitweb.cgi', repoName(p), sha),
+  'git.libssh.org': (p, sha) =>
+    cgit('https://git.libssh.org/', repoName(p, '/') && `${repoName(p, '/')}.git`, sha),
+  'git.qemu.org': (p, sha) => gitweb('https://git.qemu.org/', repoName(p), sha),
+  'git.savannah.gnu.org': (p, sha) =>
+    cgit('https://git.savannah.gnu.org/cgit/', repoName(p) && `${repoName(p)}.git`, sha),
+  'gitbox.apache.org': (p, sha) => gitweb('https://gitbox.apache.org/repos/asf', repoName(p), sha),
+  'people.freedesktop.org': (p, sha) => cgit('https://cgit.freedesktop.org/', repoName(p, '/'), sha),
+  'sourceware.org': (p, sha) => gitweb('https://sourceware.org/git/', repoName(p), sha),
+  'thekelleys.org.uk': (p, sha) => gitweb('https://thekelleys.org.uk/gitweb/', repoName(p), sha),
+  'w1.fi': (p, sha) => cgit('https://w1.fi/cgit/', repoName(p), sha),
+};
+
+/**
+ * The web address of a commit or PR, built by MTI (never copied from a source). Null when MTI knows no commit or PR
+ * page for the repo's host: such a row is not stored (SPEC fix-sources-cve), so a link never points at a bare repo.
+ */
+export function fixUrl(repo: string, ref: { sha?: string; pr?: number }): string | null {
+  let url: URL;
+  try {
+    url = new URL(repo);
+  } catch {
+    return null;
+  }
+  const host = url.hostname;
   if (ref.sha !== undefined) {
-    if (host === 'github.com') return `${repo}/commit/${ref.sha}`;
-    if (host === 'bitbucket.org') return `${repo}/commits/${ref.sha}`;
-    if (gitlab) return `${repo}/-/commit/${ref.sha}`;
+    const sha = ref.sha;
+    if (!FULL_SHA_REF.test(sha)) return null;
+    if (host === 'github.com') return `${repo}/commit/${sha}`;
+    if (host === 'bitbucket.org') return `${repo}/commits/${sha}`;
+    if (isGitLab(host)) return `${repo}/-/commit/${sha}`;
+    if (GITEA_HOSTS.has(host)) return `${repo}/commit/${sha}`;
+    if (isGoogleSource(host)) return `${repo}/+/${sha}`;
     if (host === 'git.kernel.org') {
-      if (repo === KERNEL_STABLE_REPO) return `https://git.kernel.org/stable/c/${ref.sha}`;
-      if (repo === KERNEL_MAINLINE_REPO) return `https://git.kernel.org/linus/${ref.sha}`;
-      return `${repo}.git/commit/?id=${ref.sha}`;
+      if (repo === KERNEL_STABLE_REPO) return `https://git.kernel.org/stable/c/${sha}`;
+      if (repo === KERNEL_MAINLINE_REPO) return `https://git.kernel.org/linus/${sha}`;
+      return `${repo}.git/commit/?id=${sha}`;
     }
-    return repo;
+    const page = COMMIT_PAGES[host];
+    return page ? page(url.pathname, sha) : null;
   }
   if (ref.pr !== undefined) {
     if (host === 'github.com') return `${repo}/pull/${ref.pr}`;
-    if (gitlab) return `${repo}/-/merge_requests/${ref.pr}`;
+    if (isGitLab(host)) return `${repo}/-/merge_requests/${ref.pr}`;
   }
-  return repo;
+  return null;
 }
 
 /**
@@ -119,6 +214,19 @@ export interface FixRefRow {
 }
 
 export type FixConfidence = 'high' | 'medium' | 'low';
+
+/**
+ * The grade a buyer filters on (SPEC fix-sources-cve, owner decision 2026-12-17). Commits only; a PR is never graded.
+ * - gold: the CNA names the commit as the end of a git range (cna_git), or an advisory rates it high on evidence other
+ *   than an OSS-Fuzz bisection alone. Claimed as gold only while its measured precision stays at or above 95%.
+ * - silver: a CVE patch link (patch_ref), one tier.
+ * - null: every other row (advisory medium or low, a bisected-only high row, every PR).
+ */
+export type FixGrade = 'gold' | 'silver';
+export const FIX_GRADES: readonly FixGrade[] = ['gold', 'silver'];
+
+/** OSS-Fuzz records: OSV ids `OSV-YYYY-N`, whose GIT range `fixed` commit comes from automated bisection. */
+const OSS_FUZZ_ID = /^OSV-\d{4}-\d+$/;
 export const FIX_CONFIDENCES: readonly FixConfidence[] = ['high', 'medium', 'low'];
 const CONFIDENCE_RANK: Record<FixConfidence, number> = { high: 2, medium: 1, low: 0 };
 
@@ -143,6 +251,9 @@ export interface FixCommitRow {
   url: string;
   origin: FixOrigin;
   confidence: FixConfidence;
+  grade: FixGrade | null;
+  /** 1 when every record naming the row is an OSS-Fuzz record and one names it by a GIT range (a bisection). */
+  bisected: 0 | 1;
   evidence: string; // JSON FixEvidence[]
   ecosystems: string; // JSON string[]
   published: string | null;
@@ -153,7 +264,6 @@ export interface FixCommitRow {
 export const MAX_EVIDENCE = 20;
 const KIND_RANK: Record<FixKind, number> = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 };
 const PR_REF = /^pr:([1-9]\d{0,8})$/;
-const SHA_REF = /^[0-9a-f]{7,40}$/;
 
 /** The `ref` column for a commit (its SHA) or a PR (`pr:<n>`). */
 export function refOf(f: { sha?: string; pr?: number }): string {
@@ -164,7 +274,7 @@ export function refOf(f: { sha?: string; pr?: number }): string {
 
 /** Splits a `ref` back into a SHA or a PR number; null when it is neither. */
 export function parseRef(ref: string): { sha: string } | { pr: number } | null {
-  if (SHA_REF.test(ref)) return { sha: ref };
+  if (FULL_SHA_REF.test(ref)) return { sha: ref };
   const m = PR_REF.exec(ref);
   return m ? { pr: Number(m[1]) } : null;
 }
@@ -178,8 +288,8 @@ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
  *   are one); medium for a commit named by a FIX reference, or when the vulnerability's advisory commits all sit
  *   in one repo and number at most 3; low otherwise and for every PR;
  * - cna_git: high (the CNA states the commit ends the affected range);
- * - patch_ref: medium for a commit when the vulnerability's patch_ref commits sit in one repo and number at most
- *   3; low otherwise and for every PR. Never high.
+ * - patch_ref: medium for every commit (one tier, "silver": the one-repo split measured no better, owner decision
+ *   2026-12-17); low for every PR. Never high.
  */
 function confidenceOf(
   origin: FixOrigin,
@@ -189,15 +299,39 @@ function confidenceOf(
 ): FixConfidence {
   if (isPr) return 'low';
   if (origin === 'cna_git') return 'high';
-  if (origin === 'patch_ref') return oneSmallRepo ? 'medium' : 'low';
+  if (origin === 'patch_ref') return 'medium';
   const records = new Set(rows.map((r) => `${r.source}\u0000${r.source_id}`));
   if (rows.some((r) => r.kind === 'git_range') || records.size >= 2) return 'high';
   if (rows.some((r) => r.kind === 'ref_fix') || oneSmallRepo) return 'medium';
   return 'low';
 }
 
+/** True when only OSS-Fuzz records name the row and one of them by a GIT range: the commit was found by bisection. */
+function bisectedOnly(rows: readonly FixRefRow[]): boolean {
+  return (
+    rows.length > 0 &&
+    rows.every((r) => r.source === 'osv' && OSS_FUZZ_ID.test(r.source_id)) &&
+    rows.some((r) => r.kind === 'git_range')
+  );
+}
+
+/** The row's grade (see FixGrade). */
+export function gradeOf(
+  origin: FixOrigin,
+  confidence: FixConfidence,
+  isPr: boolean,
+  bisected: boolean,
+): FixGrade | null {
+  if (isPr) return null;
+  if (origin === 'cna_git') return 'gold';
+  if (origin === 'patch_ref') return 'silver';
+  return confidence === 'high' && !bisected ? 'gold' : null;
+}
+
 const CONTENT: readonly (keyof FixCommitRow)[] = [
   'origin',
+  'grade',
+  'bisected',
   'sha',
   'pr',
   'url',
@@ -231,6 +365,10 @@ export function deriveFixCommits(
     g.rows.push(r);
     groups.set(k, g);
   }
+  // No known commit page for the host: the row is not stored, so a bare repo link is never served (and a stored row
+  // of that kind is deleted below).
+  for (const [k, g] of groups)
+    if (fixUrl(g.repo, parseRef(g.ref) as { sha: string } | { pr: number }) === null) groups.delete(k);
   // Each (repo, ref) belongs to its strongest origin; its confidence uses that origin's rows only.
   const originOfGroup = (g: { rows: FixRefRow[] }): FixOrigin =>
     FIX_ORIGINS.find((o) => g.rows.some((r) => originOf(r.source, r.kind) === o)) as FixOrigin;
@@ -252,7 +390,11 @@ export function deriveFixCommits(
   for (const [k, g] of groups) {
     const parsed = parseRef(g.ref) as { sha: string } | { pr: number };
     const isPr = 'pr' in parsed;
+    const url = fixUrl(g.repo, parsed) as string;
     const origin = originOfGroup(g);
+    const own = ownRows(g, origin);
+    const confidence = confidenceOf(origin, own, isPr, oneSmallRepoOf.get(origin) === true);
+    const bisected = origin === 'advisory' && bisectedOnly(own);
     const evidence: FixEvidence[] = g.rows
       .map((r) => ({ source: r.source, sourceId: r.source_id, kind: r.kind }))
       .sort(
@@ -269,9 +411,11 @@ export function deriveFixCommits(
       ref: g.ref,
       sha: isPr ? null : (parsed as { sha: string }).sha,
       pr: isPr ? (parsed as { pr: number }).pr : null,
-      url: fixUrl(g.repo, parsed),
+      url,
       origin,
-      confidence: confidenceOf(origin, ownRows(g, origin), isPr, oneSmallRepoOf.get(origin) === true),
+      confidence,
+      grade: gradeOf(origin, confidence, isPr, bisected),
+      bisected: bisected ? 1 : 0,
       evidence: JSON.stringify(evidence),
       ecosystems: JSON.stringify(ecosystems),
       published: dates[0] ?? null,

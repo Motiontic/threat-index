@@ -115,11 +115,13 @@ describe('deriveFixCommits origin (fix-sources-cve AC6)', () => {
 
   // protects=the per-origin table: cna_git high; patch_ref medium for one small repo, else low; PRs low;
   // fails_when=any cell changes; no_claim=that the table matches measured precision (hand check, evidence dir).
-  it('cna_git is high; patch_ref commits medium up to 3 in one repo, else low; PRs low', () => {
+  // Owner decision 2026-12-17: the patch_ref medium/low split is merged into one tier (silver), so four commits in
+  // one repo are medium like one.
+  it('cna_git is high; every patch_ref commit is medium (one tier); PRs low', () => {
     expect(row([cveList({ kind: 'git_range', ref: sha('a') })])).toEqual({ [sha('a')]: 'cna_git/high' });
     expect(row([nvd({ kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'patch_ref/medium' });
     const four = ['a', 'b', 'c', 'd'].map((c) => nvd({ kind: 'ref_fix', ref: sha(c) }));
-    expect(new Set(Object.values(row(four)))).toEqual(new Set(['patch_ref/low']));
+    expect(new Set(Object.values(row(four)))).toEqual(new Set(['patch_ref/medium']));
     expect(row([nvd({ kind: 'pr', ref: 'pr:9' })])).toEqual({ 'pr:9': 'patch_ref/low' });
     expect(row([cveList({ kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'patch_ref/medium' });
   });
@@ -177,6 +179,8 @@ describe('deriveFixCommits rows', () => {
         url: `${R}/commit/${sha('a')}`,
         origin: 'advisory',
         confidence: 'high',
+        grade: 'gold',
+        bisected: 0,
         evidence: JSON.stringify([
           { source: 'osv', sourceId: 'PYSEC-1', kind: 'git_range' },
           { source: 'github-advisory-db', sourceId: 'GHSA-a', kind: 'ref_web' },
