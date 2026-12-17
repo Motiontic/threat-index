@@ -149,19 +149,22 @@ describe('fix-reach over D1', () => {
     expect((await rows())[0]).toMatchObject({ reachable: 1, reach_status: 'default_branch' });
   });
 
-  it('a 403 stops the host in ti_control for every Worker, and its row is not asked again', async () => {
+  it('a 403 about one repo closes that repo, writes no stop, and the tick goes on to the next repo', async () => {
     await seed({ ref: sha('a') });
     await seed({ vuln_key: 'CVE-2026-2', ref: sha('b') });
     await seed({ vuln_key: 'CVE-2026-3', repo: 'https://github.com/acme/other', ref: sha('c') });
     const store = d1ReachStore(E.DB_ADVISORIES, E.DB_CONTROL);
     const calls: string[] = [];
-    await runFixReach(store, deps(fakeGithub(calls, () => new Response('{}', { status: 403 }))));
-    expect(calls).toHaveLength(1);
-    expect(
-      await E.DB_CONTROL.prepare('SELECT host FROM github_host_stop').all<{ host: string }>(),
-    ).toMatchObject({ results: [{ host: 'api.github.com' }] });
-    // A 403 about the repo (not a rate limit) closes every commit of that repo: a 403 stops every GitHub source
-    // until midnight, so the repo must not do it again. The other repo's commit waits.
+    const answer = (url: string) =>
+      url.includes('/acme/lib/')
+        ? new Response('{"message":"Repository access blocked"}', {
+            status: 403,
+            headers: { 'x-ratelimit-remaining': '4899', 'x-ratelimit-limit': '5000' },
+          })
+        : behind();
+    await runFixReach(store, deps(fakeGithub(calls, answer)));
+    expect(calls).toHaveLength(2);
+    expect((await E.DB_CONTROL.prepare('SELECT host FROM github_host_stop').all()).results).toEqual([]);
     expect(
       (
         await E.DB_ADVISORIES.prepare(
@@ -171,8 +174,28 @@ describe('fix-reach over D1', () => {
     ).toEqual([
       { reach_status: 'error', reach_attempts: REACH_MAX_ATTEMPTS },
       { reach_status: 'error', reach_attempts: REACH_MAX_ATTEMPTS },
-      { reach_status: null, reach_attempts: 0 },
+      { reach_status: 'default_branch', reach_attempts: 0 },
     ]);
+  });
+
+  it('a rate-limit 403 stops the host in ti_control for every Worker, and its row waits', async () => {
+    await seed({ ref: sha('a') });
+    await seed({ vuln_key: 'CVE-2026-3', repo: 'https://github.com/acme/other', ref: sha('c') });
+    const store = d1ReachStore(E.DB_ADVISORIES, E.DB_CONTROL);
+    const calls: string[] = [];
+    const limited = () =>
+      new Response('{"message":"API rate limit exceeded"}', {
+        status: 403,
+        headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '5000' },
+      });
+    const out = await runFixReach(store, deps(fakeGithub(calls, limited)));
+    expect(calls).toHaveLength(1);
+    expect(out.githubStopped).toMatch(/github-budget/);
+    expect(
+      (await E.DB_CONTROL.prepare('SELECT host FROM github_host_stop ORDER BY host').all<{ host: string }>())
+        .results,
+    ).toEqual([{ host: '*' }, { host: 'api.github.com' }]);
+    expect((await rows()).map((r) => r.reach_status)).toEqual([null, null]);
   });
 
   it('a failed check comes back after the retry delay; a paused job does nothing', async () => {

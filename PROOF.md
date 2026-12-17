@@ -1,109 +1,185 @@
-# PROOF — fix-reach (advisory reachability check, guard (b))
+# PROOF: own_record backfill (fix_refs.cves) and GitHub guard 403 kinds
 
-The owner approved this on 17 Dec 2026, with a budget of about 8,000 GitHub requests. Spec: `SPEC.md`. Branch
-`csakash/advisory-reachability-check-fix`, base `main` `50b42a6`.
+These are the two follow-ups to #90. Spec: `SPEC.md`. Branch `csakash/own-record-backfill-guard-403`, base `main`
+`f0f1fe5`.
 
-A collector job sets `fix_commits.reachable` for advisory `silver` commits: GitHub through the existing GitHub guard,
-other hosts over git protocol v2. It records `reach_status`, `reach_method` and `reach_checked_at`, runs in bounded
-hourly slices that resume where they stopped, and **never changes a grade or `ADVISORY_GOLD_CLEARED`** (still
-`false`; that stays a human decision after a fresh blind sample).
+1. **`fix-commits-backfill` round 2** walks OSV's bulk zips once more.
+   - It upserts every `fix_refs` row stored before migration 0007 (where `cves` is NULL) with its CVE count.
+   - The loader's derive then recomputes `fix_commits.own_record` (guard (a)).
+2. **Only a rate-limit 403 stops a GitHub host:** `X-RateLimit-Remaining: 0`, a `Retry-After`, or a body naming a
+   rate limit.
+   - A 403 about one repo (blocked, DMCA, private, SSO) fails that request alone.
+   - The behaviour for 429 and rate-limit 403s is unchanged.
+
+Nothing here changes a grade or `ADVISORY_GOLD_CLEARED`, which is still `false`.
 
 **Sensitive paths (flag for a human reviewer):**
 
-- `packages/db/migrations/advisories/0008_fix_reach.sql`: three new nullable columns and `reach_attempts` (NOT NULL
-  DEFAULT 0) on `fix_commits`, and a partial index. No applied migration is edited.
-- `packages/db/migrations/control/0005_fix_reach_spend.sql`: one new one-row table.
-- `apps/collector/wrangler.jsonc`: a fifth cron, `20 * * * *` (staging inherits it).
-- New outbound requests: `api.github.com` (through the guard, with the token) and the git hosts of the 13 non-GitHub
-  rows (no credentials).
+- `packages/core/src/github-budget.ts`: the GitHub guard's stop rule.
+- `packages/patterns/src/http.ts`: which GitHub answers fail as `github-budget`.
+- `apps/collector/src/fix-reach.ts`: how the reachability job handles a 403.
+- `e2b/jobs/src/jobs/fix-commits-backfill.ts`: a sandbox job that writes to D1 through the inbox.
 
-Migration numbers: no branch on `origin` adds `control/0005*` or `advisories/0008*` (checked 17 Dec 2026, 67
-branches). The folders are applied per database, so the two never clash.
+There are no migrations and no `wrangler.jsonc` changes.
 
-## Size of a full run (staging, 17 Dec 2026, read-only `wrangler d1 execute ti_advisories_staging --remote`)
+## Part 1: where the CVE count comes from, and what it gives
 
-| Host   | Advisory silver rows | Distinct commits (one check each) | Repos |
-| ------ | -------------------- | --------------------------------- | ----- |
-| GitHub | 7,973                | 7,376                             | 1,797 |
-| Other  | 13                   | 13                                | 12    |
+**Why the job reads the bulk zips again.** The task asked to re-parse the stored records if the raw is kept. It is
+not kept:
 
-- **GitHub requests:** about 7,400 when GitHub takes `HEAD` in a compare (one per commit), plus 2 more for each
-  commit that is not found (a few percent: about 7,500–7,800 in all). If GitHub does not take `HEAD`, add one repo
-  lookup per repo per tick (about 1,800–2,000): the 8,000 cap then stops the run with roughly 1,000 commits left,
-  for the owner to decide on.
-- **Time:** 150 GitHub requests an hour, so about 50 hours (2 days) of ticks, fewer when the hour is busy.
-- **Other hosts:** 13 commits, 12 repos: at most about 25 requests, done in the first tick.
-- `own_record` is 0 on **every** one of these rows today (`fix_refs.cves` is NULL for records stored before 0007).
-  So even with `reachable = 1`, no advisory row passes both guards until the records are parsed again. The order
-  (`own_record` first) needs no change for that.
+- The lake holds parsed `AdvisoryRecord`s, which have no aliases. The CVE count is
+  `new Set([id, ...aliases, ...upstream].filter(isCve)).size`, so it needs them.
+- R2 `raw/` holds only the collector's incremental runs.
+- The bulk history came from OSV's GCS zips, which `fix-commits-backfill` downloads to scratch and never stores.
+
+So round 2 reads those zips again, as round 1 did. The host is `osv-vulnerabilities.storage.googleapis.com`, which
+is not GitHub. The sandbox still refuses to start if github.com answers.
+
+**Measurement.** This was a dry run of the real code path on today's data, not a staging write.
+
+1. Downloaded the 19 `LANGUAGE_ECOSYSTEMS` zips.
+2. Ran a throwaway vitest file, not committed, with the job's own `routeOf`, `fixParsers`, `parser.parse` and
+   `fixRefRows`.
+3. Exported the staging `fix_refs` (118,858 rows) and the advisory `fix_commits` read-only
+   (`wrangler d1 execute ti_advisories_staging --remote`).
+4. Filled the NULL `cves`.
+5. Ran the real `deriveFixCommits` for every vuln.
+
+| Measure                                                     | Value                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------- |
+| `fix_refs` rows with `cves` NULL (osv + github-advisory-db) | 58,861                                                   |
+| filled by round 2                                           | 58,565                                                   |
+| left NULL                                                   | 296: GHSA records no longer in the zips, or no fixes now |
+| advisory `fix_commits` rows today, `own_record = 1`         | 0 of 45,722                                              |
+| advisory rows after the derive, `own_record = 1`            | **46,109 of 46,409** (99.4%)                             |
+| … of them `silver`                                          | **8,030 of 8,094**                                       |
+| … of them ungraded (medium, low, PR)                        | 38,079 of 38,315                                         |
+
+Notes on the numbers:
+
+- The derive gives 46,409 advisory rows, against 45,722 stored. The difference is upstream changes since the last
+  load; round 2 brings those in too.
+- Guard (a) is meant to fail only for records that list several CVEs, and 300 rows fail it. Guard (b),
+  `reachable`, and the blind sample do the rest.
+
+**Cost of the run.**
+
+- 58,565 `fix_refs` upserts, at 5 estimated units each, is about 293,000 units.
+- That is one day's `DAILY_WRITE_CAP` (300,000), so it takes one or two daily starts.
+- The loader rewrites about 46,000 `fix_commits` rows. The estimate covers these, and the loader meters what it
+  really writes.
+
+**Hand sample.** 20 of the 46,109 rows that get `own_record = 1`, drawn with mulberry32, seed `20261217`. For each
+row I read the record's id, aliases, summary and details.
+
+The question was whether the CVE the row is keyed to is that advisory's own record. That means the CVE is the one
+the record is about, not one of several CVEs listed together.
+
+| #   | vuln_key        | commit                                            | grade  | records (CVE count; aliases)                                                            | own record? |
+| --- | --------------- | ------------------------------------------------- | ------ | --------------------------------------------------------------------------------------- | ----------- |
+| 1   | CVE-2026-59216  | github.com/open-webui/open-webui 386ac95814       | silver | GHSA-74h3-cxq7-vc5q (1; CVE-2026-59216, PYSEC-2026-3592); PYSEC-2026-3592 (1; same CVE) | yes         |
+| 2   | CVE-2019-18841  | github.com/ankane/chartkick b810936bbf            | —      | GHSA-5pm8-492c-92p5 (1; CVE-2019-18841)                                                 | yes (1)     |
+| 3   | CVE-2023-36238  | github.com/bagisto/bagisto 2a24098cb5             | —      | GHSA-pmc7-hmmw-g96q (1; CVE-2023-36238)                                                 | yes         |
+| 4   | CVE-2024-28123  | github.com/wasmi-labs/wasmi f7b3200e9f            | —      | GHSA-75jp-vq8x-h4cq (1; CVE-2024-28123)                                                 | yes         |
+| 5   | CVE-2020-12760  | github.com/opennms/opennms pr:2983                | —      | GHSA-853f-x27w-8r74 (1; CVE-2020-12760)                                                 | yes         |
+| 6   | CVE-2021-27906  | github.com/apache/pdfbox 8c47be1011               | —      | GHSA-6vqp-h455-42mr (1; CVE-2021-27906)                                                 | yes         |
+| 7   | CVE-2026-69203  | github.com/http4s/http4s 4983de1f93               | —      | GHSA-9vwc-pc8p-253q (1; CVE-2026-69203)                                                 | yes         |
+| 8   | OSV-2026-733    | gitlab.freedesktop.org/poppler/poppler 81ed6a3899 | —      | OSV-2026-733 (0; none)                                                                  | yes (2)     |
+| 9   | CVE-2024-41131  | github.com/sixlabors/imagesharp pr:2754           | —      | GHSA-63p8-c4ww-9cg7 (1; CVE-2024-41131)                                                 | yes         |
+| 10  | CVE-2016-6298   | github.com/latchset/jwcrypto eb5be5bd94           | silver | GHSA-wg33-x934-3ghh (1; CVE-2016-6298, PYSEC-2016-4); PYSEC-2016-4 (1; same CVE)        | yes         |
+| 11  | CVE-2026-44889  | github.com/pylons/webob 1f681a4f17                | —      | GHSA-fh3h-vg37-cc95 (1; CVE-2026-44889, PYSEC-2026-251)                                 | yes         |
+| 12  | CVE-2025-1296   | github.com/hashicorp/nomad dc482bf905             | silver | GHSA-c3q9-q986-vrwh (1; CVE-2025-1296, GO-2025-3510); GO-2025-3510 (1; same CVE)        | yes         |
+| 13  | CVE-2026-63003  | github.com/django-cms/django-cms 3e1ccf7573       | silver | GHSA-6x92-6vx4-5fwr (1; CVE-2026-63003, PYSEC-2026-3821); PYSEC-2026-3821 (1; same CVE) | yes         |
+| 14  | CVE-2024-3884   | github.com/undertow-io/undertow pr:1894           | —      | GHSA-6h4f-pj3g-q8fq (1; CVE-2024-3884)                                                  | yes         |
+| 15  | CVE-2024-52581  | github.com/litestar-org/litestar 53c1473b5f       | silver | GHSA-gjcc-jvgw-wvwj, PYSEC-2024-178, PYSEC-2026-1944 (each 1; CVE-2024-52581)           | yes         |
+| 16  | CVE-2011-4596   | github.com/openstack/nova ad3241929e              | silver | GHSA-qr62-r9xc-r2gj (1; CVE-2011-4596, PYSEC-2026-881); PYSEC-2026-881 (1; same CVE)    | yes         |
+| 17  | CVE-2026-56750  | github.com/go-gitea/gitea de4b8277e9              | silver | GHSA-rgv6-xp99-6mgj (1; CVE-2026-56750, GO-2026-6072); GO-2026-6072 (1; same CVE)       | yes         |
+| 18  | GO-2026-5231    | github.com/dexidp/dex 204dbb2e3f                  | —      | GO-2026-5231 (0; GHSA-7qjx-gp9h-65qj)                                                   | yes (2)     |
+| 19  | CVE-2026-111765 | github.com/a2aproject/a2a-java 2a36530d75         | —      | GHSA-4fpj-g9jf-9rgg (1; CVE-2026-111765)                                                | yes         |
+| 20  | CVE-2026-47142  | github.com/mantisbt/mantisbt 6ad20bea2e           | —      | GHSA-mw6p-33vw-46cc (1; CVE-2026-47142)                                                 | yes         |
+
+**Result: 20 of 20 are the advisory's own record.** In every row the record names exactly one CVE (or none), and the
+row's vuln is that CVE (or the record itself). The record's title and text describe that one vulnerability.
+
+- (1) Chartkick's GHSA text says "Affected versions of `@polymer/polymer`", a copy error in the upstream text. The
+  title, package and CVE-2019-18841 are all the chartkick prototype pollution, so the CVE is still its own.
+- (2) The record names no CVE. The row is keyed to the record's own id, which is trivially its own record.
+- 7 of the 20 are `silver`, the rows that matter for gold. This check is about guard (a) only: whether a commit is
+  right is for guard (b) and the blind sample.
+
+## Part 2: 403 kinds
+
+| Answer from a GitHub host                              | Before (#88)                        | Now                                          |
+| ------------------------------------------------------ | ----------------------------------- | -------------------------------------------- |
+| 429                                                    | host stopped to midnight            | same                                         |
+| 403 + `X-RateLimit-Remaining: 0` (or unreadable)       | host stopped to midnight            | same                                         |
+| 403 + `Retry-After`                                    | host stopped to midnight (or later) | same                                         |
+| 403, body names a secondary limit or abuse detection   | host stopped to midnight            | same                                         |
+| 403, body "API rate limit exceeded"                    | host stopped to midnight            | same (now named, not only by status)         |
+| 403 blocked / DMCA / private / SSO, no rate-limit sign | host stopped to midnight            | **that request fails (`http` 403); no stop** |
+| any status with low remaining (< 20% of limit)         | every host stopped to the reset     | same                                         |
+
+How fix-reach uses this:
+
+- A repo 403 used to end the tick, after the guard had stopped GitHub for the day. Now it closes every commit of
+  that repo (final `error`, never asked again) and goes on with the next repo.
+- A 429 or a rate-limit 403 still ends the tick and leaves the row for later.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests) on the laptop: green, 2,213 tests.
-- `apps/collector/test/fix-reach.test.ts` (unit, 24 tests), each with a fake GitHub/git server and a fake guard:
-  commit on the default branch (one request, reserved and recorded), missing commit (404) vs missing repo, a
-  force-pushed-away SHA (GitHub still serves it, compare says `diverged` → `off_default`), GitHub not taking `HEAD`,
-  the guard refusing mid-run then the next tick resuming with nothing asked twice and a third tick sending nothing,
-  a 403 secondary-limit stop, no token / total cap / pause / busy hour send nothing, the per-tick and total caps,
-  a 5xx retried after 7 days, a v2 git host (present and `not our ref`), a v0-only host (`unsupported`, no fetch),
-  a 429 host skipped for the tick, a redirect to GitHub refused, pkt-line parsing. After review: a 401 pauses the
-  job after one request, an unexpected 4xx ends the tick without marking, an oversize compare is `off_default`,
-  `ahead` and an empty repo (409), the 8-minute tick deadline, at most 3 attempts, a v0 server (tip `exists`,
-  otherwise `unsupported`, no fetch), a web page instead of a git advertisement, an `info/refs` redirect followed
-  by the fetch with every hop counted, 403 and 418 refusals.
-- `apps/collector/test/fix-reach.workers.test.ts` (Workers, real D1): the to-do query picks advisory silver only,
-  `own_record` first, one check for two rows of the same commit; grades untouched; `fix_reach_spend`,
-  `github_budget` and the write meter move; an active `github_host_stop` blocks the request and the row waits; a
-  403 writes the stop for every Worker; retry and pause; `EXPLAIN QUERY PLAN` shows the to-do query and the result
-  UPDATE use `fix_commits_reach_todo` (no table scan); attempts stop at 3; a 401 sets `paused`.
-- `apps/loader/test/fix-commits.workers.test.ts`: a derive that rewrites the row keeps `reachable` and the reach
-  columns, and the row stays silver.
-- `pnpm preview --migrate` was never run on this branch, so editing the unmerged migration 0008 (adding
-  `reach_attempts`) touched no database.
-- Witness: deployment `MTI-6`. Attempt 1 (first commit) and attempt 4 (`23dfa99`, all review fixes) green: `make ci`
-  with Biome, check-no-fetch, `tsc`, unit tests and Workers tests (65 files, 1,186 tests, the fix-reach D1 and loader
-  tests among them); `ti-ci: gate files: same as main`.
-
-## Review
-
-A fresh-context reviewer read the diff (no shared context). Findings and what was done: Three rounds; the third
-converged (its one cosmetic note does not apply: PR rows have no grade, so they are never in the index).
-
-| #   | Finding                                                                                                                                                                                           | Done                                                                                                                                                                                                                                                                   |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | High: a 401 (bad token) marked rows `error` and kept spending, about 7,900 of the 8,000 in two days                                                                                               | 401 pauses the job (`fix_reach_spend.paused = 1`) after one request. Tested.                                                                                                                                                                                           |
-| 2   | High: the result UPDATE (`WHERE repo AND ref`) scanned the whole table                                                                                                                            | UPDATE repeats the partial index's conditions, so it searches `fix_commits_reach_todo` and touches only advisory silver rows. Query plan tested in Workers.                                                                                                            |
-| 3   | Medium: a large compare (many changed files) threw `too-large` and became `error`, re-fetched weekly                                                                                              | At most 256 KB read; a larger answer is `off_default` (only an answer with files gets that big). Tested.                                                                                                                                                               |
-| 4   | Medium: `error` rows retried forever                                                                                                                                                              | `reach_attempts` column; at most 3 tries. Tested in unit and Workers.                                                                                                                                                                                                  |
-| 5   | Medium: the POST went to the original address after `info/refs` redirected                                                                                                                        | The fetch goes where `info/refs` was served. Tested.                                                                                                                                                                                                                   |
-| 6   | Medium: redirect hops not counted against the other-host caps                                                                                                                                     | Every hop is counted. Tested.                                                                                                                                                                                                                                          |
-| 7   | Low/medium: a tick killed at wall time loses its unsaved spend                                                                                                                                    | No row is started after 8 minutes, so the tick always ends and saves. Tested.                                                                                                                                                                                          |
-| 8   | Low: dumb-HTTP or HTML `info/refs` parsed as pkt-lines; v0 tips compared only for a repo's first row                                                                                              | Requires the git advertisement content type; v0 tips cached per repo. Tested.                                                                                                                                                                                          |
-| 10  | (round 2) High: an unexpected 4xx ended the tick unsaved, so one such row would block the job every tick                                                                                          | Any 4xx other than 401/403/404/409/410/422/451 is that row's `error` (counted, 3 tries at most); the tick goes on. Tested.                                                                                                                                             |
-| 11  | (round 2) High: the guard stops `api.github.com` for every source until midnight on **any** 403, and a 403 can be one repo's own (blocked, SAML SSO); the unsaved row would do it again every day | The row that got a 403 is saved as `error` with its attempts used up, so it is never asked again; the tick ends. The guard's "any 403 stops the host" rule (docs/fix-commits.md rule 5) is left as it is: changing it is the owner's call. Tested in unit and Workers. |
-| 12  | (round 2) Low: a `behind` answer over 256 KB (a huge commit message) would be `off_default`                                                                                                       | Closed, not changed: it fails closed (reachable 0 can only keep a row out of gold).                                                                                                                                                                                    |
-| 13  | (round 2) Low: a redirect target that refused was not remembered for the tick                                                                                                                     | The refusing host (after redirects) is added to the tick's refused set, and a cached `info/refs` base on a refused host gets no fetch.                                                                                                                                 |
-| 14  | (round 3) Medium-high: a blocked repo's other commits would each cause another daily stop                                                                                                         | A 403 about the repo closes every to-do commit of that repo in one UPDATE. Tested in unit and Workers.                                                                                                                                                                 |
-| 15  | (round 3) Low-medium: a rate-limit 403 also closed its row for good                                                                                                                               | The job reads the 403's headers and body as the guard records them: a secondary limit, remaining 0 or Retry-After leaves the row for later. Tested.                                                                                                                    |
-| 9   | Low: the partial index is not counted on the loader's write meter                                                                                                                                 | Closed, not changed: it costs a write only when an advisory silver commit is first stored (about 8,000 rows in all); declaring it would charge every `fix_commits` write one unit more. Noted in `schema/advisories.ts`.                                               |
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,220 tests passed and 3 skipped.
+- New and changed tests:
+  - `packages/core/src/github-budget.test.ts`: every 403 kind through `isRateLimit403`, `githubStopFor` and
+    `recordGithubResponse` on the fake D1.
+    - Rate limit, which stops and refuses: remaining 0 (with and without a limit), remaining unreadable,
+      Retry-After in seconds and as a date, a secondary body, abuse detection, the primary body.
+    - About the repo, which stops nothing and is not refused afterwards: blocked, DMCA, private, SSO, and a bare
+      403.
+    - Low remaining on a repo 403 still stops every host, and a 429 is unchanged.
+    - The existing 403 tests now send a rate-limit 403.
+  - `packages/patterns/test/github-guard.test.ts`, through `request()`:
+    - Blocked, DMCA, private and SSO fail as `http` 403. There is no stop, and the next request to the host is
+      sent, with or without the shared guard.
+    - Remaining 0, Retry-After, a secondary limit and a primary limit fail as `github-budget`, stop the host, and
+      the next request is not sent.
+  - `apps/collector/test/fix-reach.test.ts`:
+    - For each rate-limit kind, the tick ends, the host is stopped and the row waits.
+    - SSO and DMCA repos: one request each, every commit of the repo closed, the next repo checked in the same
+      tick, no stop, and the repos are not asked again later.
+  - `e2b/jobs/src/jobs/fix-commits-backfill.test.ts`:
+    - A done round-1 state with every row's `cves` NULL makes one new walk. It sends exactly those rows as
+      upserts with a number, no deletes, keeps the day's spend, and logs `new round`. The next run sends nothing.
+    - `parseState`: no round reads as 1; round 0, 1.5, `'2'` and 3 are rejected.
+  - Workers (run in Witness, `make ci`):
+    - `packages/db/test/github-budget.workers.test.ts`: a blocked-repo 403 writes no `github_host_stop` row on real
+      SQL, and a rate-limit 403 writes one.
+    - `apps/collector/test/fix-reach.workers.test.ts`, on D1: a repo 403 closes the repo with no stop row while
+      the next repo is checked, and a rate-limit 403 writes the stop rows `*` and `api.github.com` and the rows
+      wait.
 
 ## Risk
 
-- **GitHub ban risk:** every GitHub request goes through `packages/patterns/src/http.ts` with
-  `githubGuardFor(DB_CONTROL)`: shared hourly cap, per-host stops on 403/429, a stop on every host at 20% remaining,
-  at most 2 in flight, no retry. On top: 150 per tick, none past 3,000 in the hour, 8,000 in all.
-- **Reading a change:** the compare answer for a commit off the default branch carries that commit's file list; the
-  job reads at most 256 KB of it, uses only `status` and keeps nothing (`docs/fix-commits.md` rule 3 forbids using the API to read a change).
-- **`off_default` is 0:** backports that live only on a release branch fail guard (b). That is fail-closed and
-  documented; it can only keep rows out of gold.
-- **Writes:** one UPDATE per checked commit (advisory silver rows only, through the partial index), batched by 10,
-  metered (steady). No grade is written.
-- **A bad token** pauses the job after one request; unpause with `UPDATE fix_reach_spend SET paused = 0` once fixed.
-- **Other hosts:** no credentials, https only, never redirected to GitHub, one request at a time, a refusing host
-  is left alone for the tick.
+- **Missing a rate-limit 403 would cost more GitHub requests.** The rule fails closed:
+  - any Retry-After counts;
+  - remaining 0 or an unreadable remaining counts;
+  - any body that names a rate limit or abuse detection counts.
+
+  GitHub documents these signs for primary and secondary limits. The low-remaining stop of every host still applies
+  to every response, 403s included. A repo 403 is never retried; each costs one request.
+- **Round 2 writes about one day's cap** of the D1 write budget. It runs as round 1 did:
+  - started by hand, once a day;
+  - not on days a first-load or `affected-backfill` is loading;
+  - after a dry run (`dryRun: true`), which reads and counts without writing the state.
+
+  A record whose rows already match writes nothing.
+- **`own_record` changes from 0 to 1** on about 46,000 rows. This changes no grade, because
+  `ADVISORY_GOLD_CLEARED` is `false`. fix-reach orders its to-do list by `own_record` first, so those rows are
+  checked first.
 
 ## How to revert
 
-- Pause without a deploy: `UPDATE fix_reach_spend SET paused = 1` in ti_control.
-- Revert the PR: the cron and job go away. The migrations stay applied and are harmless (nullable columns, a partial
-  index, an unused table); the loader then writes `reachable` again from the stored value, as before.
+- Revert the commit.
+- **Guard:** reverting brings back the stop on any 403. Nothing is stored that depends on the change.
+- **Backfill:** a reverted job ignores the state's `round` field (its `parseState` builds the state from known
+  fields only) and goes on from `after` as round 1 would. The rows round 2 wrote are correct, so nothing needs to be
+  undone. To stop round 2 midway, stop starting the job.

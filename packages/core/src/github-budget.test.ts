@@ -8,6 +8,7 @@ import {
   githubStopFor,
   githubUsage,
   isGithubUrl,
+  isRateLimit403,
   recordGithubResponse,
   reserveGithub,
   utcHour,
@@ -184,13 +185,20 @@ describe('reserveGithub', () => {
     expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
   });
 
-  // protects=AC14: a 403 stops requests to the host that answered until the next UTC midnight, across every
-  // Worker sharing D1; fails_when=a reservation to that host passes during the stop, the stop ends before
+  // protects=AC14: a rate-limit 403 stops requests to the host that answered until the next UTC midnight, across
+  // every Worker sharing D1; fails_when=a reservation to that host passes during the stop, the stop ends before
   // midnight, or a refusal is counted; no_claim=http.ts does not send the refused request (github-guard.test.ts).
-  it('a 403 sets a stop until the next UTC midnight and refuses that host until then', async () => {
+  it('a rate-limit 403 sets a stop until the next UTC midnight and refuses that host until then', async () => {
     const { f, db } = fake();
     expect(await reserveGithub(db, NOW, API)).toBe(true);
-    const stop = await recordGithubResponse(db, 403, h(), NOW, undefined, API);
+    const stop = await recordGithubResponse(
+      db,
+      403,
+      h({ 'x-ratelimit-remaining': '0' }),
+      NOW,
+      undefined,
+      API,
+    );
     expect(stop).toEqual({ until: MIDNIGHT, reason: `status 403 from ${API}` });
     expect(f.stops.get(API)).toEqual({
       until: MIDNIGHT,
@@ -201,6 +209,70 @@ describe('reserveGithub', () => {
     expect(await reserveGithub(db, new Date('2026-12-04T23:59:59.999Z'), API)).toBe(false);
     expect(f.hours.get('2026-12-04T10')?.requests).toBe(1);
     expect(await reserveGithub(db, new Date(MIDNIGHT), API)).toBe(true);
+  });
+
+  // protects=task fca62bc6 (403 kinds): only a 403 that is a rate limit stops the host: X-RateLimit-Remaining 0, a
+  // Retry-After, or a body naming a rate limit (secondary or primary); a 403 about one repo (blocked, DMCA,
+  // private, SSO) stops nothing and is not refused afterwards; 429 is unchanged;
+  // fails_when=a permission 403 stops api.github.com for every source, or a rate-limit 403 of any kind does not;
+  // no_claim=every wording GitHub uses is recognised (an unreadable remaining header counts as a rate limit).
+  it('stops the host on a rate-limit 403 of each kind, and never on a 403 about one repo', async () => {
+    const SECONDARY = '{"message":"You have exceeded a secondary rate limit. Please wait a few minutes."}';
+    const PRIMARY = '{"message":"API rate limit exceeded for user ID 1."}';
+    const rateLimit: [string, Headers, string | undefined][] = [
+      ['remaining 0', h({ 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '5000' }), undefined],
+      ['remaining 0 alone', h({ 'x-ratelimit-remaining': '0' }), '{"message":"Forbidden"}'],
+      ['remaining unreadable', h({ 'x-ratelimit-remaining': 'n/a' }), undefined],
+      ['Retry-After', h({ 'retry-after': '30' }), undefined],
+      ['Retry-After as a date', h({ 'retry-after': 'Fri, 04 Dec 2026 10:16:00 GMT' }), undefined],
+      ['secondary limit body', h({ 'x-ratelimit-remaining': '4000' }), SECONDARY],
+      ['abuse detection body', h(), '{"message":"You have triggered an abuse detection mechanism."}'],
+      ['primary limit body', h(), PRIMARY],
+    ];
+    for (const [kind, headers, body] of rateLimit) {
+      expect(isRateLimit403(headers, body), kind).toBe(true);
+      const { db } = fake();
+      expect((await recordGithubResponse(db, 403, headers, NOW, body, API))?.until, kind).toBe(MIDNIGHT);
+      expect(await reserveGithub(db, NOW, API), kind).toBe(false);
+    }
+    const aboutTheRepo: [string, Headers, string | undefined][] = [
+      [
+        'blocked repo',
+        h({ 'x-ratelimit-remaining': '4999', 'x-ratelimit-limit': '5000' }),
+        '{"message":"Repository access blocked","block":{"reason":"tos"}}',
+      ],
+      [
+        'DMCA',
+        h({ 'x-ratelimit-remaining': '4999' }),
+        '{"message":"Repository access blocked","block":{"reason":"dmca"}}',
+      ],
+      [
+        'private repo, token without access',
+        h({ 'x-ratelimit-remaining': '4999' }),
+        '{"message":"Resource not accessible by personal access token"}',
+      ],
+      [
+        'SSO',
+        h({ 'x-github-sso': 'required; url=https://github.com/orgs/acme/sso' }),
+        '{"message":"Resource protected by organization SAML enforcement."}',
+      ],
+      ['no body, no headers', h(), undefined],
+    ];
+    for (const [kind, headers, body] of aboutTheRepo) {
+      expect(isRateLimit403(headers, body), kind).toBe(false);
+      expect(githubStopFor(403, headers, NOW, body, API), kind).toBeNull();
+      const { f, db } = fake();
+      expect(await reserveGithub(db, NOW, API), kind).toBe(true);
+      expect(await recordGithubResponse(db, 403, headers, NOW, body, API), kind).toBeNull();
+      expect(f.stops.size, kind).toBe(0);
+      expect(await reserveGithub(db, NOW, API), kind).toBe(true);
+    }
+    // A 403 about one repo still counts toward the token's low-remaining stop for every host, as any response does.
+    expect(
+      githubStopFor(403, h({ 'x-ratelimit-remaining': '10', 'x-ratelimit-limit': '5000' }), NOW, '{}', API),
+    ).not.toBeNull();
+    // 429 is unchanged: any 429 stops the host for the day.
+    expect(githubStopFor(429, h(), NOW)).toEqual({ until: MIDNIGHT, reason: 'status 429' });
   });
 
   // protects=the owner's rule of 17 Dec 2026: a stop is per host. One 429 from raw.githubusercontent.com (per-IP
@@ -325,7 +397,7 @@ describe('recordGithubResponse', () => {
   // no_claim=two Workers racing on the row (the real upsert's WHERE does this in D1).
   it('never shortens an active stop', async () => {
     const { f, db } = fake();
-    await recordGithubResponse(db, 403, h(), NOW, undefined, API);
+    await recordGithubResponse(db, 403, h({ 'x-ratelimit-remaining': '0' }), NOW, undefined, API);
     const reset = Math.floor(Date.parse('2026-12-04T10:47:00.000Z') / 1000);
     await recordGithubResponse(
       db,

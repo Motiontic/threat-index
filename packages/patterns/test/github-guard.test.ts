@@ -58,13 +58,13 @@ async function failure(p: Promise<unknown>): Promise<PatternError> {
 }
 
 describe('GitHub hosts in request()', () => {
-  // protects=AC14 and the owner's per-host rule (17 Dec 2026): a GitHub 403 fails the step with github-budget
+  // protects=AC14 and the owner's per-host rule (17 Dec 2026): a GitHub rate-limit 403 fails the step with github-budget
   // (no wait, no retry) and the next request to that host is not sent, in this process and, through the shared
   // guard, in a fresh one; another GitHub host is still sent;
   // fails_when=the 403 is retried or waited on, a later request to the same host reaches fetch before midnight,
   // or the stop also blocks raw.githubusercontent.com;
   // no_claim=the stop survives in D1 (packages/core/src/github-budget.test.ts and the Workers test cover that).
-  it('a 403 stops that GitHub host until the next UTC midnight; other GitHub hosts are still sent', async () => {
+  it('a rate-limit 403 stops that GitHub host until the next UTC midnight; other GitHub hosts are still sent', async () => {
     const { guard, state } = memoryGuard();
     const h = makeCtx({ source, routes: [route(API, reply('', 403, { 'retry-after': '1' }))] });
     h.ctx.githubGuard = guard;
@@ -99,6 +99,58 @@ describe('GitHub hosts in request()', () => {
     // Non-GitHub hosts are not affected by the GitHub stop.
     const other = makeCtx({ source, routes: [route(OTHER, reply('ok'))] });
     expect((await request(other.ctx, OTHER)).text).toBe('ok');
+  });
+
+  // protects=task fca62bc6 (403 kinds): a 403 that is not a rate limit (blocked, DMCA, private, SSO) fails only that
+  // request, as code `http`, and stops nothing, in this process or the shared guard; each kind of rate-limit 403
+  // (remaining 0, Retry-After, a body naming a rate limit) still fails with github-budget and stops the host;
+  // fails_when=a permission 403 stops api.github.com, or a rate-limit 403 of any kind is let through;
+  // no_claim=what callers do with an `http` 403 (fix-reach tests cover the reachability job).
+  it('a 403 about one repo fails that request alone; every kind of rate-limit 403 stops the host', async () => {
+    const aboutTheRepo: [string, Record<string, string>, string][] = [
+      ['blocked', { 'x-ratelimit-remaining': '4999' }, '{"message":"Repository access blocked"}'],
+      [
+        'DMCA',
+        { 'x-ratelimit-remaining': '4998' },
+        '{"message":"Repository access blocked","block":{"reason":"dmca"}}',
+      ],
+      ['private', {}, '{"message":"Resource not accessible by personal access token"}'],
+      ['SSO', {}, '{"message":"Resource protected by organization SAML enforcement."}'],
+    ];
+    for (const [kind, headers, body] of aboutTheRepo) {
+      resetGithubProcessState();
+      const { guard, state } = memoryGuard();
+      const h = makeCtx({ source, routes: [route(API, reply(body, 403, headers))] });
+      h.ctx.githubGuard = guard;
+      const err = await failure(request(h.ctx, API));
+      expect(err, kind).toMatchObject({ code: 'http', status: 403 });
+      expect(state.recorded, kind).toEqual([403]);
+      expect(state.stops.size, kind).toBe(0);
+      // The next request to the same host is sent, with and without the shared guard.
+      const next = makeCtx({ source, routes: [route(API, reply('{}'))] });
+      next.ctx.githubGuard = guard;
+      expect((await request(next.ctx, API)).text, kind).toBe('{}');
+      const bare = makeCtx({ source, routes: [route(API, reply('{}'))] });
+      expect((await request(bare.ctx, API)).text, kind).toBe('{}');
+    }
+    const rateLimit: [string, Record<string, string>, string][] = [
+      ['remaining 0', { 'x-ratelimit-remaining': '0' }, '{"message":"Forbidden"}'],
+      ['Retry-After', { 'retry-after': '120' }, '{}'],
+      ['secondary limit', {}, '{"message":"You have exceeded a secondary rate limit."}'],
+      ['primary limit', {}, '{"message":"API rate limit exceeded for user ID 1."}'],
+    ];
+    for (const [kind, headers, body] of rateLimit) {
+      resetGithubProcessState();
+      const { guard, state } = memoryGuard();
+      const h = makeCtx({ source, routes: [route(API, reply(body, 403, headers))] });
+      h.ctx.githubGuard = guard;
+      const err = await failure(request(h.ctx, API));
+      expect(err, kind).toMatchObject({ code: 'github-budget', status: 403 });
+      expect(state.stops.get('api.github.com'), kind).toBe(MIDNIGHT);
+      const next = makeCtx({ source, routes: [route(API, reply('{}'))] });
+      expect((await failure(request(next.ctx, API))).code, kind).toBe('github-budget');
+      expect(next.requests, kind).toHaveLength(0);
+    }
   });
 
   // protects=AC14: a refused reservation (the 1,001st in an hour, or a stop) means the request is never sent;

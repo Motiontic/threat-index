@@ -40,13 +40,29 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
     expect(await requests()).toBe(GITHUB_HOURLY_CAP);
   });
 
-  // protects=AC14 on real SQL: a 403 writes the host's stop row and the NOT EXISTS clause refuses that host;
-  // a later, shorter stop does not replace it; another host keeps reserving (per-host rule, 17 Dec 2026);
-  // fails_when=the upsert shortens the stop, a reservation to that host passes while it is active, or the stop
-  // refuses another host; no_claim=http.ts behaviour (patterns tests).
-  it('a 403 stop refuses that host until midnight, is never shortened, and leaves other hosts open', async () => {
+  // protects=AC14 on real SQL: a rate-limit 403 writes the host's stop row and the NOT EXISTS clause refuses that
+  // host; a later, shorter stop does not replace it; another host keeps reserving (per-host rule, 17 Dec 2026); a
+  // 403 about one repo (not a rate limit) writes no stop row;
+  // fails_when=the upsert shortens the stop, a reservation to that host passes while it is active, the stop
+  // refuses another host, or a permission 403 stops the host; no_claim=http.ts behaviour (patterns tests).
+  it('a rate-limit 403 stop refuses that host until midnight, is never shortened, and leaves other hosts open', async () => {
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    const blocked = '{"message":"Repository access blocked"}';
+    expect(
+      await recordGithubResponse(
+        db,
+        403,
+        new Headers({ 'x-ratelimit-remaining': '4999' }),
+        NOW,
+        blocked,
+        API,
+      ),
+    ).toBeNull();
+    expect((await db.prepare('SELECT COUNT(*) AS n FROM github_host_stop').first<{ n: number }>())?.n).toBe(
+      0,
+    );
     expect(await reserveGithub(db, NOW, RAW)).toBe(true);
-    await recordGithubResponse(db, 403, new Headers(), NOW, undefined, RAW);
+    await recordGithubResponse(db, 403, new Headers({ 'x-ratelimit-remaining': '0' }), NOW, undefined, RAW);
     // A later, shorter stop on the same host (Retry-After 60 s) does not replace the day stop.
     await recordGithubResponse(
       db,
@@ -60,9 +76,9 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
       results: [{ host: RAW, until: MIDNIGHT, reason: `status 403 from ${RAW}` }],
     });
     expect(await reserveGithub(db, NOW, RAW)).toBe(false);
-    expect(await requests()).toBe(1);
-    expect(await reserveGithub(db, NOW, API)).toBe(true);
     expect(await requests()).toBe(2);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    expect(await requests()).toBe(3);
     expect(await reserveGithub(db, new Date(MIDNIGHT), RAW)).toBe(true);
   });
 

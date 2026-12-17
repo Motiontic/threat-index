@@ -1,5 +1,5 @@
 import type { GithubGuard } from '@ti/core/github-budget';
-import { resetGithubProcessState } from '@ti/patterns/http';
+import { githubProcessStop, resetGithubProcessState } from '@ti/patterns/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   pkt,
@@ -292,37 +292,80 @@ describe('fix-reach: GitHub', () => {
     expect(store.statusOf(LIB, FORCE_PUSHED)).toBeUndefined();
   });
 
-  it('a 403 about the repo (SSO, blocked) closes every commit of that repo, so it stops GitHub once', async () => {
+  for (const [kind, headers, body] of [
+    ['remaining 0', { 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '5000' }, { message: 'Forbidden' }],
+    ['Retry-After', { 'retry-after': '60' }, { message: 'Forbidden' }],
+    ['primary limit body', {}, { message: 'API rate limit exceeded for installation ID 1.' }],
+  ] as const) {
+    it(`a rate-limit 403 (${kind}) ends the tick, stops the host and leaves the row for later`, async () => {
+      const store = new MemoryStore([
+        { repo: LIB, ref: ON_MAIN },
+        { repo: LIB, ref: FORCE_PUSHED },
+      ]);
+      const { g, guard } = fakeGuard();
+      const out = await runFixReach(
+        store,
+        deps(
+          () =>
+            new Response(JSON.stringify(body), {
+              status: 403,
+              headers: { 'content-type': 'application/json', ...headers },
+            }),
+          guard,
+        ),
+      );
+      expect(out.checked).toBe(0);
+      expect(out.githubStopped).toMatch(/403/);
+      expect(g.recorded).toEqual([403]);
+      expect(store.statusOf(LIB, ON_MAIN)).toBeUndefined();
+      expect(githubProcessStop(NOW, 'api.github.com')).not.toBeNull();
+    });
+  }
+
+  it('a 403 about the repo (SSO, blocked, DMCA) closes every commit of that repo and the tick goes on', async () => {
     const SSO = 'https://github.com/acme/sso';
+    const DMCA = 'https://github.com/acme/dmca';
     const store = new MemoryStore([
       { repo: SSO, ref: ON_MAIN },
       { repo: SSO, ref: FORCE_PUSHED },
+      { repo: DMCA, ref: ON_MAIN },
       { repo: SSO, ref: MISSING },
       { repo: LIB, ref: ON_MAIN },
     ]);
     const calls: string[] = [];
     const answer = (url: string) => {
       calls.push(url);
-      return url.includes('/acme/sso/')
-        ? json({ message: 'Resource protected by organization SAML enforcement.' }, 403)
-        : json({ status: 'behind' });
+      if (url.includes('/acme/sso/'))
+        return json({ message: 'Resource protected by organization SAML enforcement.' }, 403);
+      if (url.includes('/acme/dmca/')) return json({ message: 'Repository access blocked', block: {} }, 403);
+      return json({ status: 'behind' });
     };
-    const out = await runFixReach(store, deps(answer, fakeGuard().guard));
-    expect(calls).toHaveLength(1);
-    expect(out.githubStopped).toMatch(/403/);
+    const { g, guard } = fakeGuard();
+    const out = await runFixReach(store, deps(answer, guard));
+    // One request per forbidden repo, then the tick goes on: GitHub is not stopped.
+    expect(calls).toEqual([
+      `https://api.github.com/repos/acme/sso/compare/HEAD...${ON_MAIN}?per_page=1`,
+      `https://api.github.com/repos/acme/dmca/compare/HEAD...${ON_MAIN}?per_page=1`,
+      `https://api.github.com/repos/acme/lib/compare/HEAD...${ON_MAIN}?per_page=1`,
+    ]);
+    expect(g.recorded).toEqual([403, 403, 200]);
+    expect(out.githubStopped).toBeUndefined();
+    expect(githubProcessStop(NOW, 'api.github.com')).toBeNull();
+    expect(store.statusOf(LIB, ON_MAIN)).toBe('default_branch');
     for (const ref of [ON_MAIN, FORCE_PUSHED, MISSING])
       expect(store.results.get(`${SSO} ${ref}`)).toMatchObject({
         status: 'error',
         attempts: REACH_MAX_ATTEMPTS,
       });
-    // The next day: only the other repo is asked about.
+    expect(store.results.get(`${DMCA} ${ON_MAIN}`)).toMatchObject({
+      status: 'error',
+      attempts: REACH_MAX_ATTEMPTS,
+    });
+    // Later: neither repo is asked about again.
     resetGithubProcessState();
     const later = new Date(NOW.getTime() + 2 * REACH_RETRY_MS);
     await runFixReach(store, { ...deps(answer, fakeGuard().guard), now: () => later });
-    expect(calls.slice(1)).toEqual([
-      `https://api.github.com/repos/acme/lib/compare/HEAD...${ON_MAIN}?per_page=1`,
-    ]);
-    expect(store.statusOf(LIB, ON_MAIN)).toBe('default_branch');
+    expect(calls).toHaveLength(3);
   });
 
   it('sends nothing to GitHub without a token, past the total cap, while paused, or in a busy hour', async () => {

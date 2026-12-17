@@ -10,12 +10,13 @@
  *     on from there. One check covers every advisory silver row naming the same (repo, commit). No row is started
  *     after REACH_TICK_MS, so the tick ends (and saves its spend) well inside the cron's wall time.
  *   - GitHub: every request goes through the patterns HTTP client with the shared GitHub guard (hourly cap across
- *     every Worker, per-host stops on 403/429, at most 2 in flight, stop all hosts when the token runs low). A
+ *     every Worker, per-host stops on 429 and rate-limit 403s, at most 2 in flight, stop all hosts when the token
+ *     runs low). A
  *     refused reservation or a stop ends the GitHub part of the tick; the row is left for later.
  *   - The total is capped at REACH_GITHUB_TOTAL_CAP GitHub requests (the owner's approval, about 8,000), kept in
  *     ti_control.fix_reach_spend, which can also pause the job. A 401 (a bad token) pauses it, so a broken token
- *     cannot use up the budget. A 403 ends the tick and its row is never asked again (see GithubStopped.forbidden);
- *     any other unexpected 4xx is that row's `error`.
+ *     cannot use up the budget. A 403 that is not a rate limit (a blocked, DMCA'd or private repo, SSO) closes every
+ *     commit of that repo and the tick goes on (see RepoForbidden); any other unexpected 4xx is that row's `error`.
  *
  * How one commit is checked:
  *   - github.com: `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1`, of which only `status` is used; at most
@@ -31,12 +32,7 @@
  *     (reachable 1, `exists`: protocol v2 does not say from which branch); `not our ref` means it does not. A server
  *     without v2, shallow and filter is `unsupported` (reachable NULL): asking it would mean a large download.
  */
-import {
-  GITHUB_HOURLY_CAP,
-  type GithubGuard,
-  isGithubUrl,
-  namesSecondaryRateLimit,
-} from '@ti/core/github-budget';
+import { GITHUB_HOURLY_CAP, type GithubGuard, isGithubUrl } from '@ti/core/github-budget';
 import { request } from '@ti/patterns/http';
 import type { PatternContext } from '@ti/patterns/types';
 import type { SourceConfig } from '@ti/sources/registry';
@@ -168,17 +164,18 @@ class GithubStopped extends Error {
     message: string,
     /** GitHub refused the token (401): the job pauses itself. */
     readonly badToken = false,
-    /**
-     * GitHub answered 403. The guard stops api.github.com for every source until UTC midnight on any 403 (rule 5 in
-     * docs/fix-commits.md), and a 403 can also mean that one repo is blocked or needs SSO: the row is never asked
-     * about again, nor is any other commit of that repo, so one such repo costs at most one day's stop. A 403 that is a
-     * rate limit (secondary limit, remaining 0, Retry-After) leaves the row for later.
-     */
-    readonly forbidden = false,
   ) {
     super(message);
   }
 }
+
+/**
+ * GitHub answered a 403 that is not a rate limit (the guard's `isRateLimit403`): the repo is blocked, taken down,
+ * private or behind SSO. It stops nothing (rule 5 in docs/fix-commits.md). Every commit of that repo is closed
+ * (`error`, final), so the repo is never asked about again, and the tick goes on with other repos. A rate-limit 403
+ * arrives as `github-budget` instead: it ends the tick and leaves the row for later.
+ */
+class RepoForbidden extends Error {}
 
 /** One tick: GitHub rows first, then the other hosts. Never throws for one row's failure. */
 export async function runFixReach(store: ReachStore, deps: ReachDeps): Promise<ReachSummary> {
@@ -244,7 +241,6 @@ async function githubPart(
   const guard = deps.githubGuard;
   let budget = left;
   let shareUsed = false;
-  let repoForbidden = false;
   // Every reservation the guard grants is one request sent; count those, and refuse once this tick's share is used.
   const counted: GithubGuard = {
     reserve: async (now, host) => {
@@ -260,20 +256,15 @@ async function githubPart(
       }
       return ok;
     },
-    record: (status, headers, now, body, host) => {
-      // A 403 that is not a rate limit is about the repo (blocked, SSO): see GithubStopped.forbidden.
-      repoForbidden =
-        status === 403 &&
-        !namesSecondaryRateLimit(body) &&
-        headers.get('x-ratelimit-remaining') !== '0' &&
-        !headers.has('retry-after');
-      return guard.record(status, headers, now, body, host);
-    },
+    record: (status, headers, now, body, host) => guard.record(status, headers, now, body, host),
   };
   // Each commit costs at least one request, three at most; take no more rows than could be checked.
   const rows = await store.todo('github', left, deps.now());
   const gh = new GithubChecker(deps, counted);
+  // Repos closed this tick after a 403: their other rows are closed with them (wholeRepo), so they are not asked.
+  const forbidden = new Set<string>();
   for (const row of rows) {
+    if (forbidden.has(row.repo)) continue;
     if (budget <= 0) {
       summary.githubStopped ??= 'tick share used';
       break;
@@ -286,12 +277,14 @@ async function githubPart(
       const status = await gh.check(row);
       await done({ ...row, status, method: 'github-compare' });
     } catch (err) {
+      if (err instanceof RepoForbidden) {
+        forbidden.add(row.repo);
+        await done({ ...row, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
+        continue;
+      }
       if (err instanceof GithubStopped) {
+        // A 429 or rate-limit 403 (or a refused reservation) leaves the row for later.
         summary.githubStopped = shareUsed ? 'tick share used' : err.message;
-        // A rate-limit 403 leaves the row for later; a 403 about the repo closes every commit of it, so one blocked
-        // repo costs at most one day's stop of GitHub.
-        if (err.forbidden && repoForbidden)
-          await done({ ...row, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
         if (err.badToken) {
           await store.pause(deps.now());
           deps.log('fix-reach: GitHub refused the token; job paused');
@@ -349,9 +342,10 @@ class GithubChecker {
     } catch (err) {
       const { code, status } = codeOf(err);
       if (code === 'github-budget' || code === 'rate-limited')
-        throw new GithubStopped((err as Error).message.slice(0, 200), false, status === 403);
+        throw new GithubStopped((err as Error).message.slice(0, 200));
       if (code === 'http' && status !== undefined) {
         if (status === 404 || status === 422 || REPO_GONE.has(status)) return { status, text: '' };
+        if (status === 403) throw new RepoForbidden('GitHub answered 403 for this repo');
         // A 401 is a bad token: every later request would fail the same way, so the job pauses. Any other 4xx is
         // this row's own problem: it becomes `error`, which is tried REACH_MAX_ATTEMPTS times at most.
         if (status === 401) throw new GithubStopped('GitHub answered 401', true);
@@ -378,7 +372,7 @@ class GithubChecker {
       this.headWorks = false;
       return second;
     } catch (err) {
-      if (err instanceof GithubStopped) throw err;
+      if (err instanceof GithubStopped || err instanceof RepoForbidden) throw err;
       if (ROW_ERRORS.has(codeOf(err).code ?? '')) return 'error';
       throw err;
     }
