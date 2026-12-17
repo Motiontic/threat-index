@@ -50,15 +50,16 @@ const CONTENT_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 /**
  * Tables a sandbox may page (read only), with their primary keys. Hard-coded: never taken from input.
  * `fix_refs` is read by `fix-commits-backfill` to compare with the rows it would send; `fix_commits` is not
- * listed (nothing in a sandbox needs it).
+ * listed (nothing in a sandbox needs it). `epss` is read by `epss-diff` only, to compare today's scores with the stored ones.
  */
-export const ROW_TABLES = ['vulns', 'advisories', 'signals', 'fix_refs'] as const;
+export const ROW_TABLES = ['vulns', 'advisories', 'signals', 'fix_refs', 'epss'] as const;
 type RowTable = (typeof ROW_TABLES)[number];
 const ROW_PKS: Record<RowTable, readonly string[]> = {
   vulns: ['key'],
   advisories: ['source', 'source_id'],
   signals: ['vuln_key', 'kind', 'source', 'ref'],
   fix_refs: ['source', 'source_id', 'repo', 'ref'],
+  epss: ['key'],
 };
 const MAX_ERROR_CHARS = 1000;
 const SEND_BATCH = 100;
@@ -703,6 +704,7 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
     // fix_refs is read only by the job that compares against it (S3, security review).
     if (table === 'fix_refs' && auth.kind !== 'fix-commits-backfill')
       return c.json({ error: 'not_allowed' }, 403);
+    if (table === 'epss' && auth.kind !== 'epss-diff') return c.json({ error: 'not_allowed' }, 403);
     const pk = ROW_PKS[table as RowTable];
     const limitText = c.req.query('limit');
     let limit = ROWS_DEFAULT_LIMIT;

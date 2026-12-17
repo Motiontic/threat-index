@@ -46,7 +46,7 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
   const day = utcDay(now);
   const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
   const db = env.DB_CONTROL;
-  const [perSource, latest, budgetRes, byStatus, recent, dead] = await db.batch([
+  const [perSource, latest, budgetRes, byStatus, recent, dead, jobsDone] = await db.batch([
     db
       .prepare(
         `SELECT source_id,
@@ -66,6 +66,10 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
     db.prepare(
       `SELECT id, source_id, finished_at, error FROM runs WHERE error LIKE 'dead-lettered%'
          ORDER BY COALESCE(finished_at, started_at) DESC LIMIT ${LIST_LIMIT}`,
+    ),
+    // A completed job is a success too (EPSS is loaded only by its daily job; see lib/source-runs.ts).
+    db.prepare(
+      "SELECT source_id, MAX(finished_at) AS done FROM jobs WHERE status = 'complete' AND source_id IS NOT NULL GROUP BY source_id",
     ),
   ]);
   const emailRow = await env.DB_USERS.prepare('SELECT sent FROM email_log WHERE day = ?1')
@@ -94,11 +98,20 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       }[]
     ).map((r) => [r.source_id, r]),
   );
+  const jobDone = new Map(
+    ((jobsDone?.results ?? []) as unknown as { source_id: string; done: string | null }[]).map((r) => [
+      r.source_id,
+      r.done,
+    ]),
+  );
   const sources: OpsReport['sources'] = SOURCES.map((s) => {
     const st = stats.get(s.id);
     const run = lastRuns.get(s.id);
     const ingest = canIngest(s.licence, overrides.get(s.id)?.ingest);
-    const lastSuccess = st?.last_success ?? null;
+    const fromRuns = st?.last_success ?? null;
+    const fromJobs = jobDone.get(s.id) ?? null;
+    const lastSuccess =
+      fromRuns && fromJobs ? (fromRuns >= fromJobs ? fromRuns : fromJobs) : (fromRuns ?? fromJobs);
     const late =
       ingest && (lastSuccess === null || now.getTime() - Date.parse(lastSuccess) > 2 * CADENCE_MS[s.cadence]);
     return {

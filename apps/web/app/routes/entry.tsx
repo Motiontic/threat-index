@@ -1,3 +1,4 @@
+import { formatEpss } from '@ti/core/epss';
 import { useEffect, useRef } from 'react';
 import { data, Link, redirect, useSearchParams } from 'react-router';
 import { errorText, useAccountFetcher } from '../components/account-bits';
@@ -190,7 +191,7 @@ export default function Entry({ loaderData }: Route.ComponentProps) {
           {entry.epss === undefined ? null : (
             <div>
               <dt className="label">EPSS</dt>
-              <dd>{`${(entry.epss * 100).toFixed(entry.epss >= 0.1 ? 0 : 1)}%`}</dd>
+              <dd>{formatEpss(entry.epss)}</dd>
             </div>
           )}
           {entry.published ? (
@@ -326,6 +327,7 @@ function EvidencePanel({ entry }: { entry: EntryFullView }) {
           ) : null}
         </div>
       ))}
+      {entry.ssvc ? <SsvcBlock ssvc={entry.ssvc} /> : null}
       {evidence.prediction ? (
         <div className="evidence-group panel" data-group="prediction">
           <h3>Prediction</h3>
@@ -334,11 +336,100 @@ function EvidencePanel({ entry }: { entry: EntryFullView }) {
           </p>
           <p>
             Probability of exploitation in the next 30 days:{' '}
-            <strong>{`${(evidence.prediction.epss * 100).toFixed(evidence.prediction.epss >= 0.1 ? 0 : 1)}%`}</strong>
+            <strong>{formatEpss(evidence.prediction.epss)}</strong>
           </p>
+          {entry.epssDetail ? <EpssDetail epss={entry.epssDetail} /> : null}
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Percentile, dates, model and the change over the shown window (SPEC epss-vulnrichment, part E). */
+function EpssDetail({ epss }: { epss: NonNullable<EntryFullView['epssDetail']> }) {
+  const first = epss.history[0];
+  const moved = first && first.day !== epss.scoreDate && formatEpss(first.score) !== formatEpss(epss.score);
+  return (
+    <>
+      <p>
+        Higher than {Math.floor(epss.percentile * 100)}% of scored CVEs. Score from{' '}
+        {formatDate(epss.scoreDate)}
+        {epss.asOf && epss.asOf !== epss.scoreDate
+          ? `, unchanged at this precision as of ${formatDate(epss.asOf)}`
+          : ''}
+        . Model <span className="mono">{epss.model}</span>.
+      </p>
+      {moved && first ? (
+        <p>
+          {epss.score > first.score ? 'Up' : 'Down'} from {formatEpss(first.score)} on {formatDate(first.day)}
+          .
+        </p>
+      ) : null}
+      {epss.history.length > 1 ? (
+        <details>
+          <summary>Recent EPSS values</summary>
+          <ul>
+            {epss.history.map((p) => (
+              <li key={p.day}>
+                {formatDate(p.day)}: {formatEpss(p.score)} (percentile {Math.floor(p.percentile * 100)})
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+const SSVC_TEXT: Record<string, Record<string, string>> = {
+  exploitation: { none: 'None known', poc: 'Proof of concept public', active: 'Active exploitation' },
+  automatable: { yes: 'Yes', no: 'No' },
+  technicalImpact: { partial: 'Partial', total: 'Total' },
+};
+
+/** CISA's SSVC decision from its ADP container (Vulnrichment). */
+function SsvcBlock({ ssvc }: { ssvc: NonNullable<EntryFullView['ssvc']> }) {
+  const rows: [string, string | undefined][] = [
+    ['Exploitation', ssvc.exploitation ? SSVC_TEXT.exploitation?.[ssvc.exploitation] : undefined],
+    ['Automatable', ssvc.automatable ? SSVC_TEXT.automatable?.[ssvc.automatable] : undefined],
+    [
+      'Technical impact',
+      ssvc.technicalImpact ? SSVC_TEXT.technicalImpact?.[ssvc.technicalImpact] : undefined,
+    ],
+  ];
+  return (
+    <div className="evidence-group panel" data-group="ssvc">
+      <h3>CISA SSVC decision</h3>
+      <p className="muted">
+        CISA’s Vulnrichment call for this CVE{ssvc.version ? ` (SSVC ${ssvc.version})` : ''}, updated{' '}
+        {formatDate(ssvc.updated)}.
+      </p>
+      <dl>
+        {rows.map(([label, value]) =>
+          value ? (
+            <div key={label}>
+              <dt className="label">{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ) : null,
+        )}
+        {ssvc.cvss !== undefined ? (
+          <div>
+            <dt className="label">CISA-ADP CVSS</dt>
+            <dd>
+              {ssvc.cvss.toFixed(1)}
+              {ssvc.cvssVector ? <span className="mono muted"> {ssvc.cvssVector}</span> : null}
+            </dd>
+          </div>
+        ) : null}
+        {ssvc.kevAdded ? (
+          <div>
+            <dt className="label">KEV (per CISA-ADP)</dt>
+            <dd>Added {formatDate(ssvc.kevAdded)}</dd>
+          </div>
+        ) : null}
+      </dl>
+    </div>
   );
 }
 

@@ -53,8 +53,53 @@ export interface EntryChange {
   source?: string;
 }
 
+/** One EPSS value and the day FIRST scored it. */
+export interface EpssPoint {
+  day: string; // YYYY-MM-DD
+  score: number;
+  percentile: number;
+  model: string;
+}
+
+/**
+ * EPSS (FIRST) for one CVE. MTI stores a new value only when the shown score or the percentile (by 0.01) moves,
+ * so `scoreDate` is when the shown value was last set and `asOf` is the newest FIRST file checked against it.
+ */
+export interface EntryEpss {
+  score: number;
+  percentile: number;
+  model: string;
+  scoreDate: string; // YYYY-MM-DD
+  asOf?: string; // YYYY-MM-DD
+  /** Values in the last EPSS_HISTORY_DAYS days, oldest first, ending with the current one; plus the value before. */
+  history: EpssPoint[];
+}
+
+/** CISA's ADP container (Vulnrichment): its SSVC decision and its own KEV flag, CVSS and CWE. */
+export interface EntrySsvc {
+  exploitation?: string; // none | poc | active
+  automatable?: string; // no | yes
+  technicalImpact?: string; // partial | total
+  version?: string;
+  decidedAt?: string;
+  kevAdded?: string;
+  cvss?: number;
+  cvssVersion?: string;
+  cvssVector?: string;
+  cwe: string[];
+  /** CISA-ADP providerMetadata.dateUpdated */
+  updated: string;
+  fetchedAt: string;
+}
+
+export const EPSS_HISTORY_DAYS = 90;
+
 export interface EntryFull extends EntryPreview {
   cwe: string[];
+  /** Present when MTI holds an EPSS score and the source is shown. */
+  epssDetail?: EntryEpss;
+  /** Present when CISA has an ADP container for this CVE and the source is shown. */
+  ssvc?: EntrySsvc;
   advisories: EntryAdvisory[];
   signals: EntrySignal[];
   changes: EntryChange[];

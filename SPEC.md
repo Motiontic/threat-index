@@ -40,7 +40,7 @@ CREATE TABLE epss (            -- one row per CVE in FIRST's file: the current s
   modified TEXT NOT NULL,      -- FIRST score_date (ISO) of the file the stored value came from; newer wins
   fetched_at TEXT NOT NULL, job_id TEXT NOT NULL
 ) WITHOUT ROWID;
-CREATE TABLE epss_history (    -- change points: one row each time the visible value moved
+CREATE TABLE epss_history (    -- replaced values: written when a stored value is replaced, under the day it was scored
   key TEXT NOT NULL, day TEXT NOT NULL,
   epss REAL NOT NULL, pct REAL NOT NULL, model TEXT NOT NULL,
   PRIMARY KEY (key, day)
@@ -52,22 +52,29 @@ CREATE TABLE epss_days (       -- one row per loaded file: freshness and complet
 ) WITHOUT ROWID;
 ```
 
-**The write rule (cheapest history that is still useful).** A CVE's `epss` row and a new `epss_history` row are
-written only when, compared with the **stored** row, the score changes at the precision MTI shows it (whole
+**The write rule (cheapest history that is still useful).** A CVE's `epss` row is rewritten only when, compared
+with the **stored** row, the score changes at the precision MTI shows it (whole
 percent at or above 10%, tenth of a percent below), or the percentile moves by at least 0.01, or the model
 changes, or the CVE is new. Comparing with the stored row, not yesterday's file, means slow drift is never
-lost: the stored value is always within display precision of FIRST's latest file. `epss_days` records the
-day every CVE was last checked, so the page says "as of <day>" even for rows whose value has not moved.
+lost: the stored value is always within display precision of FIRST's latest file. The value it replaces goes to
+`epss_history` under the day that value was scored, so `epss_history` plus `epss` is the full series of shown
+values and the first fill writes no history at all. `epss_days` records the day every CVE was last checked, so the
+page says "as of <day>" even for rows whose value has not moved. A CVE missing from today's file loses its current
+row (its history stays), unless more than 1% are missing, which looks like a cut-short file.
 
-Measured churn (FIRST files, script in PROOF): 2026-12-15 → 2026-12-16, 3,839 of 427,306 CVEs moved by the rule
-and 1,077 were new, so a steady day writes about 4,900 `epss` + 4,900 `epss_history` rows (about 0.6% of the
-1,600,000 daily D1 budget). Writing every CVE daily would cost 428,382 rows a day (27%); a full daily snapshot
-history would add the same again. Full-precision daily history stays in the R2 lake (already written) and is
-reachable through the `epss-history` deep query.
+Measured with the job's own code over FIRST's files for 2026-12-02 … 2026-12-16 (`scripts/measure-epss-cost.test.ts`):
+a steady day replaces 1,707 to 4,070 values (about 2× that in rows with the new current rows and new CVEs, so
+about 4,000 to 9,000 rows, under 0.6% of the 1,600,000 daily D1 budget). Upstream re-scores some days: 2026-12-11
+and 2026-12-15 replaced 14,282 and 13,086, and 2026-11-25 and 2026-12-01 replaced 285,484 and 287,894 (about
+575,000 rows each, 36% of one day's budget, twice in the month measured). Writing every CVE daily would cost
+428,382 rows every day (27%), and a daily snapshot history the same again. Full-precision daily history stays in
+the R2 lake (already written) and is reachable through the `epss-history` deep query.
 
-**Backfill.** On its first run (the `epss` table is empty) the job also reads FIRST's dated files for the 30
-days before today and builds the change points in order, so history starts 30 days back. Cost is measured in
-PROOF; it runs once, on the steady meter (counted, not blocked).
+**Backfill.** On its first run (the `epss` table is empty) the job also reads FIRST's dated files for the 14
+days before today and applies them in order, so history starts 14 days back. Measured cost for a first run on
+2026-12-16: 428,382 `epss` + 58,393 `epss_history` + 1 `epss_days` = 486,776 rows (30% of one day's budget), once,
+on the steady meter (counted, not blocked). A 30-day window was measured too: 1,110,903 rows (69%), because two
+upstream re-scoring days fell inside it, so 14 days was chosen.
 
 ### B. EPSS job (`e2b/jobs/src/jobs/epss-diff.ts`)
 
@@ -87,8 +94,8 @@ PROOF; it runs once, on the steady meter (counted, not blocked).
 
 ### D. CISA Vulnrichment (own pull, new table)
 
-- `cisa-vulnrichment` gets `pull.git`: `cisagov/vulnrichment`, include `*/*/CVE-*.json`, caps 400,000 files and
-  2 GiB, and a new parser `vulnrichment`. Pattern `git`, cadence stays `with-cve-list` (the 3-hourly tick, the
+- `cisa-vulnrichment` gets `pull.git`: `cisagov/vulnrichment` (branch `develop`), include `*/*/CVE-*.json`, caps
+  400,000 files and 5 GiB, and a new parser `vulnrichment`. Pattern `git`, cadence stays `with-cve-list` (the 3-hourly tick, the
   same as CVE List). The first load is an E2B `first-load` job; later runs read the commit diff.
 - The parser emits, from the `CISA-ADP` container only: the same signal and CVSS/CWE records `cve-json5` emits
   today (shared code, so both paths write identical rows and the keys deduplicate), plus one new
@@ -113,8 +120,10 @@ CREATE TABLE vulnrichment (
 
 ### E. Priority, API, MCP, web
 
-- `rankPriority` input gains `ssvcExploitation`: `active` → `fix_now`, `poc` → `fix_soon`. EPSS comes from the
-  `epss` table (`packages-lookup` selects it by subquery instead of `vulns.epss`).
+- Package-check priority (`rankPriority`, unchanged rules): the `vulnrichment` row's SSVC Exploitation counts as
+  `exploited_wild` (`active` → `fix_now`) or `poc` (`poc` → `fix_soon`) for every CVE, hot or cold, while the
+  source is shown; EPSS comes from the `epss` table (`packages-lookup` reads both by key), with `vulns.epss` as a
+  legacy fallback (always NULL in loaded data).
 - `EntryPreview.epss` keeps its meaning (from the `epss` table). New optional fields on `EntryFull`:
   `epssDetail { score, percentile, model, scoreDate, asOf, history[] }` (change points in the last 90 days,
   plus the one before) and `ssvc { exploitation, automatable, technicalImpact, version, decidedAt, kevAdded,
@@ -144,7 +153,7 @@ is CC0 (repo LICENSE); its credit text stays.
 
 - Fixing `cve-list`'s GitHub 429s (another lane). Vulnrichment's own pull shares the same GitHub guard.
 - Dropping the unused `vulns.epss*` columns (an applied migration; left NULL and documented).
-- Pruning `epss_history` (about 150,000 rows a month at the measured churn).
+- Pruning `epss_history` (measured: about 650,000 rows in the month to 2026-12-16, mostly two re-scoring days).
 
 ## Rollback
 

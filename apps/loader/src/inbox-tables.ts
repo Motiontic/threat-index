@@ -7,6 +7,10 @@
  */
 export const INBOX_TABLES: ReadonlySet<string> = new Set([
   'vulns',
+  'epss',
+  'epss_history',
+  'epss_days',
+  'vulnrichment',
   'advisories',
   'signals',
   'changes',

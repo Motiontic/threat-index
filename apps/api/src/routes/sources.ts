@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { cachedPublic, guarded } from '../lib/cache';
 import type { AppEnv } from '../lib/env';
 import { displayFor, type ReadEnv } from '../lib/preview';
+import { readRunState } from '../lib/source-runs';
 
 const route = new Hono<AppEnv>();
 
@@ -14,21 +15,13 @@ route.get('/v1/sources', (c) =>
   guarded(c, 'GET /v1/sources', () =>
     cachedPublic(c, SOURCES_TTL, '/v1/sources', async () => {
       const env = c.env as ReadEnv;
-      const [display, success, latest] = await Promise.all([
+      const [display, state] = await Promise.all([
         displayFor(
           env.SETTINGS,
           SOURCES.map((s) => s.id),
         ),
-        env.DB_CONTROL.prepare(
-          "SELECT source_id, MAX(finished_at) AS last_success FROM runs WHERE status IN ('ok','unchanged') GROUP BY source_id",
-        ).all<{ source_id: string; last_success: string | null }>(),
-        // Bare columns with MAX() take the values of the row holding the maximum.
-        env.DB_CONTROL.prepare(
-          'SELECT source_id, status, MAX(started_at) AS started FROM runs GROUP BY source_id',
-        ).all<{ source_id: string; status: string }>(),
+        readRunState(env.DB_CONTROL),
       ]);
-      const lastSuccess = new Map(success.results.map((r) => [r.source_id, r.last_success]));
-      const lastStatus = new Map(latest.results.map((r) => [r.source_id, r.status]));
       const sources: SourceStatus[] = SOURCES.map((s) => {
         const out: SourceStatus = {
           id: s.id,
@@ -40,10 +33,9 @@ route.get('/v1/sources', (c) =>
           display: display.get(s.id) ?? 'hidden',
           credit: s.credit,
         };
-        const ok = lastSuccess.get(s.id);
-        if (ok) out.lastSuccess = ok;
-        const status = lastStatus.get(s.id);
-        if (status) out.lastRunStatus = status;
+        const st = state.get(s.id);
+        if (st?.lastSuccess) out.lastSuccess = st.lastSuccess;
+        if (st?.lastRunStatus) out.lastRunStatus = st.lastRunStatus;
         return out;
       });
       const body: SourcesResponse = { sources };

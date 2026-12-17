@@ -20,6 +20,10 @@ import { rankPriority } from '@ti/core/packages';
 import { creditsFor } from './credits';
 import type { CheckEntry } from './packages-input';
 import type { AffectedRecordRow, HotVulnRow, PackageData } from './packages-lookup';
+
+const EPSS_SOURCE = 'epss';
+const ADP_SOURCE = 'cisa-vulnrichment';
+
 import {
   DEFAULT_RULES,
   type FixChoice,
@@ -165,12 +169,22 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
       const vuln: HotVulnRow | undefined = data.vulns.get(key);
       const sig = (data.signals.get(key) ?? []).filter((s) => visible(s.source));
       const has = (kind: string) => sig.some((s) => s.kind === kind);
+      // EPSS and CISA's SSVC Exploitation come from their own tables, hot or cold, each only while its source
+      // is visible (SPEC epss-vulnrichment, part E). vulns.epss is the legacy fallback.
+      const risk = data.risk?.get(key);
+      const ssvc = risk?.exploitation && visible(ADP_SOURCE) ? risk.exploitation : null;
+      const epss =
+        risk?.epss !== null && risk?.epss !== undefined
+          ? visible(EPSS_SOURCE)
+            ? risk.epss
+            : null
+          : (vuln?.epss ?? null);
       const flags = {
         malicious: g.records.some((r) => r.rows.some((row) => isMaliciousRow(row, vuln?.kind))),
-        exploited_wild: Boolean(vuln?.kev_added) || has('exploited_wild'),
+        exploited_wild: Boolean(vuln?.kev_added) || has('exploited_wild') || ssvc === 'active',
         ransomware: vuln?.ransomware === 1 || has('ransomware'),
         public_exploit: vuln?.exploit_public === 1 || has('public_exploit'),
-        poc: has('poc'),
+        poc: has('poc') || ssvc === 'poc',
       } satisfies Record<MatchSignal, boolean>;
       const signals = (Object.keys(flags) as MatchSignal[]).filter((k) => flags[k]);
 
@@ -195,7 +209,7 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
               malicious: flags.malicious,
               publicExploit: flags.public_exploit,
               poc: flags.poc,
-              epss: vuln?.epss ?? null,
+              epss,
               cvss: rankCvss,
               severityLabel: labels[0] ?? null,
             });
@@ -216,9 +230,14 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
       const url = vuln
         ? `${origin}/e/${encodeURIComponent(key)}`
         : (httpsUrl ?? `${origin}/search?q=${encodeURIComponent(key)}`);
-      const sources = [...new Set([...g.records.map((r) => r.source), ...sig.map((s) => s.source)])].sort(
-        cmp,
-      );
+      const sources = [
+        ...new Set([
+          ...g.records.map((r) => r.source),
+          ...sig.map((s) => s.source),
+          ...(ssvc ? [ADP_SOURCE] : []),
+          ...(risk?.epss != null && epss !== null ? [EPSS_SOURCE] : []),
+        ]),
+      ].sort(cmp);
       for (const s of sources) usedSources.add(s);
       if (rejectedOn !== undefined) usedSources.add('cve-list');
       if (vuln && cvssVisible !== null) for (const id of cvssCandidates(vuln)) usedSources.add(id);
@@ -230,7 +249,7 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
         fixedIn: fix?.value ?? null,
         signals,
         cvss: cvssVisible,
-        epss: vuln?.epss ?? null,
+        epss,
         url,
         sources,
         hasEntry: vuln !== undefined,

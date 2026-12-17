@@ -149,7 +149,8 @@ describe('epss-diff', () => {
     const { api, logs } = await runOnce();
     expect(api.puts).toContain('lake/epss/epss/2026/part-2026-11-22.ndjson.gz');
     expect(api.puts.at(-1)).toBe(inboxManifestKey(JOB_ID));
-    const rows = lines(api.store.get(inboxChunkKey(JOB_ID, 0)));
+    // Since epss-vulnrichment the inbox also carries `epss` and `epss_days` rows; this test is about `changes`.
+    const rows = lines(api.store.get(inboxChunkKey(JOB_ID, 0))).filter((r) => r.table === 'changes');
     expect(rows.map((r) => r.row.entity_key)).toEqual(['CVE-2024-0001', 'CVE-2024-0002', 'CVE-2024-0007']);
     expect(rows[0]).toMatchObject({
       table: 'changes',
@@ -158,17 +159,22 @@ describe('epss-diff', () => {
     });
     expect(logs.some((l) => l.msg === 'lake part written' && l.extra?.format === 'ndjson.gz')).toBe(true);
     const again = (await runOnce()).api;
-    expect(lines(again.store.get(inboxChunkKey(JOB_ID, 0))).map((r) => r.row.id)).toEqual(
-      rows.map((r) => r.row.id),
-    );
+    expect(
+      lines(again.store.get(inboxChunkKey(JOB_ID, 0)))
+        .filter((r) => r.table === 'changes')
+        .map((r) => r.row.id),
+    ).toEqual(rows.map((r) => r.row.id));
   });
 
-  it('finds no previous day and writes an empty manifest', async () => {
+  it('finds no previous day and sends no changes', async () => {
     const api = fakeApi({ vulns: hotVulns(['CVE-2024-0001']) });
     const { ctx, logs } = fakeCtx(api);
     await epssDiff(job({ kind: 'epss-diff', sourceId: 'epss' }), ctx, { ...noDuckdb, fetch: epssFetch() });
     expect(logs.some((l) => l.msg === 'no previous day')).toBe(true);
-    expect(JSON.parse(text(api.store.get(inboxManifestKey(JOB_ID)))).chunks).toEqual([]);
+    // Since epss-vulnrichment the inbox carries the day's scores, so it is no longer empty; no change rows.
+    const chunks = JSON.parse(text(api.store.get(inboxManifestKey(JOB_ID)))).chunks as unknown[];
+    const all = chunks.flatMap((_, n) => lines(api.store.get(inboxChunkKey(JOB_ID, n))));
+    expect(all.filter((r) => r.table === 'changes')).toEqual([]);
   });
 
   it('fails when more than 1% of rows are bad, and without sourceId epss', async () => {

@@ -166,9 +166,30 @@ export interface ParseResult<T> {
   unknownFields: string[];
 }
 
+/**
+ * CISA's ADP container (Vulnrichment) for one CVE: one `vulnrichment` row, written for every CVE, hot or cold.
+ * SSVC values are lower case and only from the known sets in `@ti/core/ssvc`.
+ */
+export interface VulnrichmentRecord {
+  vulnKey: string; // CVE ID
+  source: string; // 'cisa-vulnrichment'
+  adpUpdated: string; // ISO; the CISA-ADP container's providerMetadata.dateUpdated
+  exploitation?: string;
+  automatable?: string;
+  technicalImpact?: string;
+  ssvcVersion?: string;
+  ssvcAt?: string; // ISO; the SSVC decision's timestamp
+  kevAdded?: string; // YYYY-MM-DD; the ADP `kev` metric's dateAdded
+  cvss?: number;
+  cvssVersion?: string;
+  cvssVector?: string;
+  cwe: string[];
+}
+
 /** Anything a parser can emit. Each record names the source it came from. */
 export type ParsedRecord =
   | VulnRecord
+  | VulnrichmentRecord
   | AdvisoryRecord
   | SignalRecord
   | NoticeRecord

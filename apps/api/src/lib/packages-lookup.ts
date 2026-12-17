@@ -42,6 +42,12 @@ export interface HotVulnRow {
   ransomware: number;
   exploit_public: number;
 }
+/** EPSS and CISA's SSVC Exploitation for a key, hot or cold (vulns 0004). */
+export interface RiskLookupRow {
+  key: string;
+  epss: number | null;
+  exploitation: string | null;
+}
 export interface SignalLookupRow {
   vuln_key: string;
   kind: string;
@@ -51,6 +57,8 @@ export interface PackageData {
   rows: AffectedRecordRow[];
   vulns: Map<string, HotVulnRow>;
   signals: Map<string, SignalLookupRow[]>;
+  /** Keys with an `epss` or `vulnrichment` row. */
+  risk: Map<string, RiskLookupRow>;
   display: DisplayMap;
   /**
    * Match keys cve.org rejected (a stored `cve-list` advisory with status 'rejected'), with its `modified`:
@@ -68,6 +76,9 @@ WHERE a.ecosystem = ?1 AND a.name IN (SELECT value FROM json_each(?2)) AND p.sta
 export const REJECTED_SQL = `SELECT source_id, modified FROM advisories WHERE source = 'cve-list' AND status = 'rejected' AND source_id IN (SELECT value FROM json_each(?1))`;
 export const VULNS_SQL = `SELECT key, kind, title, cvss, cvss_source, cvss_from, sources, epss, kev_added, ransomware, exploit_public
 FROM vulns WHERE key IN (SELECT value FROM json_each(?1))`;
+export const RISK_SQL = `SELECT k.value AS key, e.epss AS epss, v.exploitation AS exploitation
+FROM json_each(?1) k LEFT JOIN epss e ON e.key = k.value LEFT JOIN vulnrichment v ON v.key = k.value
+WHERE e.key IS NOT NULL OR v.key IS NOT NULL`;
 export const SIGNALS_SQL = `SELECT vuln_key, kind, source FROM signals
 WHERE vuln_key IN (SELECT value FROM json_each(?1))
   AND kind IN ('exploited_wild','public_exploit','poc','ransomware')`;
@@ -98,10 +109,14 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
   // Signal and CVSS sources aren't known until the reads below return, so the licence read covers every
   // source MTI knows: one bulk KV get, run at the same time as the two batches.
   const sourceIds = [...new Set([...rows.map((r) => r.source), ...SOURCE_BY_ID.keys()])];
-  const [vulnRows, signalRows, rejectedRows, display] = await Promise.all([
+  const [vulnRows, riskRows, signalRows, rejectedRows, display] = await Promise.all([
     batchRows<HotVulnRow>(
       env.DB_VULNS,
       keyChunks.map((c) => env.DB_VULNS.prepare(VULNS_SQL).bind(JSON.stringify(c))),
+    ),
+    batchRows<RiskLookupRow>(
+      env.DB_VULNS,
+      keyChunks.map((c) => env.DB_VULNS.prepare(RISK_SQL).bind(JSON.stringify(c))),
     ),
     batchRows<SignalLookupRow>(
       env.DB_SIGNALS,
@@ -122,5 +137,6 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
     else signals.set(s.vuln_key, [s]);
   }
   const rejected = new Map(rejectedRows.map((r) => [r.source_id, r.modified]));
-  return { rows, vulns, signals, display, rejected };
+  const risk = new Map(riskRows.map((r) => [r.key, r]));
+  return { rows, vulns, signals, risk, display, rejected };
 }

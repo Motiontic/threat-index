@@ -72,8 +72,10 @@ export async function dueSources(
   const firstRunTick = cron === FIRST_RUN_CRON;
   // On the 3-hourly tick a source that can be fetched (it has a pull config) is also a candidate whatever
   // its cadence; the success check below keeps it out once it has had a first success.
+  // A source loaded by a daily job never gets a step: it would only be skipped.
   const candidates = SOURCES.filter(
-    (s) => cadences.includes(s.cadence) || (firstRunTick && s.pull !== undefined),
+    (s) =>
+      s.loadedBy === undefined && (cadences.includes(s.cadence) || (firstRunTick && s.pull !== undefined)),
   );
   if (candidates.length === 0) return [];
 
