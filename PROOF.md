@@ -125,13 +125,14 @@ How fix-reach uses this:
 - A repo 403 used to end the tick, after the guard had stopped GitHub for the day. Now it closes every commit of
   that repo (final `error`, never asked again) and goes on with the next repo.
 - A repo is closed only once a later answer shows the token still works, or at the end of the tick.
-- Three 403s in a row, about different repos with nothing else between, look like the token or account being
-  refused (a suspended account, an edge block). Then nothing is closed and the job pauses, as it does on a 401.
+- 403s for three different owners' repos, with no normal GitHub answer between, look like the token or account
+  being refused (a suspended account, an edge block). Then nothing is closed and the job pauses, as it does on a
+  401. One owner's repos (an org with SSO, a takedown) sit next to each other in repo order and do not count twice.
 - A 429 or a rate-limit 403 still ends the tick and leaves the row for later.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,221 tests passed and 3 skipped.
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,222 tests passed and 3 skipped.
 - New and changed tests:
   - `packages/core/src/github-budget.test.ts`: every 403 kind through `isRateLimit403`, `githubStopFor` and
     `recordGithubResponse` on the fake D1.
@@ -173,6 +174,10 @@ A fresh-context reviewer read the diff, SPEC and PROOF, and ran the pure unit te
   - fix-reach holds a closed repo until a later answer shows the token still works.
   - After `REACH_FORBIDDEN_STREAK` (3) 403s in a row it closes nothing and pauses.
   - New tests cover this in core and fix-reach.
+- **Round 2, important, fixed.** Repos come in repo order, so three blocked repos of one owner would pause the job
+  again after every unpause. The streak now counts different owners. Only an answer that is not a refusal or a 5xx
+  resets it or closes held repos, so an `unsupported` row or a timeout no longer counts as proof that the token
+  works (round-2 nit, fixed). There is a new test for one owner's adjacent blocked repos.
 - **Nit, fixed.** Comments in `errors.ts`, `types.ts` and `step.ts` still said any 403 stops a host.
 - **Nit, closed as intended.** In a dry run against a round-1 state, `counts.pass` shows the new round's `hot`. The
   dry run counts the walk that the next real run would do, so that is the right pass to show. A dry run writes no

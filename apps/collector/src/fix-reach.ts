@@ -63,7 +63,7 @@ const COMPARE_MAX_BYTES = 256 * 1024;
 export const REACH_TICK_MS = 8 * 60_000;
 /** A commit whose check failed this many times is not tried again (it stays `error`, reachable NULL). */
 export const REACH_MAX_ATTEMPTS = 3;
-/** This many 403s in a row, about different repos with no other answer between, pause the job (token refused). */
+/** 403s for this many owners' repos, with no normal GitHub answer between, pause the job (token refused). */
 export const REACH_FORBIDDEN_STREAK = 3;
 /** GitHub answers that mean the repo cannot be read at all: empty (409), gone (410), blocked (451). */
 const REPO_GONE = new Set([409, 410, 451]);
@@ -244,6 +244,7 @@ async function githubPart(
   const guard = deps.githubGuard;
   let budget = left;
   let shareUsed = false;
+  let tokenWorks = false;
   // Every reservation the guard grants is one request sent; count those, and refuse once this tick's share is used.
   const counted: GithubGuard = {
     reserve: async (now, host) => {
@@ -259,7 +260,11 @@ async function githubPart(
       }
       return ok;
     },
-    record: (status, headers, now, body, host) => guard.record(status, headers, now, body, host),
+    record: (status, headers, now, body, host) => {
+      // Any answer that is not a refusal or a server error shows the token still works (see `held` below).
+      if (status < 500 && status !== 401 && status !== 403 && status !== 429) tokenWorks = true;
+      return guard.record(status, headers, now, body, host);
+    },
   };
   // Each commit costs at least one request, three at most; take no more rows than could be checked.
   const rows = await store.todo('github', left, deps.now());
@@ -267,10 +272,12 @@ async function githubPart(
   // Repos closed this tick after a 403: their other rows are closed with them (wholeRepo), so they are not asked.
   const forbidden = new Set<string>();
   // A 403 about one repo closes the repo, but only once GitHub has answered normally after it, or at the end of the
-  // tick: a run of REACH_FORBIDDEN_STREAK 403s with nothing else between is the token or account being refused
-  // (suspended, locked out, an edge block), not repos, so nothing is closed and the job pauses (review, PR #91).
+  // tick. 403s from REACH_FORBIDDEN_STREAK different owners with no normal answer between are the token or account
+  // being refused (suspended, locked out, an edge block), not repos: nothing is closed and the job pauses (review,
+  // PR #91). Owners, not repos, because rows come in repo order and one owner's repos (an org with SSO, a takedown of
+  // several repos) sit next to each other: counting them would pause the job again after every unpause.
   let held: ReachTodo[] = [];
-  let streak = 0;
+  const streak = new Set<string>();
   const closeHeld = async () => {
     for (const r of held)
       await done({ ...r, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
@@ -287,19 +294,25 @@ async function githubPart(
       break;
     }
     try {
+      tokenWorks = false;
       const status = await gh.check(row);
-      streak = 0;
-      await closeHeld();
+      if (tokenWorks) {
+        streak.clear();
+        await closeHeld();
+      }
       await done({ ...row, status, method: 'github-compare' });
     } catch (err) {
       if (err instanceof RepoForbidden) {
         forbidden.add(row.repo);
         held.push(row);
-        if (++streak >= REACH_FORBIDDEN_STREAK) {
+        streak.add(row.repo.split('/')[3] ?? row.repo);
+        if (streak.size >= REACH_FORBIDDEN_STREAK) {
           held = [];
-          summary.githubStopped = `${streak} repos answered 403 in a row: the token looks refused`;
+          summary.githubStopped = `${streak.size} owners' repos answered 403 in a row: the token looks refused`;
           await store.pause(deps.now());
-          deps.log('fix-reach: GitHub answered 403 for several repos in a row; job paused', { streak });
+          deps.log('fix-reach: GitHub answered 403 for several owners in a row; job paused', {
+            owners: streak.size,
+          });
           return;
         }
         continue;

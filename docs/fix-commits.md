@@ -123,8 +123,8 @@ fork-only commit, and guard (b) fails closed.
   `GET /repos/{owner}/{repo}`. 409, 410 and 451 (empty, gone, blocked) are `repo_missing`. A 401 (bad token)
   pauses the job. A 429 or a rate-limit 403 stops `api.github.com` for every source until midnight (rule 5) and ends
   the tick; the row waits. Any other 403 is about the repo (blocked, DMCA, private, SSO): it stops nothing, every
-  commit of that repo is saved as `error` and never asked again, and the tick goes on. Three such 403s in a row,
-  with no other answer between, look like the token or account being refused: nothing is closed and the job pauses. Any other
+  commit of that repo is saved as `error` and never asked again, and the tick goes on. 403s for three different owners' repos with no normal answer between look like the token or
+  account being refused: nothing is closed and the job pauses. Any other
   unexpected 4xx is that row's `error`. Every request goes through the GitHub guard (rule 4 below:
   the hourly cap, per-host stops, at most 2 in flight). The job also stops for the hour once the hour has used
   3,000 of the 4,000, takes at most 150 GitHub requests per tick, and stops for good at 8,000 in all (the owner's

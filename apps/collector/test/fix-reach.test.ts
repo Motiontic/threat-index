@@ -373,7 +373,7 @@ describe('fix-reach: GitHub', () => {
     // protects=review of PR #91: a 403 that refuses the whole token (suspended account, login lockout, edge block)
     // must not close every repo it meets; fails_when=repos are closed for good, or the job keeps asking GitHub;
     // no_claim=GitHub's wording for such a 403 (the guard stops on the ones it names, github-budget tests).
-    const repos = ['one', 'two', 'three', 'four'].map((r) => `https://github.com/acme/${r}`);
+    const repos = ['one', 'two', 'three', 'four'].map((o) => `https://github.com/${o}/lib`);
     const store = new MemoryStore(repos.map((repo) => ({ repo, ref: ON_MAIN })));
     const calls: string[] = [];
     const out = await runFixReach(
@@ -387,6 +387,34 @@ describe('fix-reach: GitHub', () => {
     expect(out.githubStopped).toMatch(/403 in a row/);
     expect(store.results.size).toBe(0);
     expect((await store.spend()).paused).toBe(true);
+  });
+
+  it("one owner's blocked repos side by side are closed, not a pause; a check with no GitHub answer keeps them held", async () => {
+    // protects=review round 2 of PR #91: repos come in repo order, so an org's blocked repos are adjacent; they must
+    // be closed rather than pause the job after every unpause; fails_when=three 403s from one owner pause the job,
+    // or a row that got no GitHub answer (unsupported) closes held repos; no_claim=the store's UPDATE (Workers test).
+    const blocked = ['a', 'b', 'c', 'd'].map((r) => `https://github.com/acme/${r}`);
+    const store = new MemoryStore([
+      ...blocked.map((repo) => ({ repo, ref: ON_MAIN })),
+      { repo: 'https://github.com/acme/e', ref: 'not-a-sha' },
+    ]);
+    const calls: string[] = [];
+    const out = await runFixReach(
+      store,
+      deps((url) => {
+        calls.push(url);
+        return json({ message: 'Repository access blocked' }, 403);
+      }, fakeGuard().guard),
+    );
+    expect(calls).toHaveLength(4);
+    expect((await store.spend()).paused).toBe(false);
+    expect(out.githubStopped).toBeUndefined();
+    expect(store.statusOf('https://github.com/acme/e', 'not-a-sha')).toBe('unsupported');
+    for (const repo of blocked)
+      expect(store.results.get(`${repo} ${ON_MAIN}`)).toMatchObject({
+        status: 'error',
+        attempts: REACH_MAX_ATTEMPTS,
+      });
   });
 
   it('sends nothing to GitHub without a token, past the total cap, while paused, or in a busy hour', async () => {
