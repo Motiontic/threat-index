@@ -169,7 +169,7 @@ output `$E/replay.txt`).
 
 ## Testing
 
-- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, itself on `main` `c1c10f7` after #89 and #86): 2,189 passed, 3 skipped, 0 failed.
+- `pnpm build` (laptop), on `main` `d77c08f` (after #89, #86 and #87): 2,189 passed, 3 skipped, 0 failed.
 - Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
   and all 6 steps passed (see "CI" below).
 
@@ -258,7 +258,7 @@ and writes `github_stop` again: clear its row if it holds a stale stop.
 
 ## Merge order
 
-This branch is rebased on PR #87 (`feat/broken-feeds`): merge #87 first, then this PR. The conflicts in
+PR #87 is merged (`d77c08f`); this branch's own commits are rebased on it. The conflicts in
 `packages/core/src/github-budget.ts` and `packages/patterns/src/http.ts` were resolved to this PR's design (per-host
 `reserve`/`record`, `githubHostOf`; #87's `hostOf` helper in `http.ts` is gone because the host now comes from
 `githubBefore`). In `github-budget.test.ts` both sides are kept: #87's "githubStopFor host" test and this PR's
