@@ -9,6 +9,7 @@ import {
   healthForAll,
   healthInputs,
   healthSince,
+  healthSourceOf,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -133,7 +134,7 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
     ).map((r) => [r.source_id, r]),
   );
   const health = healthForAll(
-    SOURCES.map((s) => ({ id: s.id, cadence: s.cadence, licence: s.licence, built: Boolean(s.pull) })),
+    SOURCES.map(healthSourceOf),
     healthInputs(
       (healthRuns?.results ?? []) as unknown as HealthRunRow[],
       (healthJobs?.results ?? []) as unknown as HealthJobRow[],

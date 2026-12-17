@@ -6,6 +6,7 @@ import {
   healthForAll,
   healthInputs,
   healthSince,
+  healthSourceOf,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -38,17 +39,7 @@ route.get('/v1/sources', (c) =>
       ]);
       const inputs = healthInputs(runs.results, jobs.results);
       const health = overrides
-        ? healthForAll(
-            SOURCES.map((s) => ({
-              id: s.id,
-              cadence: s.cadence,
-              licence: s.licence,
-              built: Boolean(s.pull),
-            })),
-            inputs,
-            overrides,
-            now,
-          )
+        ? healthForAll(SOURCES.map(healthSourceOf), inputs, overrides, now)
         : new Map<string, never>();
       // The error behind a `failing` state stays on /ops (admin): it can name internal details.
       const sources: SourceStatus[] = SOURCES.map((s) => {

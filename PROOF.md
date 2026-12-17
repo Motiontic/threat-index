@@ -54,13 +54,25 @@ moves, while `/sources` still shows "On".
 
 ## Testing
 
-- `pnpm build` from the repo root, rebased on `main` `15cab93`: 2,088 passed, 2 skipped, 0 failed. The earlier
+- `pnpm build` from the repo root, rebased on `main` `14b91ec` (after #89, EPSS and CISA Vulnrichment): 2,126 passed,
+  3 skipped, 0 failed.
+- **Merged with #89.** #89 moved `lastSuccess` and `lastRunStatus` into `apps/api/src/lib/source-runs.ts`
+  (`readRunState`: all time, runs and completed jobs) and taught `/ops` the same job rule. This branch keeps that
+  and adds only the health fields:
+  - `/v1/sources`: `lastSuccess`/`lastRunStatus` come from `readRunState`; `health` and `freshnessTargetHours` from
+    the health rule.
+  - `/ops`: `lastRun` and `lastSuccess` are #89's (all time, jobs included); `late` and the health fields are the
+    health rule's.
+  - `link()`: #89's Vulnrichment ADP rows go through the same loop-based `append` (no `push(...)` spread).
+  - EPSS has no pull config; it is loaded by its daily job (`loadedBy`). `healthSourceOf` (new, in
+    `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog) counts such a source as
+    built, so it is not listed as "coming". New test: `healthSourceOf` in `source-health.test.ts`. The earlier
   Mac-only `launch.test.ts` out-of-memory failure is fixed on `main` by #85.
 - **Witness CI** (`make ci`): the first build, MTI-3, failed 2 tests. Both are fixed at the cause and no test was changed:
   - `apps/api test/public-api.workers.test.ts › 8. sources` (`lastSuccess` undefined). This branch had taken
     `lastSuccess` and `lastRunStatus` from the 200-day health window, so a source whose last success is older
     than that lost the field. That was not intended: both fields are the public contract (MCP, docs) and are
-    again read all time, with the same queries as `main`. Only `health` and `freshnessTargetHours` use the window.
+    again read all time (now through #89's `readRunState`). Only `health` and `freshnessTargetHours` use the window.
   - `e2b/jobs/src/load-shapes.test.ts › archive first load` (a new `job-*` directory in the temp directory).
     Test files run at the same time in separate workers and shared one temp directory, so the check saw
     another file's job scratch directory while it was still in use. `test/setup/tmpdir.ts` (a vitest

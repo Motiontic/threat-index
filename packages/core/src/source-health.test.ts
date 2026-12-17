@@ -5,6 +5,7 @@ import {
   healthCounts,
   healthForAll,
   healthInputs,
+  healthSourceOf,
   sourceHealth,
 } from './source-health';
 
@@ -154,5 +155,25 @@ describe('healthInputs and healthForAll', () => {
     const h = sourceHealth(src(), { lastSuccess: null, lastRun: failedRun, lastJob: running }, NOW);
     expect(h.state).toBe('behind');
     expect(h.reason).toBe('first load in progress');
+  });
+});
+
+describe('healthSourceOf', () => {
+  it('counts a source loaded only by its own daily job (EPSS) as built', () => {
+    const base = { id: 'epss', cadence: 'daily' as const, licence: 'on' as const };
+    expect(healthSourceOf({ ...base, loadedBy: 'daily-job' }).built).toBe(true);
+    expect(healthSourceOf({ ...base, pull: { url: 'https://example.test/' } }).built).toBe(true);
+    expect(healthSourceOf(base).built).toBe(false);
+    // A completed daily job keeps it live.
+    const h = healthForAll(
+      [healthSourceOf({ ...base, loadedBy: 'daily-job' })],
+      healthInputs(
+        [],
+        [{ source_id: 'epss', last_success: ago(5), status: 'complete', error: null, created_at: ago(6) }],
+      ),
+      new Map(),
+      NOW,
+    );
+    expect(h.get('epss')?.state).toBe('live');
   });
 });

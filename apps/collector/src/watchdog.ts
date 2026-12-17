@@ -10,6 +10,7 @@ import {
   healthForAll,
   healthInputs,
   healthSince,
+  healthSourceOf,
   SOURCE_HEALTH_QUERIES,
 } from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
@@ -65,7 +66,7 @@ async function missedTargets(env: Env, now: Date): Promise<Finding[]> {
     env.DB_CONTROL.prepare(SOURCE_HEALTH_QUERIES.jobs).bind(healthSince(now)).all<HealthJobRow>(),
   ]);
   const health = healthForAll(
-    SOURCES.map((s) => ({ id: s.id, cadence: s.cadence, licence: s.licence, built: Boolean(s.pull) })),
+    SOURCES.map(healthSourceOf),
     healthInputs(runs.results, jobs.results),
     overrides,
     now,

@@ -59,8 +59,27 @@ export interface HealthSource {
   id: string;
   cadence: keyof typeof CADENCE_MS;
   licence: LicenceStatus;
-  /** Whether the source has a pull config (`SourceConfig.pull`). */
+  /** Whether the source has a pull config (`SourceConfig.pull`) or is loaded by its own job (`loadedBy`). */
   built: boolean;
+}
+
+/**
+ * The health view of a registry entry. A source loaded only by its own daily job (EPSS: `loadedBy`) has no pull
+ * config but is built: its completed jobs are its successes.
+ */
+export function healthSourceOf(s: {
+  id: string;
+  cadence: keyof typeof CADENCE_MS;
+  licence: LicenceStatus;
+  pull?: unknown;
+  loadedBy?: unknown;
+}): HealthSource {
+  return {
+    id: s.id,
+    cadence: s.cadence,
+    licence: s.licence,
+    built: Boolean(s.pull) || s.loadedBy !== undefined,
+  };
 }
 
 export interface HealthInput {
