@@ -1,217 +1,117 @@
-# PROOF: own_record backfill (fix_refs.cves) and GitHub guard 403 kinds
+# PROOF: staging gaps of 17 Dec (CWE zip, raw GitHub 429, health rule, manual first-load cursor)
 
-These are the two follow-ups to #90. Spec: `SPEC.md`. Branch `csakash/own-record-backfill-guard-403`, base `main`
-`f0f1fe5`.
+Fixes the four gaps the 17 Dec staging evidence found (`docs/evidence/staging-2026-12-17/README.md`, PR #92, open
+items 1, 2, 4 and 5). Spec: `SPEC.md`. Branch `fix/staging-gaps-1217`, base `main` `baaf220`.
 
-1. **`fix-commits-backfill` round 2** walks OSV's bulk zips once more.
-   - It upserts every `fix_refs` row stored before migration 0007 (where `cves` is NULL) with its CVE count.
-   - The loader's derive then recomputes `fix_commits.own_record` (guard (a)).
-2. **Only a rate-limit 403 stops a GitHub host:** `X-RateLimit-Remaining: 0`, a `Retry-After`, or a body naming a
-   rate limit.
-   - A 403 about one repo (blocked, DMCA, private, SSO) fails that request alone.
-   - The behaviour for 429 and rate-limit 403s is unchanged.
+1. **CWE:** the E2B `file` shape unpacks a `.zip` and loads its one `.xml`. It used to parse the zip bytes.
+2. **raw.githubusercontent.com 429:** with a token, raw file reads go to the contents API on api.github.com, which
+   is authenticated, budgeted and guarded. Measurements: `docs/evidence/raw-github-429-2026-12-18.md`.
+3. **Health rule:** `epss-diff` counts as a load job, so EPSS is `live`. The stale `CARRIED_BY` (Vulnrichment →
+   CVE List) is removed.
+4. **Manual first load:** ti-api gives a git archive first load with no cursor the commit cursor a scheduled load
+   sends.
 
-Nothing here changes a grade or `ADVISORY_GOLD_CLEARED`, which is still `false`.
+Nothing was deployed, and nothing was run against staging or production. There are no migrations and no
+`wrangler.jsonc` changes.
 
 **Sensitive paths (flag for a human reviewer):**
 
-- `packages/core/src/github-budget.ts`: the GitHub guard's stop rule.
-- `packages/patterns/src/http.ts`: which GitHub answers fail as `github-budget`.
-- `apps/collector/src/fix-reach.ts`: how the reachability job handles a 403.
-- `e2b/jobs/src/jobs/fix-commits-backfill.ts`: a sandbox job that writes to D1 through the inbox.
-
-There are no migrations and no `wrangler.jsonc` changes.
-
-## Part 1: where the CVE count comes from, and what it gives
-
-**Why the job reads the bulk zips again.** The task asked to re-parse the stored records if the raw is kept. It is
-not kept:
-
-- The lake holds parsed `AdvisoryRecord`s, which have no aliases. The CVE count is
-  `new Set([id, ...aliases, ...upstream].filter(isCve)).size`, so it needs them.
-- R2 `raw/` holds only the collector's incremental runs.
-- The bulk history came from OSV's GCS zips, which `fix-commits-backfill` downloads to scratch and never stores.
-
-So round 2 reads those zips again, as round 1 did. The host is `osv-vulnerabilities.storage.googleapis.com`, which
-is not GitHub. The sandbox still refuses to start if github.com answers.
-
-**Measurement.** This was a dry run of the real code path on today's data, not a staging write.
-
-1. Downloaded the 19 `LANGUAGE_ECOSYSTEMS` zips.
-2. Ran a throwaway vitest file, not committed, with the job's own `routeOf`, `fixParsers`, `parser.parse` and
-   `fixRefRows`.
-3. Exported the staging `fix_refs` (118,858 rows) and the advisory `fix_commits` read-only
-   (`wrangler d1 execute ti_advisories_staging --remote`).
-4. Filled the NULL `cves`.
-5. Ran the real `deriveFixCommits` for every vuln.
-
-| Measure                                                     | Value                                                    |
-| ----------------------------------------------------------- | -------------------------------------------------------- |
-| `fix_refs` rows with `cves` NULL (osv + github-advisory-db) | 58,861                                                   |
-| filled by round 2                                           | 58,565                                                   |
-| left NULL                                                   | 296: GHSA records no longer in the zips, or no fixes now |
-| advisory `fix_commits` rows today, `own_record = 1`         | 0 of 45,722                                              |
-| advisory rows after the derive, `own_record = 1`            | **46,109 of 46,409** (99.4%)                             |
-| … of them `silver`                                          | **8,030 of 8,094**                                       |
-| … of them ungraded (medium, low, PR)                        | 38,079 of 38,315                                         |
-
-Notes on the numbers:
-
-- The derive gives 46,409 advisory rows, against 45,722 stored. The difference is upstream changes since the last
-  load; round 2 brings those in too.
-- Guard (a) is meant to fail only for records that list several CVEs, and 300 rows fail it. Guard (b),
-  `reachable`, and the blind sample do the rest.
-
-**Cost of the run.**
-
-- 58,565 `fix_refs` upserts, at 5 estimated units each, is about 293,000 units.
-- That is one day's `DAILY_WRITE_CAP` (300,000), so it takes one or two daily starts.
-- The loader rewrites about 46,000 `fix_commits` rows. The estimate covers these, and the loader meters what it
-  really writes.
-
-**Hand sample.** 20 of the 46,109 rows that get `own_record = 1`, drawn with mulberry32, seed `20261217`. For each
-row I read the record's id, aliases, summary and details.
-
-The question was whether the CVE the row is keyed to is that advisory's own record. That means the CVE is the one
-the record is about, not one of several CVEs listed together.
-
-| #   | vuln_key        | commit                                            | grade  | records (CVE count; aliases)                                                            | own record? |
-| --- | --------------- | ------------------------------------------------- | ------ | --------------------------------------------------------------------------------------- | ----------- |
-| 1   | CVE-2026-59216  | github.com/open-webui/open-webui 386ac95814       | silver | GHSA-74h3-cxq7-vc5q (1; CVE-2026-59216, PYSEC-2026-3592); PYSEC-2026-3592 (1; same CVE) | yes         |
-| 2   | CVE-2019-18841  | github.com/ankane/chartkick b810936bbf            | —      | GHSA-5pm8-492c-92p5 (1; CVE-2019-18841)                                                 | yes (1)     |
-| 3   | CVE-2023-36238  | github.com/bagisto/bagisto 2a24098cb5             | —      | GHSA-pmc7-hmmw-g96q (1; CVE-2023-36238)                                                 | yes         |
-| 4   | CVE-2024-28123  | github.com/wasmi-labs/wasmi f7b3200e9f            | —      | GHSA-75jp-vq8x-h4cq (1; CVE-2024-28123)                                                 | yes         |
-| 5   | CVE-2020-12760  | github.com/opennms/opennms pr:2983                | —      | GHSA-853f-x27w-8r74 (1; CVE-2020-12760)                                                 | yes         |
-| 6   | CVE-2021-27906  | github.com/apache/pdfbox 8c47be1011               | —      | GHSA-6vqp-h455-42mr (1; CVE-2021-27906)                                                 | yes         |
-| 7   | CVE-2026-69203  | github.com/http4s/http4s 4983de1f93               | —      | GHSA-9vwc-pc8p-253q (1; CVE-2026-69203)                                                 | yes         |
-| 8   | OSV-2026-733    | gitlab.freedesktop.org/poppler/poppler 81ed6a3899 | —      | OSV-2026-733 (0; none)                                                                  | yes (2)     |
-| 9   | CVE-2024-41131  | github.com/sixlabors/imagesharp pr:2754           | —      | GHSA-63p8-c4ww-9cg7 (1; CVE-2024-41131)                                                 | yes         |
-| 10  | CVE-2016-6298   | github.com/latchset/jwcrypto eb5be5bd94           | silver | GHSA-wg33-x934-3ghh (1; CVE-2016-6298, PYSEC-2016-4); PYSEC-2016-4 (1; same CVE)        | yes         |
-| 11  | CVE-2026-44889  | github.com/pylons/webob 1f681a4f17                | —      | GHSA-fh3h-vg37-cc95 (1; CVE-2026-44889, PYSEC-2026-251)                                 | yes         |
-| 12  | CVE-2025-1296   | github.com/hashicorp/nomad dc482bf905             | silver | GHSA-c3q9-q986-vrwh (1; CVE-2025-1296, GO-2025-3510); GO-2025-3510 (1; same CVE)        | yes         |
-| 13  | CVE-2026-63003  | github.com/django-cms/django-cms 3e1ccf7573       | silver | GHSA-6x92-6vx4-5fwr (1; CVE-2026-63003, PYSEC-2026-3821); PYSEC-2026-3821 (1; same CVE) | yes         |
-| 14  | CVE-2024-3884   | github.com/undertow-io/undertow pr:1894           | —      | GHSA-6h4f-pj3g-q8fq (1; CVE-2024-3884)                                                  | yes         |
-| 15  | CVE-2024-52581  | github.com/litestar-org/litestar 53c1473b5f       | silver | GHSA-gjcc-jvgw-wvwj, PYSEC-2024-178, PYSEC-2026-1944 (each 1; CVE-2024-52581)           | yes         |
-| 16  | CVE-2011-4596   | github.com/openstack/nova ad3241929e              | silver | GHSA-qr62-r9xc-r2gj (1; CVE-2011-4596, PYSEC-2026-881); PYSEC-2026-881 (1; same CVE)    | yes         |
-| 17  | CVE-2026-56750  | github.com/go-gitea/gitea de4b8277e9              | silver | GHSA-rgv6-xp99-6mgj (1; CVE-2026-56750, GO-2026-6072); GO-2026-6072 (1; same CVE)       | yes         |
-| 18  | GO-2026-5231    | github.com/dexidp/dex 204dbb2e3f                  | —      | GO-2026-5231 (0; GHSA-7qjx-gp9h-65qj)                                                   | yes (2)     |
-| 19  | CVE-2026-111765 | github.com/a2aproject/a2a-java 2a36530d75         | —      | GHSA-4fpj-g9jf-9rgg (1; CVE-2026-111765)                                                | yes         |
-| 20  | CVE-2026-47142  | github.com/mantisbt/mantisbt 6ad20bea2e           | —      | GHSA-mw6p-33vw-46cc (1; CVE-2026-47142)                                                 | yes         |
-
-**Result: 20 of 20 are the advisory's own record.** In every row the record names exactly one CVE (or none), and the
-row's vuln is that CVE (or the record itself). The record's title and text describe that one vulnerability.
-
-- (1) Chartkick's GHSA text says "Affected versions of `@polymer/polymer`", a copy error in the upstream text. The
-  title, package and CVE-2019-18841 are all the chartkick prototype pollution, so the CVE is still its own.
-- (2) The record names no CVE. The row is keyed to the record's own id, which is trivially its own record.
-- 7 of the 20 are `silver`, the rows that matter for gold. This check is about guard (a) only: whether a commit is
-  right is for guard (b) and the blind sample.
-
-## Part 2: 403 kinds
-
-| Answer from a GitHub host                              | Before (#88)                        | Now                                          |
-| ------------------------------------------------------ | ----------------------------------- | -------------------------------------------- |
-| 429                                                    | host stopped to midnight            | same                                         |
-| 403 + `X-RateLimit-Remaining: 0` (or unreadable)       | host stopped to midnight            | same                                         |
-| 403 + `Retry-After`                                    | host stopped to midnight (or later) | same                                         |
-| 403, body names a secondary limit or abuse detection   | host stopped to midnight            | same                                         |
-| 403, body "API rate limit exceeded"                    | host stopped to midnight            | same (now named, not only by status)         |
-| 403, body "login attempts" (lockout of the token)      | host stopped to midnight            | same                                         |
-| 403 blocked / DMCA / private / SSO, no rate-limit sign | host stopped to midnight            | **that request fails (`http` 403); no stop** |
-| any status with low remaining (< 20% of limit)         | every host stopped to the reset     | same                                         |
-
-How fix-reach uses this:
-
-- A repo 403 used to end the tick, after the guard had stopped GitHub for the day. Now it closes every commit of
-  that repo (final `error`, never asked again) and goes on with the next repo.
-- A repo is closed only once a later answer shows the token still works, or at the end of the tick.
-- 403s for three different owners' repos, with no normal GitHub answer between, look like the token or account
-  being refused (a suspended account, an edge block). Then nothing is closed and the job pauses, as it does on a
-  401. One owner's repos (an org with SSO, a takedown) sit next to each other in repo order and do not count twice.
-- A 429 or a rate-limit 403 still ends the tick and leaves the row for later.
+- `packages/patterns/src/http.ts`: where GitHub requests go and which credential they carry. Raw file URLs now go
+  to api.github.com with the token.
+- `apps/api/src/routes/internal-jobs.ts`: the signed `/internal/jobs` start route. It now adds a derived cursor to
+  `request.json`. The change runs after the signature check.
+- `packages/core/src/source-health.ts` and `apps/collector/src/watchdog.ts`: the rule behind `/sources`, `/ops`,
+  the homepage count and the watchdog.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,222 tests passed and 3 skipped.
-- New and changed tests:
-  - `packages/core/src/github-budget.test.ts`: every 403 kind through `isRateLimit403`, `githubStopFor` and
-    `recordGithubResponse` on the fake D1.
-    - Rate limit, which stops and refuses: remaining 0 (with and without a limit), remaining unreadable,
-      Retry-After in seconds and as a date, a secondary body, abuse detection, the primary body.
-    - About the repo, which stops nothing and is not refused afterwards: blocked, DMCA, private, SSO, and a bare
-      403.
-    - Low remaining on a repo 403 still stops every host, and a 429 is unchanged.
-    - The existing 403 tests now send a rate-limit 403.
-  - `packages/patterns/test/github-guard.test.ts`, through `request()`:
-    - Blocked, DMCA, private and SSO fail as `http` 403. There is no stop, and the next request to the host is
-      sent, with or without the shared guard.
-    - Remaining 0, Retry-After, a secondary limit and a primary limit fail as `github-budget`, stop the host, and
-      the next request is not sent.
-  - `apps/collector/test/fix-reach.test.ts`:
-    - For each rate-limit kind, the tick ends, the host is stopped and the row waits.
-    - SSO and DMCA repos: one request each, every commit of the repo closed, the next repo checked in the same
-      tick, no stop, and the repos are not asked again later.
-  - `e2b/jobs/src/jobs/fix-commits-backfill.test.ts`:
-    - A done round-1 state with every row's `cves` NULL makes one new walk. It sends exactly those rows as
-      upserts with a number, no deletes, keeps the day's spend, and logs `new round`. The next run sends nothing.
-    - `parseState`: no round reads as 1; round 0, 1.5, `'2'` and 3 are rejected.
-  - Workers (run in Witness, `make ci`):
-    - `packages/db/test/github-budget.workers.test.ts`: a blocked-repo 403 writes no `github_host_stop` row on real
-      SQL, and a rate-limit 403 writes one.
-    - `apps/collector/test/fix-reach.workers.test.ts`, on D1: a repo 403 closes the repo with no stop row while
-      the next repo is checked, and a rate-limit 403 writes the stop rows `*` and `api.github.com` and the rows
-      wait.
+`pnpm build` (Biome, check-no-fetch, `tsc`, unit tests) passes: 185 files, 2,228 tests. Workers tests are not run
+on a laptop (CLAUDE.md). The two new Workers tests run in Witness (`make ci`).
 
-## Review
+| Gap              | Test                                                                                                                                                                                                                                                                                                                                        | Without the fix                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1 CWE            | `e2b/jobs/src/jobs.test.ts` "first-load of a zipped file (CWE)": a zip of `fixtures/cwe/cwec-sample.xml` loads `techniques` rows and the manifest; a zip with no single `.xml` fails and writes nothing                                                                                                                                     | Both fail, the first with `cwe: unexpected root element <none>`, the staging error                                                                                                   |
+| 1 CWE, real file | One-off check, not committed: `readSingleFile` + the `cwe` parser on today's `cwec_latest.xml.zip` (2,135,873 bytes)                                                                                                                                                                                                                        | `cwec_v5.1.xml`, 19,201,307 bytes, **957 records** (#87 counted 957), 102 ms, 154 MB RSS                                                                                             |
+| 2 raw            | `packages/patterns/test/github-guard.test.ts` "raw GitHub files through the contents API": the contents URL, the token and the raw media type; reserved and recorded as `api.github.com`; dropped on a cross-origin redirect; `X-RateLimit-Remaining: 0` fails `github-budget`; no token keeps raw; the URL mapping, including the refusals | The raw URL is sent: the first test fails                                                                                                                                            |
+| 2 raw            | `packages/patterns/test/git.test.ts` "changed and added files are downloaded…": every request goes to api.github.com with the token, and file reads use the raw media type                                                                                                                                                                  | It fails (requests to raw.githubusercontent.com)                                                                                                                                     |
+| 3 health         | `packages/core/src/source-health.test.ts`: Vulnrichment is `live` on its own completed job while CVE List is `failing`                                                                                                                                                                                                                      | It shows CVE List's `failing`                                                                                                                                                        |
+| 3 health         | `packages/db/test/source-health.workers.test.ts` (new, Witness): on D1, a completed `epss-diff` is EPSS's last success and EPSS is `live`; a `fix-commits-backfill-cve` job is ignored                                                                                                                                                      | Before the Workers version, the same SQL was run locally on the control migrations through `node:sqlite`: it failed with `kind IN ('first-load','big-file')` and passed with the fix |
+| 4 cursor         | `packages/core/src/git-archive.test.ts`: the archive URL `git.ts` builds maps back to its commit cursor; another repo, a short SHA, a branch, `.zip` and codeload URLs give none                                                                                                                                                            | n/a (new function)                                                                                                                                                                   |
+| 4 cursor         | `apps/api/test/internal-jobs.workers.test.ts` "a manual git first load stores the commit cursor of its archive" (Witness): `request.json` has the derived cursor, an explicit cursor is kept, another repo's archive gets none, and `cursors` holds the commit after completion                                                             | No cursor in `request.json` or `cursors`                                                                                                                                             |
 
-A fresh-context reviewer read the diff, SPEC and PROOF, and ran the pure unit tests (70 passed).
+The GitHub numbers (raw sends no budget headers; contents API counts 1 per request, 304 included, and reports
+what is left; about 1,430 requests in the busiest cycle against 4,000 usable an hour) are in
+`docs/evidence/raw-github-429-2026-12-18.md`. They were measured read-only from a laptop with a personal token.
 
-- **Important, fixed.** A 403 that refuses the whole token or account (a suspended account, the "Maximum number of
-  login attempts exceeded" lockout, an edge block) would have been read as one repo's 403. fix-reach would then
-  close up to 150 repos a tick for good, while still sending requests GitHub refuses.
-  - The guard now also counts "login attempts", "rate-limit", "ratelimit" and "too many requests" in a 403 body as
-    a rate limit.
-  - fix-reach holds a closed repo until a later answer shows the token still works.
-  - After `REACH_FORBIDDEN_STREAK` (3) 403s in a row it closes nothing and pauses.
-  - New tests cover this in core and fix-reach.
-- **Round 2, important, fixed.** Repos come in repo order, so three blocked repos of one owner would pause the job
-  again after every unpause. The streak now counts different owners. Only an answer that is not a refusal or a 5xx
-  resets it or closes held repos, so an `unsupported` row or a timeout no longer counts as proof that the token
-  works (round-2 nit, fixed). There is a new test for one owner's adjacent blocked repos.
-- **Nit, fixed.** Comments in `errors.ts`, `types.ts` and `step.ts` still said any 403 stops a host.
-- **Nit, closed as intended.** In a dry run against a round-1 state, `counts.pass` shows the new round's `hot`. The
-  dry run counts the walk that the next real run would do, so that is the right pass to show. A dry run writes no
-  state.
-- **Checked and fine:**
-  - In `http.ts`, a non-rate-limit 403 reaches the generic `http` error. Redirect, credential, non-GitHub and 503
-    paths are unchanged.
-  - The `forbidden` set and the `wholeRepo` UPDATE are right.
-  - Rounds: a state with no `round` is read as round 1, the round restarts the walk only once, `writesToday` is
-    kept, and only NULL rows are sent again.
+**After deploy, on staging** (not done here: deploys are the owner's):
+
+- The next cycle's CVE List, OpenSSF, PoC-in-GitHub, GitHub Advisory DB and Metasploit runs succeed, with
+  `github_budget.requests` rising by about the number of changed files, and no new `github_host_stop` row.
+- The stored raw.githubusercontent.com stop no longer matters, because no Worker request goes to that host.
+- `GET /v1/sources`: EPSS and Vulnrichment are `live`, so the homepage count rises by 2 (28 → 30 live, if nothing
+  else changes).
+- CWE: the next weekly run (or `start-job --kind first-load --source cwe --url https://cwe.mitre.org/data/xml/cwec_latest.xml.zip`)
+  completes and `SELECT COUNT(*) FROM techniques WHERE framework = 'cwe'` on `ti_world_staging` reads 957.
 
 ## Risk
 
-- **Missing a rate-limit 403 would cost more GitHub requests.** The rule fails closed:
-  - any Retry-After counts;
-  - remaining 0 or an unreadable remaining counts;
-  - any body that names a rate limit or abuse detection counts.
-
-  GitHub documents these signs for primary and secondary limits. The low-remaining stop of every host still applies
-  to every response, 403s included. A repo 403 is never retried; each costs one request.
-- **Round 2 writes about one day's cap** of the D1 write budget. It runs as round 1 did:
-  - started by hand, once a day;
-  - not on days a first-load or `affected-backfill` is loading;
-  - after a dry run (`dryRun: true`), which reads and counts without writing the state.
-
-  A record whose rows already match writes nothing.
-- **`own_record` changes from 0 to 1** on about 46,000 rows. This changes no grade, because
-  `ADVISORY_GOLD_CLEARED` is `false`. fix-reach orders its to-do list by `own_record` first, so those rows are
-  checked first.
+- **GitHub budget.** Raw reads now use the token's 5,000 an hour (about 230 an hour on average, about 1,430 in the
+  busiest cycle). `fix-reach` shares that budget and the 4,000-an-hour cap. If both land in one hour, the cap
+  refuses the overflow (the step fails `github-budget` and runs again later). That is the guard's designed
+  behaviour, not a ban. If the token's remaining count falls below 20%, the guard stops every GitHub host until
+  the reset, as it already does.
+- **Stops on file reads.** File reads through the contents API keep their own stop key (`api.github.com-contents`,
+  `githubStopKeyOf`), so a 429 or secondary limit on a file read stops file reads only; compare and head-SHA calls go
+  on. A low remaining budget still stops every key, as they share the token.
+- **Metasploit after deploy.** Its stored ETag is raw's; the contents API's ETag is the blob SHA, so the first check
+  after deploy reads as changed and runs one extra heavy job (about 11 MB). After that the ETag is stable.
+- **Contents API limits.** Files over 100 MB are refused by the contents API (raw serves them). No source reads a
+  file that large in a Worker: Worker reads stop at 5 MiB, and bigger files go to E2B, which still uses raw.
+- **Range reads.** The contents API ignores `Range`. The version checks that send one (ATT&CK, ATLAS) get a 200
+  and `http.ts` reads only the requested length, as it already did for any server that ignores Range.
+- **Receipts.** Patterns that record `res.url` now record the contents URL. `git.ts` records its own raw URL as
+  before.
+- **Health.** Removing `CARRIED_BY` also drops the "through cve-list:" prefix on Vulnrichment's reason. EPSS jobs
+  that fail now show EPSS as `failing` (before, they were ignored).
+- **Cursor.** A manual first load of an older archive moves the cursor back to that commit. That is correct: the
+  data is that snapshot, and the next tick reads the changes after it.
+- **CWE.** The zip is read whole into memory (capped at 128 MiB; today 19 MB) in an E2B sandbox, not a Worker.
 
 ## How to revert
 
-- Revert the commit.
-- **Guard:** reverting brings back the stop on any 403. Nothing is stored that depends on the change.
-- **Backfill:** a reverted job ignores the state's `round` field (its `parseState` builds the state from known
-  fields only) and goes on from `after` as round 1 would. The rows round 2 wrote are correct, so nothing needs to be
-  undone. To stop round 2 midway, stop starting the job.
+`git revert <merge commit>`. No migration, binding or stored data depends on it.
+
+- Raw reads go back to raw.githubusercontent.com (and the 429).
+- CWE fails again with "unexpected root element".
+- EPSS shows `behind` and Vulnrichment shows CVE List's state.
+- Manual first loads store no cursor.
+
+Cursors already stored by a manual load stay valid.
+
+## Proposal (not built): clear the Red Hat backlog in one cycle
+
+**Now.** In `packages/patterns/src/changelist.ts`, when the first changed document of a step is over the Worker
+size limit (`fetched.big === 0`), the step hands that **one** document to E2B (`big-file`, `url` = the item) and
+moves the cursor to it. The Red Hat kernel VEX documents that follow are over the limit too, so each 3-hour cycle
+moves one document. 3,097 documents at 8 cycles a day is about 390 days.
+
+**Proposal.** In that branch, hand off the **rest of the window**, as the `heavy` branch a few lines above already
+does:
+
+```ts
+heavyResult(ctx, pairCursor(newest, s.validator), {
+  kind: 'big-file',
+  url: cfg.listUrl,
+  reason: `${l.ref} is over the size limit`,
+});
+```
+
+- `newest` is `laterOf(sorted.at(-1), s.newest)`.
+- E2B's changelist `big-file` update already reads `(from, target]` from `changes.csv`, up to `MAX_LIST_DOCS` =
+  10,000 documents per job, with a 32 MiB per-document limit (#87 R3).
+- It writes a partial manifest cursor when it stops short, and ti-api checks that cursor against the window.
+- 3,097 documents fit one job, so the backlog clears in one cycle (hours, not a year). The cost is the same one E2B
+  sandbox per cycle as now.
+- Test: a changelist step whose first item is over the size limit returns a `big-file` on the list URL with the
+  window's newest pair as target.
+- Ubuntu (OSV list, about 10,000 changes per cycle) needs no change: it already catches up in about 4 cycles.

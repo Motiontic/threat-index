@@ -80,8 +80,8 @@ describe('git', () => {
         route(commitsUrl, reply(SHA_B)),
         route(compareRe(), () => new Response(fixture('cve-list', 'pattern-compare.json'))),
         route(
-          new RegExp(`^${RAW.replace(/[./]/g, '\\$&')}/cves/.*\\.json$`),
-          reply(record, 200, { 'content-type': 'application/json' }),
+          new RegExp(`^${API.replace(/[./]/g, '\\$&')}/contents/cves/.*\\.json\\?ref=${SHA_B}$`),
+          reply(record, 200, { 'content-type': 'application/vnd.github.raw; charset=utf-8' }),
         ),
       ],
     });
@@ -111,15 +111,19 @@ describe('git', () => {
       .map((l) => JSON.parse(l));
     expect(lines.length).toBe(4); // compare (for the removed file) + 3 downloads
     expect(lines.every((l) => l.url && l.status && !('headers' in l))).toBe(true);
-    // The token goes to api.github.com and, since 17 Dec 2026 (owner decision), to raw.githubusercontent.com,
-    // so raw files count against the token's limit and not the shared egress IP's. Every request here is to
-    // one of the two, and each one carries it. No other host ever gets it (github-guard.test.ts).
+    // With a token every request goes to api.github.com, raw files included (contents API, raw media type,
+    // 18 Dec 2026): raw.githubusercontent.com limits the shared egress IP, which no budget can see. Each request
+    // carries the token. No other host ever gets it (github-guard.test.ts).
     expect(h.requests.length).toBeGreaterThan(0);
     for (const q of h.requests) {
-      expect(['api.github.com', 'raw.githubusercontent.com']).toContain(new URL(q.url).host);
+      expect(new URL(q.url).host).toBe('api.github.com');
       expect(q.headers.authorization).toBe('Bearer ghp_SECRET');
     }
-    expect(h.requests.some((q) => new URL(q.url).host === 'raw.githubusercontent.com')).toBe(true);
+    expect(h.requests.filter((q) => q.url.includes('/contents/')).map((q) => q.headers.accept)).toEqual([
+      'application/vnd.github.raw',
+      'application/vnd.github.raw',
+      'application/vnd.github.raw',
+    ]);
     expect(JSON.stringify(h.logs)).not.toContain('ghp_SECRET');
     expect(JSON.stringify(r)).not.toContain('ghp_SECRET');
   });

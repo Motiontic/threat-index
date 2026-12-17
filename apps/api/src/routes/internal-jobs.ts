@@ -1,5 +1,6 @@
 import { cursorInBounds, readCheckedPair } from '@ti/core/changelist';
 import type { JobRequest } from '@ti/core/control';
+import { archiveCursor } from '@ti/core/git-archive';
 import type { LoadMessage } from '@ti/core/inbox';
 import { inboxManifestKey } from '@ti/core/inbox';
 import { canIngest } from '@ti/core/licence';
@@ -362,9 +363,21 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
           .first<{ kind: string; value: string; etag: string | null }>();
         if (row) from = { kind: row.kind, value: row.value, ...(row.etag ? { etag: row.etag } : {}) };
       }
+      // A git first load started by hand (start-job) carries no target cursor; it gets the one a scheduled load of
+      // the same archive sends, so the next tick reads changes from that commit instead of loading it all again.
+      const repo = sourceId ? SOURCE_BY_ID.get(sourceId)?.pull?.git?.repo : undefined;
+      const derived =
+        req.kind === 'first-load' && repo && 'url' in req && req.url && !('cursor' in req && req.cursor)
+          ? archiveCursor(repo, req.url)
+          : null;
       await c.env.BUCKET.put(
         `${jobPrefix(id)}request.json`,
-        JSON.stringify({ kind: req.kind, ...rest, ...(from ? { from } : {}) }),
+        JSON.stringify({
+          kind: req.kind,
+          ...rest,
+          ...(derived ? { cursor: derived } : {}),
+          ...(from ? { from } : {}),
+        }),
       );
     } catch {
       return fail('could not store the request');

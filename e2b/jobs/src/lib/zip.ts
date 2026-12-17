@@ -301,3 +301,29 @@ function readDirectory(fd: number, lim: ZipLimits): ZipFile {
     },
   };
 }
+
+/**
+ * The one document inside a zip that wraps a single file, such as CWE's `cwec_latest.xml.zip` (2.1 MB holding the
+ * 19.2 MB `cwec_v5.1.xml`, 18 Dec 2026). `ext`, when given, is the extension the document must have (`xml` for
+ * `….xml.zip`). Directories are ignored. Fails unless exactly one file matches. The archive stays on disk; only
+ * the chosen entry is inflated (bounded by `limits.maxEntryBytes`).
+ */
+export function readSingleFile(
+  path: string,
+  ext: string | null,
+  limits: Partial<ZipLimits> = {},
+): { name: string; data: Buffer } {
+  const zip = openZip(path, limits);
+  try {
+    const files = zip.entries.filter((e) => !e.name.endsWith('/'));
+    const want = ext ? files.filter((e) => e.name.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) : files;
+    if (want.length !== 1)
+      fail(
+        `expected one ${ext ? `.${ext} ` : ''}file in the archive, found ${want.length} (of ${files.length})`,
+      );
+    const entry = want[0] as ZipEntry;
+    return { name: entry.name, data: zip.read(entry) };
+  } finally {
+    zip.close();
+  }
+}

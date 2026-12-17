@@ -32,6 +32,7 @@ import { mapLimited } from '../lib/pool.ts';
 import { MAX_TOTAL_BYTES, readTarGz } from '../lib/tar.ts';
 import { newUlid } from '../lib/ulid.ts';
 import { lakeDeps, withScratch } from '../lib/work.ts';
+import { readSingleFile } from '../lib/zip.ts';
 import type { Job, JobContext, JobDeps } from '../types.ts';
 
 const BATCH = 5000;
@@ -44,6 +45,20 @@ const isNewAdvisory = (r: InboxRow): boolean => r.table === 'changes' && r.row.k
 export const UPDATE_PACKAGE_WRITE_CAP = 200_000;
 
 const isJsonPath = (url: string) => /\.json(\.gz)?$/.test(new URL(url).pathname);
+
+/**
+ * A `file` input served as a zip (CWE's `cwec_latest.xml.zip`) is unpacked before parsing: its single document,
+ * with the extension before `.zip` when there is one. Until 18 Dec 2026 the zip bytes went to the parser as text
+ * ("cwe: unexpected root element <M>"). The parser takes the whole document, so it is read whole; the cap bounds it.
+ * 128 MiB keeps the inflated buffer plus its string (UTF-16, up to twice the bytes) well under the sandbox's memory;
+ * CWE is 19 MB today.
+ */
+export const ZIPPED_FILE_MAX_BYTES = 128 * 1024 * 1024;
+/** `xml` for `….xml.zip`, `''` for a bare `….zip`, null when the URL is not a zip. */
+export function zippedFileExt(url: string): string | null {
+  const m = /(?:\.([A-Za-z0-9]+))?\.zip$/i.exec(new URL(url).pathname);
+  return m ? (m[1] ?? '') : null;
+}
 
 const SHARDS_AT_ONCE = 8;
 const LIST_PAGE_OBJECTS = 1000;
@@ -374,10 +389,22 @@ export async function runLoad(
     if (shape === 'file') {
       const records = await withScratch(job.id, async (dir) => {
         const dest = join(dir, 'source');
-        const got = await download(url, dest, net);
+        const zipExt = zippedFileExt(url);
+        const got = await download(url, dest, zipExt === null ? net : { ...net, gunzip: false });
         ctx.log('downloaded', { bytes: got.bytes });
-        const text = await readFile(dest, 'utf8');
-        const input = isJsonPath(url) || /json/i.test(got.contentType) ? (JSON.parse(text) as unknown) : text;
+        let text: string;
+        let json = isJsonPath(url) || /json/i.test(got.contentType);
+        if (zipExt === null) text = await readFile(dest, 'utf8');
+        else {
+          const doc = readSingleFile(dest, zipExt || null, {
+            maxEntries: 1000,
+            maxEntryBytes: ZIPPED_FILE_MAX_BYTES,
+          });
+          ctx.log('unzipped', { entry: doc.name.slice(0, 100), bytes: doc.data.length });
+          text = doc.data.toString('utf8');
+          json = /\.json$/i.test(doc.name);
+        }
+        const input = json ? (JSON.parse(text) as unknown) : text;
         const parsed = parser.parse(input);
         return (Array.isArray(parsed) ? parsed : parsed.records) as ParsedRecord[];
       });

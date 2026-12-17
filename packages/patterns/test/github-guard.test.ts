@@ -1,7 +1,12 @@
-import { GITHUB_HOURLY_CAP, type GithubGuard, githubStopFor } from '@ti/core/github-budget';
+import {
+  GITHUB_CONTENTS_KEY,
+  GITHUB_HOURLY_CAP,
+  type GithubGuard,
+  githubStopFor,
+} from '@ti/core/github-budget';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PatternError } from '../src/errors';
-import { request, resetGithubProcessState } from '../src/http';
+import { rawToContentsUrl, request, resetGithubProcessState } from '../src/http';
 import { sourceWith } from './examples';
 import { makeCtx, NOW, reply, route } from './helpers';
 
@@ -320,37 +325,119 @@ describe('GitHub hosts in request()', () => {
   });
 });
 
-describe('the GitHub token on raw.githubusercontent.com', () => {
+describe('raw GitHub files through the contents API', () => {
+  const CONTENTS = 'https://api.github.com/repos/github/advisory-database/contents/x.json?ref=abc';
+  const MOVED = 'https://api.github.com/repos/github/advisory-database/contents/moved.json?ref=abc';
   const RAW_REDIRECT = 'https://raw.githubusercontent.com/github/advisory-database/abc/moved.json';
-  // protects=the token goes with raw-file requests (owner decision, 17 Dec 2026) and nowhere else: not to other
-  // hosts, not across a redirect to another origin, and not when no token is configured;
-  // fails_when=a raw request goes out without the token, or the token reaches example.test or a redirect target;
-  // no_claim=GitHub accepts the token on raw.githubusercontent.com (documented for private repos; public repos
-  // count it against the token's limit).
-  it('is sent to raw.githubusercontent.com only, and dropped on a cross-origin redirect', async () => {
-    const credentials = { github: 'ghp_SECRET' };
+
+  // protects=the 18 Dec 2026 fix for the raw.githubusercontent.com 429: with a token, a raw file URL is read from
+  // api.github.com/repos/…/contents/…?ref=… with the raw media type and the token, so it counts against the token's
+  // own hourly budget (read and stopped on by the guard) instead of the shared egress IP's raw limit;
+  // fails_when=a raw file request still reaches raw.githubusercontent.com while a token is held, goes out without
+  // the token or the raw media type, or the token follows a redirect to another origin;
+  // no_claim=GitHub's limits themselves (measured in docs/evidence/raw-github-429-2026-12-18.md).
+  it('sends a raw file request to the contents API with the token, and drops it on a cross-origin redirect', async () => {
+    const { guard, state } = memoryGuard();
     const h = makeCtx({
       source,
-      credentials,
+      credentials: { github: 'ghp_SECRET' },
       routes: [
-        route(RAW, reply('{}')),
-        route(RAW_REDIRECT, reply('', 302, { location: OTHER })),
+        route(CONTENTS, reply('{"id":1}')),
+        route(MOVED, reply('', 302, { location: OTHER })),
         route(OTHER, reply('ok')),
       ],
     });
-    await request(h.ctx, RAW);
-    await request(h.ctx, OTHER);
-    await request(h.ctx, RAW_REDIRECT);
-    expect(h.requests.map((q) => [new URL(q.url).host, q.headers.authorization])).toEqual([
-      ['raw.githubusercontent.com', 'Bearer ghp_SECRET'],
-      ['example.test', undefined],
-      ['raw.githubusercontent.com', 'Bearer ghp_SECRET'],
-      ['example.test', undefined],
+    h.ctx.githubGuard = guard;
+    expect((await request(h.ctx, RAW)).text).toBe('{"id":1}');
+    expect((await request(h.ctx, RAW_REDIRECT)).text).toBe('ok');
+    expect(h.requests.map((q) => [q.url, q.headers.authorization, q.headers.accept])).toEqual([
+      [CONTENTS, 'Bearer ghp_SECRET', 'application/vnd.github.raw'],
+      [MOVED, 'Bearer ghp_SECRET', 'application/vnd.github.raw'],
+      [OTHER, undefined, 'application/vnd.github.raw'],
     ]);
+    expect(state.hosts).toEqual([GITHUB_CONTENTS_KEY, GITHUB_CONTENTS_KEY]);
     expect(JSON.stringify(h.logs)).not.toContain('ghp_SECRET');
+  });
 
+  // protects=a low X-RateLimit-Remaining on a contents read stops GitHub as any api.github.com answer does, so raw
+  // reads are budgeted now; fails_when=the contents API's rate-limit headers are ignored;
+  // no_claim=the threshold value (github-budget.test.ts).
+  it("a contents read with the token's budget nearly spent fails with github-budget", async () => {
+    const { guard } = memoryGuard();
+    const h = makeCtx({
+      source,
+      credentials: { github: 'ghp_SECRET' },
+      routes: [
+        route(CONTENTS, reply('', 403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-limit': '5000' })),
+      ],
+    });
+    h.ctx.githubGuard = guard;
+    expect((await failure(request(h.ctx, RAW))).code).toBe('github-budget');
+  });
+
+  // protects=review of #93: file reads and compare/head share api.github.com, but a 429 or secondary limit on a file
+  // read stops file reads only (GITHUB_CONTENTS_KEY), in this process and through the shared guard; compare and the
+  // head SHA still go out; fails_when=a file-read limit stops api.github.com, or the next file read is still sent;
+  // no_claim=a low remaining budget, which still stops every key (it is the same token).
+  it('a secondary limit on a file read stops file reads, not compare or head', async () => {
+    const { guard, state } = memoryGuard();
+    const limited = '{"message":"You have exceeded a secondary rate limit."}';
+    const h = makeCtx({
+      source,
+      credentials: { github: 'ghp_SECRET' },
+      routes: [route(CONTENTS, reply(limited, 403))],
+    });
+    h.ctx.githubGuard = guard;
+    const err = await failure(request(h.ctx, RAW));
+    expect(err.code).toBe('github-budget');
+    expect([...state.stops.keys()]).toEqual([GITHUB_CONTENTS_KEY]);
+
+    // Same process and a fresh one with the shared guard: compare/head go out, the next file read does not.
+    for (const fresh of [false, true]) {
+      if (fresh) resetGithubProcessState();
+      const next = makeCtx({
+        source,
+        credentials: { github: 'ghp_SECRET' },
+        routes: [route(API, reply('sha')), route(CONTENTS, reply('{}'))],
+      });
+      next.ctx.githubGuard = guard;
+      expect((await request(next.ctx, API)).text).toBe('sha');
+      expect((await failure(request(next.ctx, RAW))).code).toBe('github-budget');
+      expect(next.requests.map((q) => q.url)).toEqual([API]);
+    }
+  });
+
+  // protects=without a token the raw URL stays (the unauthenticated API allows only 60 an hour per IP), unchanged
+  // and without an Authorization header; fails_when=a token-less raw read is moved to the API or sent a header;
+  // no_claim=none.
+  it('keeps raw.githubusercontent.com when no token is configured', async () => {
     const none = makeCtx({ source, routes: [route(RAW, reply('{}'))] });
     await request(none.ctx, RAW);
-    expect(none.requests[0]?.headers.authorization).toBeUndefined();
+    expect(none.requests.map((q) => [q.url, q.headers.authorization])).toEqual([[RAW, undefined]]);
+  });
+
+  // protects=the URL mapping; fails_when=a non-file or ambiguous raw URL is rewritten, or a path loses its encoding;
+  // no_claim=none.
+  it('maps only plain raw file URLs', () => {
+    expect(rawToContentsUrl(RAW)).toBe(CONTENTS);
+    expect(
+      rawToContentsUrl(
+        'https://raw.githubusercontent.com/o/r/0123456789abcdef0123456789abcdef01234567/a%20b/c.json',
+      ),
+    ).toBe(
+      'https://api.github.com/repos/o/r/contents/a%20b/c.json?ref=0123456789abcdef0123456789abcdef01234567',
+    );
+    expect(rawToContentsUrl('https://raw.githubusercontent.com/o/r/a%26b/x.json')).toBe(
+      'https://api.github.com/repos/o/r/contents/x.json?ref=a%26b',
+    );
+    for (const u of [
+      'https://raw.githubusercontent.com/o/r/main',
+      'https://raw.githubusercontent.com/o/r/refs/heads/main/x.json',
+      'https://raw.githubusercontent.com/o/r/main/x.json?token=1',
+      'https://raw.githubusercontent.com/o/r/main//x.json',
+      'https://example.test/o/r/main/x.json',
+      'not a url',
+    ])
+      expect(rawToContentsUrl(u), u).toBeNull();
   });
 });

@@ -767,6 +767,53 @@ describe('complete', () => {
     });
     expect(await count()).toBe(1);
   });
+  // protects=the 17 Dec 2026 staging gap: a git first load started by hand (start-job sends no cursor) stored no
+  // cursor, so the next tick loaded Vulnrichment's ~240,000 rows again; now it stores the commit cursor a scheduled
+  // first load of the same archive sends; fails_when=a manual archive load completes without that cursor, a cursor
+  // sent with the request is replaced, or a URL that is not the source's archive yields one;
+  // no_claim=the next tick's compare (packages/patterns/test/git.test.ts).
+  it('a manual git first load stores the commit cursor of its archive', async () => {
+    enabled = ['echo', 'first-load'];
+    const call = app();
+    const sha = 'AbCdEf0123456789abcdef0123456789abcdef01';
+    const url = `https://github.com/cisagov/vulnrichment/archive/${sha}.tar.gz`;
+    const a = ULID(70);
+    const b = ULID(71);
+    const c = ULID(72);
+    const start = (rid: string, sourceId: string, extra: Record<string, unknown>) =>
+      ops(call, 'POST', '/internal/jobs', {
+        requestId: rid,
+        kind: 'first-load',
+        sourceId,
+        reason: 'r',
+        ...extra,
+      });
+    expect((await start(a, 'cisa-vulnrichment', { url })).status).toBe(201);
+    const explicit = { kind: 'commit', value: 'f'.repeat(40) };
+    expect(
+      (
+        await start(b, 'cve-list', {
+          url: 'https://github.com/CVEProject/cvelistV5/archive/' + '1'.repeat(40) + '.tar.gz',
+          cursor: explicit,
+        })
+      ).status,
+    ).toBe(201);
+    // Another repo's archive is not this source's: no cursor is made up.
+    expect((await start(c, 'openssf-malicious-packages', { url })).status).toBe(201);
+    const requestOf = async (id: string) =>
+      (await (await env.BUCKET.get(`jobs/${id}/request.json`))?.json()) as Record<string, unknown>;
+    expect((await requestOf(a)).cursor).toEqual({ kind: 'commit', value: sha.toLowerCase() });
+    expect((await requestOf(b)).cursor).toEqual(explicit);
+    expect('cursor' in (await requestOf(c))).toBe(false);
+
+    await putManifest(a, chunks(a, 1));
+    await asJob(call, a, 'complete', { ok: true });
+    expect(
+      await env.DB_CONTROL.prepare('SELECT kind, value FROM cursors WHERE source_id=?1')
+        .bind('cisa-vulnrichment')
+        .first(),
+    ).toEqual({ kind: 'commit', value: sha.toLowerCase() });
+  });
   it('a failed kill is logged, without the sandbox key', async () => {
     await seed(id, 'echo', 'running');
     await putManifest(id, []);

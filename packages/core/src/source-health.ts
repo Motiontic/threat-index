@@ -9,8 +9,9 @@
  *   - `behind`     no successful sync within the source's freshness target.
  *   - `live`       synced within its target.
  *
- * A successful sync is a run that ended `ok` or `unchanged`, or a completed `first-load` / `big-file` job: a run
- * that hands work to E2B ends `heavy`, and its data lands when the job completes, so the job is what counts.
+ * A successful sync is a run that ended `ok` or `unchanged`, or a completed load job (LOAD_JOB_KINDS): a run that
+ * hands work to E2B ends `heavy`, and its data lands when the job completes, so the job is what counts. EPSS has
+ * no runs at all: its daily `epss-diff` job is its load.
  * Pure: callers read `runs` and `jobs` with SOURCE_HEALTH_QUERIES and pass the rows in.
  */
 import { CADENCE_MS } from './cadence';
@@ -40,10 +41,14 @@ export const UPSTREAM_CHANGES: Readonly<Record<string, string>> = {
   cwe: 'a few times a year (CWE List releases)',
 };
 
-/** Sources fed through another source's records; they share its health. */
-export const CARRIED_BY: Readonly<Record<string, string>> = {
-  'cisa-vulnrichment': 'cve-list',
-};
+/**
+ * Job kinds whose completion is a sync of their `source_id`: the E2B hand-off loads, and `epss-diff`, EPSS's daily
+ * load. Until 18 Dec 2026 `epss-diff` was missing, so EPSS showed "behind" (no success in 200 days) with its
+ * 429,432 rows loaded that day.
+ */
+export const LOAD_JOB_KINDS = ['first-load', 'big-file', 'epss-diff'] as const;
+/** LOAD_JOB_KINDS as an SQL list, for `kind IN (…)`. */
+export const LOAD_JOB_KINDS_SQL = LOAD_JOB_KINDS.map((k) => `'${k}'`).join(', ');
 
 /**
  * The longest a source may go without a successful sync. Sources whose upstream changes several times an hour
@@ -87,7 +92,7 @@ export interface HealthInput {
   lastSuccess: string | null;
   /** The latest run: its status and error. */
   lastRun: { status: string; error: string | null; startedAt: string } | null;
-  /** The latest `first-load` / `big-file` job for the source. */
+  /** The latest load job (LOAD_JOB_KINDS) for the source. */
   lastJob: { status: string; error: string | null; createdAt: string } | null;
   ingestOverride?: boolean;
   displayOverride?: DisplayMode;
@@ -194,9 +199,9 @@ export const SOURCE_HEALTH_QUERIES = {
   jobs: `SELECT source_id,
       (SELECT MAX(j2.finished_at) FROM jobs j2
         WHERE j2.source_id = jobs.source_id AND j2.created_at >= ?1 AND j2.status = 'complete'
-          AND j2.kind IN ('first-load', 'big-file')) AS last_success,
+          AND j2.kind IN (${LOAD_JOB_KINDS_SQL})) AS last_success,
       status, error, MAX(created_at) AS created_at
-    FROM jobs WHERE created_at >= ?1 AND source_id IS NOT NULL AND kind IN ('first-load', 'big-file')
+    FROM jobs WHERE created_at >= ?1 AND source_id IS NOT NULL AND kind IN (${LOAD_JOB_KINDS_SQL})
     GROUP BY source_id`,
 } as const;
 
@@ -249,8 +254,9 @@ export function healthCounts(states: readonly SourceHealthState[]): {
 }
 
 /**
- * Health for every source in one pass: reads the joined inputs, applies KV overrides, and gives a carried source
- * (CARRIED_BY) the health of the source that carries it.
+ * Health for every source in one pass: reads the joined inputs and applies KV overrides. Each source has its own
+ * health. (Until 18 Dec 2026 CISA Vulnrichment took CVE List's through a `CARRIED_BY` map; since #89 gave it its own
+ * git pull and jobs, that showed CVE List's failure in place of Vulnrichment's own completed load.)
  */
 export function healthForAll(
   sources: readonly HealthSource[],
@@ -258,24 +264,13 @@ export function healthForAll(
   overrides: ReadonlyMap<string, { ingest?: boolean; display?: DisplayMode }>,
   now: Date,
 ): Map<string, SourceHealth & { lastSuccess: string | null }> {
-  const byId = new Map(sources.map((s) => [s.id, s]));
   const empty = { lastSuccess: null, lastRun: null, lastJob: null };
   const out = new Map<string, SourceHealth & { lastSuccess: string | null }>();
   for (const s of sources) {
-    const carrierId = CARRIED_BY[s.id];
-    const carrier = carrierId ? byId.get(carrierId) : undefined;
     const o = overrides.get(s.id) ?? {};
-    const input = inputs.get(carrier ? carrier.id : s.id) ?? empty;
-    const source = carrier ? { ...s, built: carrier.built } : s;
-    const h = sourceHealth(source, { ...input, ingestOverride: o.ingest, displayOverride: o.display }, now);
-    out.set(s.id, {
-      ...h,
-      reason:
-        carrier && h.state !== 'off' && h.state !== 'paused'
-          ? `through ${carrier.id}: ${h.reason}`.slice(0, 200)
-          : h.reason,
-      lastSuccess: input.lastSuccess,
-    });
+    const input = inputs.get(s.id) ?? empty;
+    const h = sourceHealth(s, { ...input, ingestOverride: o.ingest, displayOverride: o.display }, now);
+    out.set(s.id, { ...h, lastSuccess: input.lastSuccess });
   }
   return out;
 }
