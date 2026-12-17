@@ -150,10 +150,12 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
   const base: VulnRow = {
     ...(cvssHidden ? { ...row, cvss: null, cvss_version: null, cvss_source: null } : row),
     // vulns.epss is the legacy column (always NULL in loaded data); it is only a fallback.
-    epss: risk.epss ? (epssShown ? risk.epss.epss : null) : row.epss,
+    epss: risk.epss ? (epssShown ? risk.epss.epss : null) : visible(EPSS_SOURCE) ? row.epss : null,
   };
-  const epssDetail = full && epssShown ? toEntryEpss(risk, new Date()) : undefined;
-  const ssvc = full && adpShown ? toEntrySsvc(risk.adp) : undefined;
+  // The detail blocks need display mode `full` (SPEC part E); the bare score only needs the source shown.
+  const isFull = (id: string) => display.get(id) === 'full';
+  const epssDetail = full && epssShown && isFull(EPSS_SOURCE) ? toEntryEpss(risk, new Date()) : undefined;
+  const ssvc = full && adpShown && isFull(ADP_SOURCE) ? toEntrySsvc(risk.adp) : undefined;
 
   const advisories: EntryAdvisory[] = realAdvs
     .map((a) => toAdvisory(a, display.get(a.source) ?? 'hidden'))

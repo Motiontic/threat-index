@@ -5,10 +5,12 @@ import { fixture } from '../../../../test/fixtures';
 import { fakeApi, fakeCtx, fakeFetch, gz, JOB_ID, job, noSleep } from '../test-support.ts';
 import {
   EPSS_BACKFILL_DAYS,
+  EPSS_STATE_KEY,
   EPSS_URL,
   type EpssRow,
   epssDayUrl,
   run as epssDiff,
+  parseEpss,
   planEpssWrites,
   type StoredEpss,
 } from './epss-diff.ts';
@@ -121,6 +123,43 @@ describe('epss-diff scores', () => {
     expect(logs.some((l) => l.msg === 'backfill read' && l.extra?.days === 1)).toBe(true);
   });
 
+  it('backfills once: a later run with nothing loaded yet (loader behind) finds the marker and does not backfill', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    const first = fakeFetch({ [EPSS_URL]: today });
+    await epssDiff(job({ kind: 'epss-diff', sourceId: 'epss' }), ctx, { ...deps, fetch: first });
+    expect(api.store.has(EPSS_STATE_KEY)).toBe(true);
+    const again = fakeFetch({ [EPSS_URL]: today });
+    await epssDiff(job({ kind: 'epss-diff', sourceId: 'epss' }), ctx, { ...deps, fetch: again });
+    expect(again.calls).toEqual([EPSS_URL]);
+    expect(logs.some((l) => l.msg.startsWith('no stored scores yet'))).toBe(true);
+  });
+
+  it('a CVE only a backfill day scored gets no current row and no history', async () => {
+    const csv = (day: string, body: string) =>
+      `#model_version:v2025.03.14,score_date:${day}T12:00:00Z\ncve,epss,percentile\n${body}`;
+    const api = fakeApi();
+    const { ctx } = fakeCtx(api);
+    const fetchFn = fakeFetch({
+      [EPSS_URL]: () => new Response(gz(csv('2026-11-22', 'CVE-2024-0001,0.5,0.9\n'))),
+      [epssDayUrl('2026-11-20')]: () =>
+        new Response(gz(csv('2026-11-20', 'CVE-2024-0001,0.1,0.5\nCVE-2024-7777,0.3,0.8\n'))),
+      [epssDayUrl('2026-11-21')]: () => new Response(gz(csv('2026-11-21', 'CVE-2024-0001,0.2,0.6\n'))),
+    });
+    await epssDiff(job({ kind: 'epss-diff', sourceId: 'epss' }), ctx, { ...deps, fetch: fetchFn });
+    const rows = inbox(api);
+    expect(rows.filter((r) => r.table === 'epss').map((r) => r.row.key)).toEqual(['CVE-2024-0001']);
+    expect(
+      rows
+        .filter((r) => r.table === 'epss_history')
+        .map((r) => [r.row.key, r.row.day, r.row.epss])
+        .sort(),
+    ).toEqual([
+      ['CVE-2024-0001', '2026-11-20', 0.1],
+      ['CVE-2024-0001', '2026-11-21', 0.2],
+    ]);
+  });
+
   it('later run: writes only moved CVEs, no backfill, and deletes a CVE FIRST stopped scoring', async () => {
     const api = fakeApi({
       epss: [
@@ -179,5 +218,27 @@ describe('epss-diff scores', () => {
     expect(inbox(api).filter((r) => r.op === 'delete')).toEqual([
       { table: 'epss', op: 'delete', row: { key: 'CVE-2024-0999' } },
     ]);
+  });
+});
+
+describe('parseEpss header', () => {
+  const file = (head: string) => `${head}\ncve,epss,percentile\nCVE-2024-0001,0.5,0.9\n`;
+  it('accepts the header FIRST publishes', () => {
+    const p = parseEpss(file('#model_version:v2026.06.15,score_date:2026-12-16T12:02:10Z'));
+    expect(p.rows).toHaveLength(1);
+  });
+  it('rejects a malformed model_version or score_date, which would be copied into every row', () => {
+    expect(() => parseEpss(file(`#model_version:${'x'.repeat(40)},score_date:2026-12-16T12:02:10Z`))).toThrow(
+      /model_version/,
+    );
+    expect(() => parseEpss(file('#model_version:v2026.06.15,score_date:2026-12-16 junk'))).toThrow(
+      /score_date/,
+    );
+  });
+  it('counts an over-long CVE number as a bad row', () => {
+    const p = parseEpss(
+      file('#model_version:v2026.06.15,score_date:2026-12-16T12:02:10Z').replace('0001', '12345678'),
+    );
+    expect(p.rows).toHaveLength(0);
   });
 });

@@ -1,0 +1,461 @@
+
+> threat-index@0.0.0 build /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index
+> pnpm lint && pnpm typecheck && pnpm test
+
+
+> threat-index@0.0.0 lint /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index
+> biome check . && node scripts/check-no-fetch.mjs
+
+apps/api/src/lib/risk.ts:90:29 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! This ternary is selecting the larger of the same two operands, which can be simplified.
+  
+    88 │   // for a short time after a run the day row can be in before this CVE's new value: "as of" is then up to one
+    89 │   // run ahead (accepted; PROOF Risk).
+  > 90 │   if (rows.asOf) out.asOf = rows.asOf > scoreDate ? rows.asOf : scoreDate;
+       │                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    91 │   return out;
+    92 │ }
+  
+  i Dedicated min/max functions like Math.max() are clearer and more concise for this purpose.
+  
+  i Unsafe fix: Use Math.max() instead.
+  
+     88  88 │     // for a short time after a run the day row can be in before this CVE's new value: "as of" is then up to one
+     89  89 │     // run ahead (accepted; PROOF Risk).
+     90     │ - ··if·(rows.asOf)·out.asOf·=·rows.asOf·>·scoreDate·?·rows.asOf·:·scoreDate;
+         90 │ + ··if·(rows.asOf)·out.asOf·=·Math.max(rows.asOf·,·scoreDate);
+     91  91 │     return out;
+     92  92 │   }
+  
+
+apps/api/src/lib/world-breach.ts:220:7 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  ! Change to an optional chain.
+  
+    218 │     .bind(key)
+    219 │     .first<EventRow>();
+  > 220 │   if (!ev || !ev.company_key) return null;
+        │       ^^^^^^^^^^^^^^^^^^^^^^
+    221 │   const rows =
+    222 │     (
+  
+  i An optional chain is shorter, and it avoids repeating the same expression in each check.
+  
+  i Unsafe fix: Change to an optional chain.
+  
+    218 218 │       .bind(key)
+    219 219 │       .first<EventRow>();
+    220     │ - ··if·(!ev·||·!ev.company_key)·return·null;
+        220 │ + ··if·(!ev?.company_key)·return·null;
+    221 221 │     const rows =
+    222 222 │       (
+  
+
+apps/api/src/routes/techniques.ts:16:3 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━━━━━━━━━
+
+  ! Several of these imports are unused.
+  
+    14 │   parseListQuery,
+    15 │   placeholders,
+  > 16 │   visibleSources,
+       │   ^^^^^^^^^^^^^^
+    17 │   WORLD_TTL,
+    18 │   type WorldEnv,
+  
+  i Unused imports might be the result of an incomplete refactoring.
+  
+  i Unsafe fix: Remove the unused imports.
+  
+     14  14 │     parseListQuery,
+     15  15 │     placeholders,
+     16     │ - ··visibleSources,
+     17  16 │     WORLD_TTL,
+     18  17 │     type WorldEnv,
+  
+
+apps/api/test/account.workers.test.ts:41:61 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    39 │   return res;
+    40 │ }
+  > 41 │ const json = async (res: Response) => (await res.json()) as any;
+       │                                                             ^^^
+    42 │ 
+    43 │ // Fake Clerk: answers only https://api.clerk.com/v1/users/<id>; any other URL fails the test.
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/account.workers.test.ts:166:14 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    164 │     )
+    165 │       .bind('u1')
+  > 166 │       .first<any>();
+        │              ^^^
+    167 │   beforeEach(() => user('u1', { name: 'Clerk Name' }));
+    168 │ 
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/account.workers.test.ts:232:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    230 │     const list = await json(await call('GET', '/v1/me/watch', { user: 'u1' }));
+    231 │     expect(list.limit).toBe(1000);
+  > 232 │     expect(list.items.map((i: any) => [i.entryKey, i.title, i.alertsOn])).toEqual([
+        │                               ^^^
+    233 │       ['CVE-2099-0002', 'Second bug', false],
+    234 │       ['CVE-2099-0001', 'First bug', true],
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/account.workers.test.ts:330:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    328 │     const list = await json(await call('GET', '/v1/me/saved-searches', { user: 'u1' }));
+    329 │     expect(list.limit).toBe(50);
+  > 330 │     expect(list.items.map((i: any) => i.name)).toEqual(['second', 'KEV critical']);
+        │                               ^^^
+    331 │     expect(list.items[0]).toMatchObject({ params: {}, alertsOn: false });
+    332 │     const row = await E.DB_USERS.prepare('SELECT label, params FROM saved_searches WHERE id = ?1')
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/account.workers.test.ts:334:14 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    332 │     const row = await E.DB_USERS.prepare('SELECT label, params FROM saved_searches WHERE id = ?1')
+    333 │       .bind(made.id)
+  > 334 │       .first<any>();
+        │              ^^^
+    335 │     expect(row.label).toBe('KEV critical');
+    336 │     expect(JSON.parse(row.params)).toEqual({ sig: ['kev'], sev: ['critical'], sort: 'new' });
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/deep-query.workers.test.ts:102:61 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    100 │ }
+    101 │ const post = (body: unknown, user?: string | null) => call('POST', '/v1/deep-query', { body, user });
+  > 102 │ const json = async (res: Response) => (await res.json()) as any;
+        │                                                             ^^^
+    103 │ const row = (id: string) =>
+    104 │   env.DB_CONTROL.prepare('SELECT * FROM jobs WHERE id=?1').bind(id).first<Record<string, any>>();
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/deep-query.workers.test.ts:104:90 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    102 │ const json = async (res: Response) => (await res.json()) as any;
+    103 │ const row = (id: string) =>
+  > 104 │   env.DB_CONTROL.prepare('SELECT * FROM jobs WHERE id=?1').bind(id).first<Record<string, any>>();
+        │                                                                                          ^^^
+    105 │ const seed = async (
+    106 │   id: string,
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:37:61 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    35 │   return res;
+    36 │ }
+  > 37 │ const json = async (res: Response) => (await res.json()) as any;
+       │                                                             ^^^
+    38 │ 
+    39 │ type Ev = { source: string; sourceId: string; kind: string };
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:99:16 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+     97 │ /** Follows `cursor` to the end and returns every item, with the number of pages read. */
+     98 │ async function all(qs: string) {
+   > 99 │   const items: any[] = [];
+        │                ^^^
+    100 │   let cursor: string | undefined;
+    101 │   let pages = 0;
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:114:16 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    112 │   return { items, pages };
+    113 │ }
+  > 114 │ const id = (i: any) => `${i.published ?? ''}|${i.vulnKey}|${i.repo}|${i.sha ?? `pr:${i.pr}`}`;
+        │                ^^^
+    115 │ 
+    116 │ describe('GET /v1/fixes', () => {
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:188:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    186 │     });
+    187 │     let body = await json(await get('/v1/fixes?minConfidence=low'));
+  > 188 │     expect(body.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0001', 'CVE-2098-0003']);
+        │                               ^^^
+    189 │     expect(body.items[0].evidence).toEqual([OSV]);
+    190 │     expect(JSON.stringify(body)).not.toContain('vulncheck');
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:192:33 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    190 │     expect(JSON.stringify(body)).not.toContain('vulncheck');
+    191 │     expect(JSON.stringify(body)).not.toContain('VC-SECRET');
+  > 192 │     expect(body.credits.map((c: any) => c.sourceId).sort()).toEqual(['github-advisory-db', 'osv']);
+        │                                 ^^^
+    193 │     // A KV override hides a source that is on by default.
+    194 │     await E.SETTINGS.put('source:github-advisory-db', '{"display":"hidden"}');
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:196:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    194 │     await E.SETTINGS.put('source:github-advisory-db', '{"display":"hidden"}');
+    195 │     body = await json(await get('/v1/fixes?minConfidence=low'));
+  > 196 │     expect(body.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0001']);
+        │                               ^^^
+    197 │     expect(JSON.stringify(body)).not.toContain('GHSA-2098-hide');
+    198 │     expect(body.credits.map((c: any) => c.sourceId)).toEqual(['osv']);
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:198:33 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    196 │     expect(body.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0001']);
+    197 │     expect(JSON.stringify(body)).not.toContain('GHSA-2098-hide');
+  > 198 │     expect(body.credits.map((c: any) => c.sourceId)).toEqual(['osv']);
+        │                                 ^^^
+    199 │   });
+    200 │ 
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:226:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    224 │     await fix({ key: 'CVE-2098-0001', pr: 9, confidence: 'low' });
+    225 │     const seen = await all('seenSince=2026-12-01T00:00:00Z&limit=1');
+  > 226 │     expect(seen.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0002', 'CVE-2098-0001']);
+        │                               ^^^
+    227 │ 
+    228 │     expect((await json(await get('/v1/fixes?kind=pr'))).items).toEqual([]); // the PR is low
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:230:30 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    228 │     expect((await json(await get('/v1/fixes?kind=pr'))).items).toEqual([]); // the PR is low
+    229 │     const prs = await json(await get('/v1/fixes?kind=pr&minConfidence=low'));
+  > 230 │     expect(prs.items.map((i: any) => [i.vulnKey, i.pr, i.sha])).toEqual([['CVE-2098-0001', 9, undefined]]);
+        │                              ^^^
+    231 │     expect((await json(await get('/v1/fixes?kind=any&minConfidence=low'))).items).toHaveLength(4);
+    232 │ 
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+apps/api/test/fixes.workers.test.ts:238:34 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ! Unexpected any. Specify a different type.
+  
+    236 │     ).run();
+    237 │     const byAlias = await json(await get('/v1/fixes?vuln=PYSEC-2098-77'));
+  > 238 │     expect(byAlias.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0002']);
+        │                                  ^^^
+    239 │     const cold = await json(await get('/v1/fixes?vuln=cve-2098-0003'));
+    240 │     expect(cold.items.map((i: any) => i.vulnKey)).toEqual(['CVE-2098-0003']);
+  
+  i any disables many type checking rules. Its use should be avoided.
+  
+  i Replace any with a specific type. If the type is not known, use unknown and narrow it before using the value.
+  
+
+The number of diagnostics exceeds the limit allowed. Use --max-diagnostics to increase it.
+Diagnostics not shown: 211.
+Checked 837 files in 122ms. No fixes applied.
+Found 226 warnings.
+Found 5 infos.
+check-no-fetch: ok
+
+> threat-index@0.0.0 typecheck /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index
+> pnpm -r --parallel --filter "!@ti/web" exec tsc --noEmit && pnpm --filter @ti/web typecheck
+
+
+> @ti/web@0.0.0 typecheck /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index/apps/web
+> react-router typegen && tsc --noEmit
+
+
+> threat-index@0.0.0 test /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index
+> vitest run
+
+
+ RUN  v5.1.1 /Users/akashmacmini/Workspace/Projects/warden/threat-index/worktrees/epss-vulnrichment/threat-index
+
+
+<--- Last few GCs --->
+
+[53473:0x753080c000]       24 ms: Mark-Compact 47.5 (81.5) -> 47.5 (81.5) MB, pooled: 0 MB, 1.00 / 0.00 ms  (average mu = 0.811, current mu = 0.579) allocation failure; scavenge might not succeed
+
+
+<--- JS stacktrace --->
+
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+----- Native stack trace -----
+
+ 1: 0x10019c06c node::OOMErrorHandler(char const*, v8::OOMDetails const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 2: 0x10037d04c v8::internal::V8::FatalProcessOutOfMemory(v8::internal::Isolate*, char const*, v8::OOMDetails const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 3: 0x10058c660 v8::internal::Heap::stack() [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 4: 0x10058aa00 v8::internal::Heap::CollectGarbage(v8::internal::AllocationSpace, v8::internal::GarbageCollectionReason, v8::GCCallbackFlags) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 5: 0x10057eff4 v8::internal::HeapAllocator::AllocateRawWithLightRetrySlowPath(int, v8::internal::AllocationType, v8::internal::AllocationOrigin, v8::internal::AllocationAlignment) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 6: 0x10057f82c v8::internal::HeapAllocator::AllocateRawWithRetryOrFailSlowPath(int, v8::internal::AllocationType, v8::internal::AllocationOrigin, v8::internal::AllocationAlignment) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 7: 0x100550840 v8::internal::FactoryBase<v8::internal::Factory>::NewFixedDoubleArray(int, v8::internal::AllocationType) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 8: 0x1006f9990 v8::internal::(anonymous namespace)::ElementsAccessorBase<v8::internal::(anonymous namespace)::FastHoleyDoubleElementsAccessor, v8::internal::(anonymous namespace)::ElementsKindTraits<(v8::internal::ElementsKind)5>>::ConvertElementsWithCapacity(v8::internal::Handle<v8::internal::JSObject>, v8::internal::Handle<v8::internal::FixedArrayBase>, v8::internal::ElementsKind, unsigned int, unsigned int, unsigned int) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+ 9: 0x1006f97ec v8::internal::(anonymous namespace)::ElementsAccessorBase<v8::internal::(anonymous namespace)::FastHoleyDoubleElementsAccessor, v8::internal::(anonymous namespace)::ElementsKindTraits<(v8::internal::ElementsKind)5>>::GrowCapacityAndConvertImpl(v8::internal::Handle<v8::internal::JSObject>, unsigned int) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+10: 0x1006f9504 v8::internal::(anonymous namespace)::ElementsAccessorBase<v8::internal::(anonymous namespace)::FastHoleyDoubleElementsAccessor, v8::internal::(anonymous namespace)::ElementsKindTraits<(v8::internal::ElementsKind)5>>::SetLengthImpl(v8::internal::Isolate*, v8::internal::Handle<v8::internal::JSArray>, unsigned int, v8::internal::Handle<v8::internal::FixedArrayBase>) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+11: 0x1006cd554 v8::internal::ArrayConstructInitializeElements(v8::internal::Handle<v8::internal::JSArray>, v8::internal::Arguments<(v8::internal::ArgumentsType)1>*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+12: 0x100971778 v8::internal::Runtime_NewArray(int, unsigned long*, v8::internal::Isolate*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+13: 0x100e41df4 Builtins_CEntry_Return1_ArgvOnStack_NoBuiltinExit [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+14: 0x100f24000 Builtins_ConstructHandler [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+15: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+16: 0x100daac0c Builtins_JSEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+17: 0x100daa8f4 Builtins_JSEntry [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+18: 0x1004e444c v8::internal::(anonymous namespace)::Invoke(v8::internal::Isolate*, v8::internal::(anonymous namespace)::InvokeParams const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+19: 0x1004e4a40 v8::internal::Execution::CallScript(v8::internal::Isolate*, v8::internal::Handle<v8::internal::JSFunction>, v8::internal::Handle<v8::internal::Object>, v8::internal::Handle<v8::internal::Object>) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+20: 0x1003825f4 v8::Script::Run(v8::Local<v8::Context>, v8::Local<v8::Data>) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+21: 0x1001898c8 node::contextify::ContextifyScript::EvalMachine(v8::Local<v8::Context>, node::Environment*, long long, bool, bool, bool, v8::MicrotaskQueue*, v8::FunctionCallbackInfo<v8::Value> const&)::$_0::operator()() const [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+22: 0x100189758 node::contextify::ContextifyScript::EvalMachine(v8::Local<v8::Context>, node::Environment*, long long, bool, bool, bool, v8::MicrotaskQueue*, v8::FunctionCallbackInfo<v8::Value> const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+23: 0x100189164 node::contextify::ContextifyScript::RunInContext(v8::FunctionCallbackInfo<v8::Value> const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+24: 0x100daef98 Builtins_CallApiCallbackGeneric [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+25: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+26: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+27: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+28: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+29: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+30: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+31: 0x100dacef0 Builtins_InterpreterEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+32: 0x100daac0c Builtins_JSEntryTrampoline [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+33: 0x100daa8f4 Builtins_JSEntry [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+34: 0x1004e444c v8::internal::(anonymous namespace)::Invoke(v8::internal::Isolate*, v8::internal::(anonymous namespace)::InvokeParams const&) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+35: 0x1004e3da8 v8::internal::Execution::Call(v8::internal::Isolate*, v8::internal::Handle<v8::internal::Object>, v8::internal::Handle<v8::internal::Object>, int, v8::internal::Handle<v8::internal::Object>*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+36: 0x100393004 v8::Function::Call(v8::Local<v8::Context>, v8::Local<v8::Value>, int, v8::Local<v8::Value>*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+37: 0x100175754 node::builtins::BuiltinLoader::CompileAndCall(v8::Local<v8::Context>, char const*, node::Realm*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+38: 0x100230540 node::Realm::ExecuteBootstrapper(char const*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+39: 0x100153138 node::StartExecution(node::Environment*, char const*) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+40: 0x100152f1c node::StartExecution(node::Environment*, std::__1::function<v8::MaybeLocal<v8::Value> (node::StartExecutionCallbackInfo const&)>) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+41: 0x10009e048 node::LoadEnvironment(node::Environment*, std::__1::function<v8::MaybeLocal<v8::Value> (node::StartExecutionCallbackInfo const&)>, std::__1::function<void (node::Environment*, v8::Local<v8::Value>, v8::Local<v8::Value>)>) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+42: 0x1001e7f2c node::NodeMainInstance::Run() [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+43: 0x100156880 node::Start(int, char**) [/Users/akashmacmini/.nvm/versions/node/v22.24.0/bin/node]
+44: 0x19d88d158 start [/usr/lib/dyld]
+boom secret-job-key
+ ❯ e2b/jobs/src/launch.test.ts (8 tests | 1 failed) 165ms
+   ❯ supervise (8)
+     × a real out-of-memory abort under a small heap is reported as such 52ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  e2b/jobs/src/launch.test.ts > supervise > a real out-of-memory abort under a small heap is reported as such
+AssertionError: expected 'job process killed by SIGABRT' to match /\(out of memory\)$/
+
+- Expected:
+/\(out of memory\)$/
+
++ Received:
+"job process killed by SIGABRT"
+
+ ❯ e2b/jobs/src/launch.test.ts:36:59
+     34|     expect(code).not.toBe(0);
+     35|     expect(api.completed).toHaveLength(1);
+     36|     expect((api.completed[0] as { error: string }).error).toMatch(/\(o…
+       |                                                           ^
+     37|   }, 60_000);
+     38|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 168 passed | 1 skipped (170)
+      Tests  1 failed | 2093 passed | 3 skipped (2097)
+   Start at  13:26:27
+   Duration  16.62s (tests 71%, import 15%, transform 13%, worker 1%)
+
+    Isolate  170 workers spawned · ~70ms startup each (spawn + environment, per file)
+             at least ~1.01s faster with isolate: false — reuses workers across files instead of one per file
+
+ ELIFECYCLE  Test failed. See above for more details.
+ ELIFECYCLE  Command failed with exit code 1.

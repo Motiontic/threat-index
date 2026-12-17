@@ -84,7 +84,9 @@ export function toEntryEpss(rows: RiskRows, now: Date): EntryEpss | undefined {
     scoreDate,
     history: [...(before ? [before] : []), ...inWindow, current],
   };
-  // The newest file checked never predates the stored value.
+  // The newest file checked never predates the stored value. The loader writes a run's chunks independently, so
+  // for a short time after a run the day row can be in before this CVE's new value: "as of" is then up to one
+  // run ahead (accepted; PROOF Risk).
   if (rows.asOf) out.asOf = rows.asOf > scoreDate ? rows.asOf : scoreDate;
   return out;
 }

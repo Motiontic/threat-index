@@ -6,6 +6,7 @@ import type { OpsReport } from '@ti/core/ops';
 import { readSourceSettings } from '@ti/core/settings';
 import { SOURCES } from '@ti/sources/registry';
 import type { Bindings } from './env';
+import { jobStatusAsRun } from './source-runs';
 
 export type OpsEnv = Pick<Bindings, 'DB_CONTROL' | 'DB_USERS' | 'SETTINGS' | 'LOAD' | 'JOBS' | 'JOBS_DLQ'>;
 
@@ -46,7 +47,7 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
   const day = utcDay(now);
   const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
   const db = env.DB_CONTROL;
-  const [perSource, latest, budgetRes, byStatus, recent, dead, jobsDone] = await db.batch([
+  const [perSource, latest, budgetRes, byStatus, recent, dead, jobsDone, jobsLatest] = await db.batch([
     db
       .prepare(
         `SELECT source_id,
@@ -70,6 +71,11 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
     // A completed job is a success too (EPSS is loaded only by its daily job; see lib/source-runs.ts).
     db.prepare(
       "SELECT source_id, MAX(finished_at) AS done FROM jobs WHERE status = 'complete' AND source_id IS NOT NULL GROUP BY source_id",
+    ),
+    // The latest job per source; a newer job than the latest run is the last attempt. Bare columns with MAX()
+    // take the values of the row holding the maximum.
+    db.prepare(
+      'SELECT source_id, status, error, MAX(created_at) AS created FROM jobs WHERE source_id IS NOT NULL GROUP BY source_id',
     ),
   ]);
   const emailRow = await env.DB_USERS.prepare('SELECT sent FROM email_log WHERE day = ?1')
@@ -104,14 +110,34 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       r.done,
     ]),
   );
+  const jobLast = new Map(
+    (
+      (jobsLatest?.results ?? []) as unknown as {
+        source_id: string;
+        status: string;
+        error: string | null;
+        created: string;
+      }[]
+    ).map((r) => [r.source_id, r]),
+  );
   const sources: OpsReport['sources'] = SOURCES.map((s) => {
     const st = stats.get(s.id);
-    const run = lastRuns.get(s.id);
+    const job = jobLast.get(s.id);
+    const fromRun = lastRuns.get(s.id);
+    // Same rule as /v1/sources (lib/source-runs.ts): a job at or after the latest run is the newer attempt.
+    const run =
+      job && (!fromRun || job.created >= fromRun.started_at)
+        ? { status: jobStatusAsRun(job.status), error: job.error, started_at: job.created }
+        : fromRun;
     const ingest = canIngest(s.licence, overrides.get(s.id)?.ingest);
     const fromRuns = st?.last_success ?? null;
     const fromJobs = jobDone.get(s.id) ?? null;
+    // ISO strings: the later one sorts last.
     const lastSuccess =
-      fromRuns && fromJobs ? (fromRuns >= fromJobs ? fromRuns : fromJobs) : (fromRuns ?? fromJobs);
+      [fromRuns, fromJobs]
+        .filter((v): v is string => Boolean(v))
+        .sort()
+        .at(-1) ?? null;
     const late =
       ingest && (lastSuccess === null || now.getTime() - Date.parse(lastSuccess) > 2 * CADENCE_MS[s.cadence]);
     return {

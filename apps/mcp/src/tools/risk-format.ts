@@ -11,7 +11,8 @@ const MODEL_RE = /^v?[0-9]{4}\.[0-9]{2}\.[0-9]{2}$|^v[0-9][A-Za-z0-9.-]{0,20}$/;
 const VERSION_RE = /^[0-9][0-9.]{0,15}$/;
 const VECTOR_RE = /^[A-Za-z0-9:/.]{1,250}$/;
 const CWE_RE = /^CWE-\d{1,7}$/;
-const MAX_POINTS = 60;
+// The API sends up to 60 stored points (the oldest is the value before the window) plus the current one.
+const MAX_POINTS = 61;
 
 const nullable = (s: JsonSchema): JsonSchema => ({ ...s, type: ['object', 'null'] });
 

@@ -18,13 +18,23 @@ export const epssDayUrl = (day: string): string =>
   `https://epss.empiricalsecurity.com/epss_scores-${day}.csv.gz`;
 export const MAX_BAD_RATIO = 0.01;
 export const MAX_CHANGES = 50_000;
+/**
+ * Written once a run has sent scores. The first run is "no stored scores and no marker": the loader can lag a
+ * day behind (it defers chunks over budget), so empty storage alone would backfill twice. Outside the year folders
+ * that lake readers list.
+ */
+export const EPSS_STATE_KEY = 'lake/epss/epss/state/scores-sent.json';
+
 /** Days of history read on the first run (no stored scores). Measured cost is in SPEC.md. */
 export const EPSS_BACKFILL_DAYS = 14;
 /** Most `epss` plus `epss_history` rows one run may send (ti-api takes 5,000 chunks of 500). */
 export const MAX_EPSS_ROWS = 2_000_000;
 /** Most stored CVEs a day's file may lack before nothing is deleted. */
 export const MAX_GONE_RATIO = 0.01;
-const CVE = /^CVE-\d{4}-\d{4,}$/i;
+const CVE = /^CVE-\d{4}-\d{4,7}$/i;
+// FIRST's header values are copied into every row, so they must look like what FIRST publishes.
+const MODEL = /^v?[0-9][A-Za-z0-9.-]{0,31}$/;
+const SCORE_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
 
 export interface EpssRow {
   cve: string;
@@ -52,6 +62,8 @@ export function parseEpss(text: string): { rows: EpssRow[]; bad: number; day: st
   const model = meta.model_version;
   const scoreDate = meta.score_date;
   if (!model || !scoreDate) throw new Error('EPSS comment line lacks model_version or score_date');
+  if (!MODEL.test(model)) throw new Error('EPSS model_version is malformed');
+  if (!SCORE_DATE.test(scoreDate)) throw new Error('EPSS score_date is not an ISO timestamp');
   const day = scoreDate.slice(0, 10);
   if (!YMD.test(day)) throw new Error('EPSS score_date is not a date');
   i++;
@@ -265,7 +277,9 @@ export async function run(job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Pro
   }
   ctx.log('stored scores read', { rows: stored.size });
   const writes = newEpssWrites(stored);
-  if (stored.size === 0) await backfill(writes, dayMs, ctx, jobDeps);
+  const sentBefore = (await ctx.api.getObject(EPSS_STATE_KEY)) !== null;
+  if (stored.size === 0 && !sentBefore) await backfill(writes, dayMs, ctx, jobDeps);
+  else if (stored.size === 0) ctx.log('no stored scores yet, but an earlier run sent them: no backfill');
   applyEpssDay(writes, rows);
   // A CVE FIRST no longer scores (rejected, merged) has no current row: one only a backfill day had is never
   // written, and a stored one is deleted (its history stays). A file missing more than MAX_GONE_RATIO of the
@@ -314,8 +328,17 @@ export async function run(job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Pro
   };
   ctx.log('scores planned', { current: current.length, history: writes.history.length, upstream: total });
 
-  // The day row goes last: it says the day's scores are in.
+  // The day row is sent last, but the loader writes chunks independently, so it can land before some score rows.
   const all = [...changes, ...writes.history, ...current, ...deletes, dayRow];
+  // Before the inbox, whose manifest must be the last object a job writes. If the inbox write then fails, the next
+  // run skips the backfill; deleting EPSS_STATE_KEY makes it backfill again.
+  if (!sentBefore) {
+    await ctx.api.putObject(
+      EPSS_STATE_KEY,
+      JSON.stringify({ firstDay: day, jobId: job.id }),
+      'application/json',
+    );
+  }
   const { chunks } = await writeInbox(ctx.api, job.id, all, jobDeps.now);
   ctx.log('inbox written', { chunks, rows: all.length });
 }

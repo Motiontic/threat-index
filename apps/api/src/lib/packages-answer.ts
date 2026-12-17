@@ -178,7 +178,9 @@ export function buildAnswer(input: BuildInput): { response: CheckResponse; stats
           ? visible(EPSS_SOURCE)
             ? risk.epss
             : null
-          : (vuln?.epss ?? null);
+          : visible(EPSS_SOURCE)
+            ? (vuln?.epss ?? null)
+            : null;
       const flags = {
         malicious: g.records.some((r) => r.rows.some((row) => isMaliciousRow(row, vuln?.kind))),
         exploited_wild: Boolean(vuln?.kev_added) || has('exploited_wild') || ssvc === 'active',
