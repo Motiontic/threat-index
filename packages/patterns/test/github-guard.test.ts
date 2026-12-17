@@ -1,4 +1,9 @@
-import { GITHUB_HOURLY_CAP, type GithubGuard, githubStopFor } from '@ti/core/github-budget';
+import {
+  GITHUB_CONTENTS_KEY,
+  GITHUB_HOURLY_CAP,
+  type GithubGuard,
+  githubStopFor,
+} from '@ti/core/github-budget';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PatternError } from '../src/errors';
 import { rawToContentsUrl, request, resetGithubProcessState } from '../src/http';
@@ -350,7 +355,7 @@ describe('raw GitHub files through the contents API', () => {
       [MOVED, 'Bearer ghp_SECRET', 'application/vnd.github.raw'],
       [OTHER, undefined, 'application/vnd.github.raw'],
     ]);
-    expect(state.hosts).toEqual(['api.github.com', 'api.github.com']);
+    expect(state.hosts).toEqual([GITHUB_CONTENTS_KEY, GITHUB_CONTENTS_KEY]);
     expect(JSON.stringify(h.logs)).not.toContain('ghp_SECRET');
   });
 
@@ -368,6 +373,38 @@ describe('raw GitHub files through the contents API', () => {
     });
     h.ctx.githubGuard = guard;
     expect((await failure(request(h.ctx, RAW))).code).toBe('github-budget');
+  });
+
+  // protects=review of #93: file reads and compare/head share api.github.com, but a 429 or secondary limit on a file
+  // read stops file reads only (GITHUB_CONTENTS_KEY), in this process and through the shared guard; compare and the
+  // head SHA still go out; fails_when=a file-read limit stops api.github.com, or the next file read is still sent;
+  // no_claim=a low remaining budget, which still stops every key (it is the same token).
+  it('a secondary limit on a file read stops file reads, not compare or head', async () => {
+    const { guard, state } = memoryGuard();
+    const limited = '{"message":"You have exceeded a secondary rate limit."}';
+    const h = makeCtx({
+      source,
+      credentials: { github: 'ghp_SECRET' },
+      routes: [route(CONTENTS, reply(limited, 403))],
+    });
+    h.ctx.githubGuard = guard;
+    const err = await failure(request(h.ctx, RAW));
+    expect(err.code).toBe('github-budget');
+    expect([...state.stops.keys()]).toEqual([GITHUB_CONTENTS_KEY]);
+
+    // Same process and a fresh one with the shared guard: compare/head go out, the next file read does not.
+    for (const fresh of [false, true]) {
+      if (fresh) resetGithubProcessState();
+      const next = makeCtx({
+        source,
+        credentials: { github: 'ghp_SECRET' },
+        routes: [route(API, reply('sha')), route(CONTENTS, reply('{}'))],
+      });
+      next.ctx.githubGuard = guard;
+      expect((await request(next.ctx, API)).text).toBe('sha');
+      expect((await failure(request(next.ctx, RAW))).code).toBe('github-budget');
+      expect(next.requests.map((q) => q.url)).toEqual([API]);
+    }
   });
 
   // protects=without a token the raw URL stays (the unauthenticated API allows only 60 an hour per IP), unchanged

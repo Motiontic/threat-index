@@ -1,7 +1,7 @@
 # PROOF: staging gaps of 17 Dec (CWE zip, raw GitHub 429, health rule, manual first-load cursor)
 
 Fixes the four gaps the 17 Dec staging evidence found (`docs/evidence/staging-2026-12-17/README.md`, PR #92, open
-items 1, 2, 4 and 5). Spec: `SPEC.md`. Branch `fix/staging-gaps-1217`, base `main` `d683f19`.
+items 1, 2, 4 and 5). Spec: `SPEC.md`. Branch `fix/staging-gaps-1217`, base `main` `baaf220`.
 
 1. **CWE:** the E2B `file` shape unpacks a `.zip` and loads its one `.xml`. It used to parse the zip bytes.
 2. **raw.githubusercontent.com 429:** with a token, raw file reads go to the contents API on api.github.com, which
@@ -60,6 +60,11 @@ what is left; about 1,430 requests in the busiest cycle against 4,000 usable an 
   refuses the overflow (the step fails `github-budget` and runs again later). That is the guard's designed
   behaviour, not a ban. If the token's remaining count falls below 20%, the guard stops every GitHub host until
   the reset, as it already does.
+- **Stops on file reads.** File reads through the contents API keep their own stop key (`api.github.com-contents`,
+  `githubStopKeyOf`), so a 429 or secondary limit on a file read stops file reads only; compare and head-SHA calls go
+  on. A low remaining budget still stops every key, as they share the token.
+- **Metasploit after deploy.** Its stored ETag is raw's; the contents API's ETag is the blob SHA, so the first check
+  after deploy reads as changed and runs one extra heavy job (about 11 MB). After that the ETag is stable.
 - **Contents API limits.** Files over 100 MB are refused by the contents API (raw serves them). No source reads a
   file that large in a Worker: Worker reads stop at 5 MiB, and bigger files go to E2B, which still uses raw.
 - **Range reads.** The contents API ignores `Range`. The version checks that send one (ATT&CK, ATLAS) get a 200
@@ -70,7 +75,7 @@ what is left; about 1,430 requests in the busiest cycle against 4,000 usable an 
   that fail now show EPSS as `failing` (before, they were ignored).
 - **Cursor.** A manual first load of an older archive moves the cursor back to that commit. That is correct: the
   data is that snapshot, and the next tick reads the changes after it.
-- **CWE.** The zip is read whole into memory (capped at 512 MiB; today 19 MB) in an E2B sandbox, not a Worker.
+- **CWE.** The zip is read whole into memory (capped at 128 MiB; today 19 MB) in an E2B sandbox, not a Worker.
 
 ## How to revert
 

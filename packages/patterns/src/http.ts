@@ -2,8 +2,8 @@ import {
   ALL_GITHUB_HOSTS,
   GITHUB_MAX_IN_FLIGHT,
   type GithubStop,
-  githubHostOf,
   githubStopFor,
+  githubStopKeyOf,
   githubStopsFor,
   isGithubUrl,
   stopsGithubHost,
@@ -73,7 +73,7 @@ const STATES = new WeakMap<PatternContext, State>();
 interface GithubProcessState {
   active: number;
   waiters: Array<() => void>;
-  /** Per host (githubHostOf). */
+  /** Per stop key (githubStopKeyOf: the host, or GITHUB_CONTENTS_KEY for contents reads). */
   stops: Map<string, GithubStop>;
 }
 const GITHUB: GithubProcessState = { active: 0, waiters: [], stops: new Map() };
@@ -398,7 +398,8 @@ async function once(
       // Every hop to a GitHub host, a redirect target included, holds a slot and a reservation.
       releaseGithub?.();
       releaseGithub = null;
-      const github = githubHostOf(url);
+      // The stop key: the host, or GITHUB_CONTENTS_KEY for a file read, so its limit does not stop compare.
+      const github = githubStopKeyOf(url);
       if (github) {
         try {
           releaseGithub = await githubSlot(controller.signal);

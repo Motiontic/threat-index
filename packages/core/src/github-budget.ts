@@ -102,7 +102,23 @@ export function githubHostOf(url: string): string | null {
   return new URL(url).hostname.toLowerCase().replace(/\.+$/, '');
 }
 
-/** A host name safe to store and print: what githubHostOf returns. */
+/**
+ * The key a stop on file reads through the contents API (`api.github.com/repos/{o}/{r}/contents/…`, used since
+ * 18 Dec 2026 in place of raw.githubusercontent.com) is kept under. A 429 or secondary limit on a file read stops
+ * further file reads only; the compare and head-SHA calls on api.github.com go on. A low remaining budget still
+ * stops every key (`ALL_GITHUB_HOSTS`), since all of them spend the same token.
+ */
+export const GITHUB_CONTENTS_KEY = 'api.github.com-contents';
+const CONTENTS_PATH = /^\/repos\/[^/]+\/[^/]+\/contents\//;
+
+/** The key a stop for `url` is kept under: GITHUB_CONTENTS_KEY for a contents read, else githubHostOf. */
+export function githubStopKeyOf(url: string): string | null {
+  const host = githubHostOf(url);
+  if (host !== 'api.github.com') return host;
+  return CONTENTS_PATH.test(new URL(url).pathname) ? GITHUB_CONTENTS_KEY : host;
+}
+
+/** A host name safe to store and print: what githubHostOf and githubStopKeyOf return. */
 const HOST_SHAPE = /^[a-z0-9.-]{1,100}$/;
 
 /** The calls http.ts makes. The collector builds one over DB_CONTROL with `githubGuardFor`. */

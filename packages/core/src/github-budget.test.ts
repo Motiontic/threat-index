@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GITHUB_CONTENTS_KEY,
   GITHUB_HOURLY_CAP,
   GITHUB_MAX_IN_FLIGHT,
   GITHUB_STOP_AT_REMAINING,
   githubGuardFor,
   githubHostOf,
   githubStopFor,
+  githubStopKeyOf,
   githubUsage,
   isGithubUrl,
   isRateLimit403,
@@ -493,6 +495,19 @@ describe('githubHostOf', () => {
     expect(githubHostOf('https://api.github.com/repos/x/y')).toBe(API);
     expect(githubHostOf('https://github.com.evil.test/')).toBeNull();
     expect(githubHostOf('not a url')).toBeNull();
+  });
+
+  // protects=file reads through the contents API keep their own stop key (review of #93); fails_when=a contents read
+  // is keyed as api.github.com, or compare/head or another host is keyed as contents; no_claim=none.
+  it('githubStopKeyOf keys contents reads apart from the rest of api.github.com', () => {
+    expect(githubStopKeyOf('https://api.github.com/repos/o/r/contents/a/b.json?ref=x')).toBe(
+      GITHUB_CONTENTS_KEY,
+    );
+    expect(githubStopKeyOf('https://API.github.com./repos/o/r/contents/x')).toBe(GITHUB_CONTENTS_KEY);
+    expect(githubStopKeyOf('https://api.github.com/repos/o/r/compare/a...b')).toBe(API);
+    expect(githubStopKeyOf('https://api.github.com/repos/o/r/commits/main')).toBe(API);
+    expect(githubStopKeyOf('https://raw.githubusercontent.com/o/r/main/contents/x')).toBe(RAW);
+    expect(githubStopKeyOf('https://example.test/repos/o/r/contents/x')).toBeNull();
   });
 
   // protects=the stop reason names the host that answered; fails_when=a reason omits the host, or a host that is

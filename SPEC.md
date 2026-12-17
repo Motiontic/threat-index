@@ -1,6 +1,6 @@
 # Staging gaps of 17 Dec: CWE zip, raw GitHub 429, health rule, manual first-load cursor
 
-Spec written 2026-12-18 against `main` at `d683f19` (#91). Branch `fix/staging-gaps-1217`. The gaps come from
+Spec written 2026-12-18 against `main` at `d683f19` (#91), rebased on `baaf220` (#92). Branch `fix/staging-gaps-1217`. The gaps come from
 `docs/evidence/staging-2026-12-17/README.md` (PR #92), "Open items" 1, 2, 4 and 5. Each fix is at its root cause and
 has a test that fails without it.
 
@@ -13,7 +13,7 @@ job fails with `cwe: unexpected root element <M>`.
 **Change.** In the `file` shape, a URL ending `.zip` is downloaded as is and unpacked with the existing on-disk zip
 reader (`e2b/jobs/src/lib/zip.ts`, new `readSingleFile`). The archive must hold exactly one document with the
 extension before `.zip` (`xml`). That document is parsed. The parser needs the whole document, so it is read whole,
-capped at 512 MiB. Today it is 19.2 MB from a 2.1 MB zip.
+capped at 128 MiB. Today it is 19.2 MB from a 2.1 MB zip.
 
 **Acceptance.** A zip holding one `.xml` loads its techniques. A zip with no `.xml` or two `.xml` files fails with a
 clear error and writes nothing. The real `cwec_latest.xml.zip` gives 957 weaknesses (#87 counted 957 in v5.1).

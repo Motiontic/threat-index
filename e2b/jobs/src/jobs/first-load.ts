@@ -50,8 +50,10 @@ const isJsonPath = (url: string) => /\.json(\.gz)?$/.test(new URL(url).pathname)
  * A `file` input served as a zip (CWE's `cwec_latest.xml.zip`) is unpacked before parsing: its single document,
  * with the extension before `.zip` when there is one. Until 18 Dec 2026 the zip bytes went to the parser as text
  * ("cwe: unexpected root element <M>"). The parser takes the whole document, so it is read whole; the cap bounds it.
+ * 128 MiB keeps the inflated buffer plus its string (UTF-16, up to twice the bytes) well under the sandbox's memory;
+ * CWE is 19 MB today.
  */
-export const ZIPPED_FILE_MAX_BYTES = 512 * 1024 * 1024;
+export const ZIPPED_FILE_MAX_BYTES = 128 * 1024 * 1024;
 /** `xml` for `….xml.zip`, `''` for a bare `….zip`, null when the URL is not a zip. */
 export function zippedFileExt(url: string): string | null {
   const m = /(?:\.([A-Za-z0-9]+))?\.zip$/i.exec(new URL(url).pathname);
