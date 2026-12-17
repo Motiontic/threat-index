@@ -33,7 +33,8 @@ export const MAX_EPSS_ROWS = 2_000_000;
 export const MAX_GONE_RATIO = 0.01;
 const CVE = /^CVE-\d{4}-\d{4,7}$/i;
 // FIRST's header values are copied into every row, so they must look like what FIRST publishes.
-const MODEL = /^v?[0-9][A-Za-z0-9.-]{0,31}$/;
+// The same pattern MCP accepts (apps/mcp/src/tools/risk-format.ts), so every stored model is shown everywhere.
+const MODEL = /^v?[0-9]{4}\.[0-9]{2}\.[0-9]{2}$|^v[0-9][A-Za-z0-9.-]{0,20}$/;
 const SCORE_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
 
 export interface EpssRow {

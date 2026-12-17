@@ -1,76 +1,181 @@
-# witness-ci: Witness is the CI gate; GitHub Actions stays as a dormant fallback
+EPSS and CISA Vulnrichment now load end to end. EPSS goes through its daily E2B job (`epss-diff`) into four new
+`ti_vulns` tables: current score, the history of replaced values, per-day file stats, and the CISA ADP decision.
+Vulnrichment is pulled from `cisagov/vulnrichment` on the CVE List tick. Both feed package-check priority, the entry
+API and page, and `mti_get_entry`. `/v1/sources` and `/ops` count a completed job as a success, so EPSS no longer
+shows "Never". Spec: `SPEC.md`.
 
-Spec: `SPEC.md`. Branch `feat/witness-ci` on `main` at `1caa4a7`.
+## Why both showed "Never · skipped"
+
+- **EPSS:**
+  - Collector steps were always `skipped` ("source has no pull config yet").
+  - The real loader, the `epss-diff` job, completed 23 times on staging but wrote only the lake part and `epss_band`
+    changes.
+  - 0 of 465,714 `vulns` rows had a score. An EPSS-only upsert would also be dropped by the `newer` rule on
+    `vulns.modified`.
+  - `/v1/sources` ignored jobs.
+- **CISA Vulnrichment:**
+  - Every step was skipped by design ("read from CVE List records").
+  - SSVC came only through CVE List records, as signals, with no stored decision or provenance.
+  - CVE List itself has been failing on staging since 2026-12-16 (GitHub 429; another lane).
 
 ## Testing
 
-Runs are on the loop's Mac (macOS, arm64) unless stated; the two full `make ci` runs are on Linux in E2B, with
-the app's own E2B key, which the owner approved for these runs on 17 Dec 2026 (no other secret entered the
-sandboxes; both were killed after the run). Raw outputs are kept outside the repo (they carry local
-paths) and are summarised here: the loop's scratch folder `witness-ci-proof/` (`e2b-runs/` holds each E2B run's console
-log and `.witness-evidence/ci/`); the lane report gives the full path.
+- **`pnpm build`** on this Mac (node v22.24.0, final commit of this branch): Biome, `tsc` and the unit tests run.
+  - Result: 2,093 passed, 1 failed, 3 skipped.
+  - The one failure is `e2b/jobs/src/launch.test.ts` "a real out-of-memory abort under a small heap is reported as
+    such". It fails the same way on base `1caa4a7` on this Mac, and this branch doesn't touch it.
+  - Evidence: `proof/build-threat-index.txt`, `proof/base-failures.txt`.
+- **Workers-runtime tests (`*.workers.test.ts`) were NOT run.** This Mac may not run Miniflare, and no E2B or Witness
+  CLI or credentials are available here. CI or a loop sandbox must run them. Two Workers test files changed:
+  - `apps/collector/test/source-gaps.workers.test.ts`
+  - `apps/collector/test/planner.workers.test.ts`
+- **New unit tests:**
+  - `packages/core/src/epss.test.ts`
+  - `packages/parsers/test/vulnrichment.test.ts`, with two real upstream files as fixtures
+  - `packages/linker/src/map/vulnrichment.test.ts`
+  - `e2b/jobs/src/jobs/epss-diff.test.ts`. Covers:
+    - first run with backfill;
+    - later run;
+    - deletion guard;
+    - never going back in time;
+    - backfill only once (durable marker);
+    - CVEs scored only on backfill days;
+    - header validation.
+  - `apps/api/test/source-runs.test.ts`
+  - `apps/api/test/risk.test.ts`
+  - `apps/mcp/test/risk-format.test.ts`
+  - Two cases in `packages/sources/src/registry.test.ts`
+  - `scripts/measure-epss-cost.test.ts` (skipped unless `EPSS_DIR` is set)
+- **Correctness samples.** Each draws 50 items with `random.Random(20261217).sample`, with no replacement and no
+  filtering.
+  - **EPSS:** 50 CVEs from FIRST's `epss_scores-2026-12-16.csv.gz` (428,382 rows), compared with
+    `api.first.org/data/v1/epss?cve=…` (all dated 2026-12-16).
+    - Result: **0 mismatches** in score, percentile or date.
+    - Evidence: `proof/epss-sample.json`.
+  - **Vulnrichment:** 50 files from `cisagov/vulnrichment` at `f4e86d1` (240,165 files). This branch's parser and
+    linker (`parseVulnrichmentRecord` → `vulnrichmentRows`) were compared with an independent Python read of the
+    same JSON.
+    - Result: 50 rows expected, 50 produced. **0 mismatches** in exploitation, automatable, technical impact, SSVC
+      version, KEV date, CVSS score/version/vector, CWE and ADP `dateUpdated`.
+    - One documented normalisation: `ssvc_at` is stored at millisecond precision, while upstream has microseconds.
+      Compared raw, all 50 differ in those sub-millisecond digits only.
+    - Evidence: `proof/vulnrichment-sample.json`.
+  - Both samples check parsing against upstream. Neither checks rows in staging D1 (see "Not yet measured").
+- **EPSS budget:** measured with the job's own code on FIRST's real dated files (`scripts/measure-epss-cost.test.ts`,
+  `EPSS_DIR` = 15 downloaded days).
+  - **First run with the 14-day backfill: 486,776 rows.** That is 428,382 current + 58,393 history + 1 day row, or
+    30% of the 1.6M daily D1 write budget and under the 1M first-load cap. Evidence: `proof/epss-first-run-cost.txt`.
+  - A 30-day backfill measured 1,110,903 rows (69%) and was rejected. Evidence: `proof/epss-first-run-cost-30d.txt`.
+  - Steady state (12-03..12-16): 1,707–14,282 history rows plus the changed current rows a day. 12-15→12-16 had
+    3,839 changed and 1,077 new.
+  - FIRST re-scores in full on model days (2026-11-25 and 2026-12-01 each had about 286k changes). That costs about
+    570k rows on such a day, still under budget.
+- **Freshness, from the design and staging's job history:**
+  - FIRST stamps the day's file at about 12:00–12:03Z.
+  - The staging `epss-diff` job starts at 14:45Z and finished between 14:49 and 14:52Z on 2026-12-12..16
+    (`wrangler d1 execute ti_control_staging --remote`, read-only).
+  - So the lag is **about 2.8 h** from FIRST's score date to the job finishing, plus the loader's queue time.
+  - `/ops` flags EPSS as late after 2× its daily cadence.
+  - Vulnrichment follows the 3-hourly CVE List tick.
+- **Reviews:**
+  - Fresh-context review, round 1: 1 blocking finding (a stale Workers skip-reason test) and 5 non-blocking, all
+    fixed or closed with a reason. Evidence: `proof/review-1.md`.
+  - Round 2 re-checked the fix commit. Evidence: `proof/review-2.md`.
+  - Security review: no blocking findings. Of the 4 non-blocking, 2 were fixed, 1 is a follow-up and 1 is intended.
+    Evidence: `proof/security-review.md`.
+- **Staging preview** (`pnpm preview --migrate`, `proof/preview.txt`):
+  - Migration `0004_epss_vulnrichment.sql` is applied to `ti_vulns_staging`; it was the only pending migration on
+    any staging DB.
+  - On https://epss-vulnrichment-ti-api-staging.intraface.workers.dev:
+    - `/v1/health` returns ok.
+    - `/v1/sources` shows **EPSS with `lastSuccess` 2026-12-16T14:50:22Z**, taken from its completed job; it was
+      "Never".
+    - `/v1/entries/CVE-2024-21762` returns 200 with the new fields.
+  - **The four new tables are empty**: `epss` 0, `epss_history` 0, `epss_days` 0, `vulnrichment` 0. A preview gets
+    no cron or queue events. They fill after a staging deploy: EPSS at the next 14:45Z job, Vulnrichment at the next
+    3-hourly tick (a first-load E2B job, since there is no cursor yet).
+- **QA:** no browser QA. This repo forbids local servers on a laptop, and staging has no data in the new tables
+  yet. The entry-page blocks are covered by typecheck and by guards that drop malformed data.
 
-| What                                                                                  | Command                                                                                                                                                                     | Result                                                                                                                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Full CI, this branch (8c274cb), Linux, Node 22.23.3**                               | E2B `ti-loop-runner` (4 vCPU, 8 GB, Ubuntu 24.04): clone, `pnpm install --frozen-lockfile`, then the config's exact build command (the bootstrap)                           | Bootstrap fetched `main` 1caa4a7, printed `BOOTSTRAP`, ran the branch's `run.sh`: **all 6 steps pass**, exit 0. Unit tests 163 files, 2,062 passed, 2 skipped; Workers tests 62 files, 1,172 passed; `@ti/web` Workers smoke 32 routes passed (fixtures and api)                          |
-| **Full CI, `main` 1caa4a7, Linux, Node 22.23.3**                                      | same sandbox template; the branch's `Makefile` and `scripts/ci/run.sh` copied onto `main`'s tree; `make ci`                                                                 | **all 6 steps pass**, exit 0. Unit tests 162 files, 2,059 passed, 2 skipped; Workers tests 62 files, 1,172 passed; `@ti/web` smoke passed. The launch OOM test passes here: the Linux stack trace fits in the 4 KB tail, so the bug shows only where the trace is longer (macOS, Node 26) |
-| Witness can run a release project with PR builds off?                                 | read `csakash/witness` at `13bcefe`: `apps/api/src/features/consumer.ts`, `features/reconcile.ts`, `packages/resolver/src/graph.ts`, `apps/api/src/routes/base-deploy.ts`   | **No.** Every non-fork PR in a repo is built in each project holding it; the only off switch is `deployable: false`, which `base-deploy` refuses; `base-deploy` takes no tag. So `TI-REL` was not set up and the token is on no project                                                   |
-| Quick gate, branch, Node 22.24.0                                                      | `pnpm build`                                                                                                                                                                | Biome, check-no-fetch, `tsc` pass; unit tests **163 files, 2,062 passed, 2 skipped, 0 failed**                                                                                                                                                                                            |
-| Quick gate, `main` 1caa4a7 (a `git archive` copy), Node 22.24.0                       | `pnpm build`                                                                                                                                                                | **1 failed** (`launch.test.ts`, "a real out-of-memory abort ... is reported as such": `job process killed by SIGABRT`), 2,058 passed, 2 skipped                                                                                                                                           |
-| Launch and scale tests, branch, Node 26.15.0 (nodejs.org tarball, SHASUMS256 checked) | `vitest run launch.test.ts launch.oom.test.ts search-index.scale.test.ts`                                                                                                   | launch tests all pass; scale test fails (`1632 <= 1600`)                                                                                                                                                                                                                                  |
-| Same on `main` 1caa4a7, Node 26.15.0                                                  | same, without the new file                                                                                                                                                  | both of PR #80's failures reproduce                                                                                                                                                                                                                                                       |
-| New OOM tests against the old `launch.ts`                                             | `vitest run launch.oom.test.ts` with `main`'s `launch.ts`                                                                                                                   | 2 of 3 fail (the marker-after-long-trace and split-marker cases), so they test the fix                                                                                                                                                                                                    |
-| Heap limit, `--max-old-space-size=1536`                                               | `node -p v8.getHeapStatistics().heap_size_limit`                                                                                                                            | Node 22: 1,584 MB; Node 26: 1,632 MB; Node 26 with `--max-semi-space-size=16`: 1,584 MB                                                                                                                                                                                                   |
-| Witness config schema                                                                 | `RepoConfig` / `StackConfig` from `csakash/witness` `packages/contracts` (zod 4.6.7)                                                                                        | both valid; MSL's config is valid with the same checker (control)                                                                                                                                                                                                                         |
-| Bootstrap against the real GitHub `main`                                              | the stored build command with the final `exec`s replaced by `echo`                                                                                                          | fetched `main` 1caa4a7, printed the `BOOTSTRAP` line, took the branch path                                                                                                                                                                                                                |
-| Runner from `main` (simulated with a local bare repo whose `main` is this branch)     | `TI_CI_MAIN=... bash -c "$(main's run.sh)" ti-ci node no-fetch`                                                                                                             | runs `main`'s text; with `vitest.config.ts` edited, the summary lists it under "gate files that differ from main"; unedited, "same as main"                                                                                                                                               |
-| Gate report hardening (same simulation)                                               | planted `refs/replace/<main>` in main's repo; added `packages/a b/package.json` and `packages/é/package.json`; edited `apps/web/package.json`; `main` ahead of the checkout | replace ref ignored; both odd paths reported (and listed under "unusual characters"); nested manifest reported; "behind main is unknown" note when main's commit is missing; `TI_CI_MAIN_GIT` is unset inside the steps                                                                   |
-| Laptop-safe steps of the final commit, Node 22.24.0                                   | `scripts/ci/run.sh node lint no-fetch typecheck test`                                                                                                                       | all 5 pass (unit tests 2,062 passed, 2 skipped)                                                                                                                                                                                                                                           |
-| Node guard                                                                            | `scripts/ci/run.sh node no-fetch` on Node 26                                                                                                                                | `node` step fails with "CI runs Node 22 ...", exit 1; `no-fetch` still runs                                                                                                                                                                                                               |
+### Existing tests changed (each one is an expected effect of the change)
 
-**Not verified yet:**
+- `packages/db/src/tables.test.ts`: table count 41→45 and `WRITE_ORDER` 22→26 for the four new tables, plus new
+  rule assertions.
+- `test/db-tables.test.ts`: 41→45 for the new tables.
+- `packages/parsers/test/sources-cve-nvd.test.ts`: the cisa-vulnrichment parser changes from `cve-json5` to
+  `vulnrichment`, and `pull` from undefined to the git block. This is the intended spec change.
+- `e2b/jobs/src/jobs.test.ts`:
+  - "emits only hot band changes" now filters to `changes` rows, because the inbox also carries scores.
+  - "finds no previous day and writes an empty manifest" is renamed "…sends no changes" and asserts no change rows,
+    because the manifest is no longer empty.
+- `e2b/jobs/src/test-support.ts`: the fake API returns no rows for a table it has none of, instead of throwing.
+- `apps/collector/test/source-gaps.workers.test.ts`: the `cisa-vulnrichment` / "read from CVE List records" case
+  becomes `epss` / "loaded by its daily job". cisa-vulnrichment now has a pull, so that reason no longer exists.
+- `apps/collector/test/planner.workers.test.ts`: one new case (no cron plans `epss`; a never-run
+  `cisa-vulnrichment` is due).
 
-- No Witness build yet, of a PR or of `main` (`TI-0`): the Witness GitHub App is not installed on
-  `Motiontic/threat-index` and no project exists (the owner is setting both up). The E2B runs above use the same
-  commands as the Witness config, in the repo's own loop-sandbox template, not Witness's.
-- `ci.yml` running `make ci` has not run on GitHub Actions (the workflow is disabled).
-- The Witness start command and `serve-report.mjs` have not been booted in a Witness sandbox.
-- Nothing in this PR deploys. The owner's production path (a Witness release project `TI-REL`) is blocked:
-  Witness builds every PR in every project that can `base-deploy` (`docs/deploy.md`, Production).
+## Not yet measured
 
-## Review
-
-Fresh-context review plus security review, three cycles. Cycle 1: 8 findings (3 blocking: the gate report could be
-faked by test code; the gate-file list missed nested manifests and configs; reviewers were pointed at the
-PR-served preview). All fixed. Cycle 2: all 8 confirmed fixed; 1 new blocking (paths with spaces or non-ASCII
-skipped by the gate report) and 3 notes (staging block not stopping on a failed check; noisy "behind" note in a
-shallow checkout; `ls-tree --format` needs git 2.36). All four fixed and re-tested above.
-
-Cycle 3, on the owner-decision changes (`ci.yml`, docs, the Witness check): a fresh-context reviewer re-read the
-Witness source and confirmed the "can't turn PR builds off" finding; 0 blocking, 5 notes, all fixed: the claim now
-says "every PR in the project's repos" and names the separate-release-repo workaround; the "never a Witness build
-secret" lines say "on a project that builds PRs"; the docs say the Actions fallback runs the PR's own `run.sh`
-(no gate-files report); the E2B logs' location and the owner's go-ahead are recorded; this cycle and the
-Witness-source check are listed. It confirmed `make ci` works under the workflow's setup.
+- **Rows loaded vs upstream** (`epss` rows vs the day's line count, 428,382 on 2026-12-16; `vulnrichment` rows vs
+  240,165 files). This needs the branch deployed to staging (merge → CI → deploy) and one job or pull to run. Then:
+  - `SELECT COUNT(*) FROM epss`
+  - `SELECT upstream_rows, bad_rows, written FROM epss_days ORDER BY day DESC LIMIT 1`
+  - `SELECT COUNT(*) FROM vulnrichment`
+  - Each on `ti_vulns_staging`.
+- **Measured freshness** after load: `epss_days.fetched_at` vs `score_date`, and `vulnrichment.fetched_at` vs
+  `modified`.
+- **A 50-CVE check of rows in staging D1** against FIRST and upstream JSON, once loaded. The samples above check
+  parsing only.
+- **The Vulnrichment tarball size**, not measured. It is estimated at about 2 GB from CVE List's average file size.
+  The cap is 5 GiB and 400k files.
 
 ## Risk
 
-- **Sensitive path: `.github/workflows/ci.yml`** (owner-requested): its own steps (`pnpm install`, lint,
-  typecheck, test, test:workers) become `make ci`, which adds `--frozen-lockfile`, check-no-fetch and the Node 22
-  check. The workflow stays disabled. `deploy.yml`, `wrangler.jsonc` and `scripts/deploy*` are untouched. CLAUDE.md
-  (shared by every lane) changes its "Environments" and "Rules" bullets.
-- **The gate files.** `Makefile`, `scripts/ci/**` and `witness/**` decide what CI checks; `REVIEW.md` now says
-  so. Once this merges, every Witness build runs `main`'s `run.sh`, so a bug in it affects every PR until fixed
-  on `main`.
-- **What a PR can still do:** its own tests, Vitest configs, `biome.json` and `package.json` scripts run in CI.
-  The summary lists any of them that differ from `main` for the reviewer.
-- **`launch.ts`:** the OOM label now comes from the whole stderr stream, not only the 4 KB tail. A job that
-  prints "allocation failed" in an ordinary log line and then exits non-zero would now be labelled
-  `(out of memory)`; before, only if the line was in the last 4 KB. The job row's text changes; nothing else
-  reads it.
-- No secrets: the CI build gets none, and the config holds none.
+- **Sensitive paths** (from `gloop risk`) need a human reviewer:
+  - `packages/db/migrations/vulns/0004_epss_vulnrichment.sql` (four new tables; already applied to staging by the
+    preview)
+  - `apps/api/src/routes/internal-jobs.ts` (`epss` readable by kind `epss-diff` only)
+  - `apps/loader/src/inbox-tables.ts` (four writable tables)
+  - `apps/mcp/src/tools/mti_get_entry.ts` and `risk-format.ts`
+  - `packages/sources/src/registry.ts` (`loadedBy`) and its test
+  - `packages/sources/src/sources/epss.ts` and `cisa-vulnrichment.ts`
+- **D1 budget on the first day after deploy:**
+  - The EPSS first run is about 487k rows.
+  - The Vulnrichment first load is about 240k `vulnrichment` rows, plus the same files' CISA-ADP `vulns` upserts and
+    SSVC signals. That is roughly 525k, not measured.
+  - Together, about 1.0M of the 1.6M daily budget. The loader defers over-budget chunks, never drops them.
+- **GitHub requests:** after its first load, Vulnrichment uses the git pattern's compare plus raw-file fetches (up to
+  300 files a step; a larger diff goes to an E2B job). These go through the GitHub guard from #80: 1,000 an hour,
+  stopped for the day after a 403/429. They share that budget with CVE List, which is currently stopped on staging
+  by a 429, so Vulnrichment will be stopped with it until the guard resets.
+- **EPSS edge cases (accepted):**
+  - The loader writes a run's chunks independently. For a short time after a run, the `epss_days` row can be in
+    before some score rows, so "as of" can be up to one run ahead.
+  - If the loader lags a full day, the next run compares against stale stored rows, and that day's replaced value
+    is not recorded in history.
+  - The first-run marker is written just before the inbox. If that inbox write fails, the next run does not
+    backfill: delete `lake/epss/epss/state/scores-sent.json` to backfill again.
+  - The `MAX_EPSS_ROWS` throw (2M) has no unit test.
+- **Display:**
+  - `epssDetail` and `ssvc` appear only when their source's display mode is `full`.
+  - The bare EPSS score and the package-check ranking need the source shown (not `hidden`).
+  - EPSS stays licence `ask`, on and credited. FIRST's terms are noted in `DATA_LICENSES.md`: free use, attribution
+    requested, the API not for bulk downloads (this job uses the daily CSV).
+- **Overlap with other lanes:**
+  - `apps/api/src/routes/sources.ts` and `apps/api/src/lib/ops.ts` (lane C territory) now merge job status into
+    last success and last run.
+  - The CVE List parser still emits Vulnrichment rows from the same ADP container. Turning off the
+    `cisa-vulnrichment` ingest hides the data but does not stop those rows (CC0; display is gated).
+- **Security follow-up (non-blocking):** the loader's inbox table allowlist is shared by all job kinds, as before
+  this change. Per-kind write lists would stop a compromised sandbox of another kind writing EPSS or SSVC rows.
 
 ## How to revert
 
-`git revert <merge commit>`. If the Witness config was applied, apply the previous one (`witness config get`
-history) or remove the project. The revert also restores `ci.yml`'s old steps; it is disabled either way.
+- Revert the merge commit. Nothing else depends on the new tables, job output, routes or blocks; `vulns.epss` (always
+  NULL) stays the fallback.
+- The migration only adds tables. Leave them in place after a revert: unused, and never edited. To clear the data,
+  run in `ti_vulns`: `DELETE FROM epss; DELETE FROM epss_history; DELETE FROM epss_days; DELETE FROM vulnrichment;`.
+  Also delete `lake/epss/epss/state/scores-sent.json` in R2 so a later re-land backfills again.
+- To stop loading without a revert, set the KV override `ingest: false` for `epss` and/or `cisa-vulnrichment`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

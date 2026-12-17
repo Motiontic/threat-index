@@ -123,7 +123,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
     ...signalRows.map((s) => s.source),
     ...changeRows.flatMap((c) => (c.source ? [c.source] : [])),
     ...evidenceSources(fixRows),
-    ...(risk.epss ? [EPSS_SOURCE] : []),
+    ...(risk.epss || (row.epss ?? null) !== null ? [EPSS_SOURCE] : []),
     ...(risk.adp ? [ADP_SOURCE] : []),
   ]);
   const visible = (id: string | null) => id !== null && (display.get(id) ?? 'hidden') !== 'hidden';
@@ -184,7 +184,7 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
   const baseIds = [
     ...sources,
     ...(!cvssHidden && row.cvss !== null ? cvssFrom : []),
-    ...(epssShown ? [EPSS_SOURCE] : []),
+    ...((base.epss ?? null) !== null ? [EPSS_SOURCE] : []),
   ];
   const creditIds = full
     ? [
