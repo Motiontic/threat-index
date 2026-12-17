@@ -77,7 +77,7 @@ moves, while `/sources` still shows "On".
   - Production failing: cwe, red-hat, cisa-kev, metasploit, nuclei-templates, poc-in-github, openssf-malicious-packages, ubuntu (`$E/health2-ti_control.txt`).
   - Staging failing: ubuntu, red-hat, cwe, plus nine git sources stopped by `github-budget` (`$E/health2-ti_control_staging.txt`).
 - **Preview against staging:** `pnpm preview` uploaded this branch's API to
-  `https://broken-feeds-ti-api-staging.intraface.workers.dev`. `GET /v1/sources` returned 200
+  `https://broken-feeds-ti-api-staging.<subdomain>.workers.dev`. `GET /v1/sources` returned 200
   (`$E/preview-sources.json`, `$E/preview.log`), with real KV overrides applied:
 
   | Live | Failing | Not built | Off | Paused |
