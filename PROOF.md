@@ -60,12 +60,14 @@ branches). The folders are applied per database, so the two never clash.
   columns, and the row stays silver.
 - `pnpm preview --migrate` was never run on this branch, so editing the unmerged migration 0008 (adding
   `reach_attempts`) touched no database.
-- Witness: `MTI-6` green on the first commit (`make ci`: Biome, check-no-fetch, `tsc`, unit and Workers tests).
-  The commit with the review fixes: see below.
+- Witness: deployment `MTI-6`. Attempt 1 (first commit) and attempt 4 (`23dfa99`, all review fixes) green: `make ci`
+  with Biome, check-no-fetch, `tsc`, unit tests and Workers tests (65 files, 1,186 tests, the fix-reach D1 and loader
+  tests among them); `ti-ci: gate files: same as main`.
 
 ## Review
 
-A fresh-context reviewer read the diff (no shared context). Findings and what was done:
+A fresh-context reviewer read the diff (no shared context). Findings and what was done: Three rounds; the third
+converged (its one cosmetic note does not apply: PR rows have no grade, so they are never in the index).
 
 | #   | Finding                                                                                                                                                                                           | Done                                                                                                                                                                                                                                                                   |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
