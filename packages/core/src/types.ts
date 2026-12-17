@@ -84,6 +84,11 @@ export interface AdvisoryRecord {
    * record itself stays its own vulnerability.
    */
   fixVulnKey?: string;
+  /**
+   * Only with `fixes`: how many distinct CVE ids the record names as its id, aliases or upstream ids (SPEC
+   * fix-sources-cve, guard (a) for advisory gold).
+   */
+  cveCount?: number;
 }
 
 /** Where a fix link came from, strongest first: an OSV GIT range, a FIX reference, a WEB reference, any other. */

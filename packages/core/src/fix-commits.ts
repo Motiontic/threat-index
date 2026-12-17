@@ -211,19 +211,35 @@ export interface FixRefRow {
   ecosystem: string | null;
   published: string | null;
   record_modified: string;
+  /**
+   * How many distinct CVE ids the record names as its id or aliases (0 for a record with none). Null for a row
+   * stored before migration 0007, until the record is parsed again. Guard (a) for advisory gold reads it.
+   */
+  cves?: number | null;
 }
 
 export type FixConfidence = 'high' | 'medium' | 'low';
 
 /**
- * The grade a buyer filters on (SPEC fix-sources-cve, owner decision 2026-12-17). Commits only; a PR is never graded.
- * - gold: the CNA names the commit as the end of a git range (cna_git), or an advisory rates it high on evidence other
- *   than an OSS-Fuzz bisection alone. Claimed as gold only while its measured precision stays at or above 95%.
- * - silver: a CVE patch link (patch_ref), one tier.
+ * The grade a buyer filters on (SPEC fix-sources-cve, owner decisions of 2026-12-17). Commits only; a PR is never
+ * graded. Gold is claimed only at 95% or higher measured precision.
+ * - gold: the CNA names the commit as the end of a git range (cna_git; kernel 155/155 on 2026-12-17). An advisory row
+ *   is gold only when ADVISORY_GOLD_CLEARED is true and it passes both guards (see advisoryGuardsPass).
+ * - silver: every other row named by a public record that is not measured at 95%: a CVE patch link (patch_ref), and
+ *   an advisory `high` row that does not rest on an OSS-Fuzz bisection alone (it measured 56/59 = 94.9% on
+ *   2026-12-17, under the bar). `origin` tells the two apart.
  * - null: every other row (advisory medium or low, a bisected-only high row, every PR).
  */
 export type FixGrade = 'gold' | 'silver';
 export const FIX_GRADES: readonly FixGrade[] = ['gold', 'silver'];
+
+/**
+ * Whether advisory rows that pass both guards may be gold. False until a fresh random sample of such rows, drawn
+ * after the guards are filled and judged blind by two judges (neither sees the other's reasons), has a 95% Wilson
+ * lower bound of at least 95%. Changing it needs a reviewed PR that cites that evidence; the migration that grades
+ * stored rows must change with it.
+ */
+export const ADVISORY_GOLD_CLEARED = false;
 
 /** OSS-Fuzz records: OSV ids `OSV-YYYY-N`, whose GIT range `fixed` commit comes from automated bisection. */
 const OSS_FUZZ_ID = /^OSV-\d{4}-\d+$/;
@@ -254,6 +270,17 @@ export interface FixCommitRow {
   grade: FixGrade | null;
   /** 1 when every record naming the row is an OSS-Fuzz record and one names it by a GIT range (a bisection). */
   bisected: 0 | 1;
+  /**
+   * Guard (a): 1 when a record that names at most one CVE (so its key is this vulnerability's own) names the commit.
+   * 0 when only records naming several CVEs do: OSV can list every CVE of a release as an alias of every advisory of
+   * it, and the row is then keyed to the first one, which may not be the CVE the commit fixes.
+   */
+  own_record: 0 | 1;
+  /**
+   * Guard (b): 1 when the commit was found in the stored repo, 0 when it was not, null when not checked. Nothing in
+   * MTI checks it yet (it costs one guarded GitHub fetch per row); the derive keeps the stored value.
+   */
+  reachable: 0 | 1 | null;
   evidence: string; // JSON FixEvidence[]
   ecosystems: string; // JSON string[]
   published: string | null;
@@ -318,23 +345,37 @@ function bisectedOnly(rows: readonly FixRefRow[]): boolean {
   );
 }
 
-/** The row's grade (see FixGrade). */
+/** Guard (a) (see FixCommitRow.own_record): some record of the row's own origin names at most one CVE. */
+function ownRecordNames(rows: readonly FixRefRow[]): boolean {
+  return rows.some((r) => typeof r.cves === 'number' && r.cves <= 1);
+}
+
+/** Both guards an advisory row must pass before it can be gold: guard (a) own record, guard (b) reachable. */
+export function advisoryGuardsPass(g: { ownRecord: boolean; reachable: 0 | 1 | null }): boolean {
+  return g.ownRecord && g.reachable === 1;
+}
+
+/** The row's grade (see FixGrade). `guards` is needed only for an advisory row. */
 export function gradeOf(
   origin: FixOrigin,
   confidence: FixConfidence,
   isPr: boolean,
   bisected: boolean,
+  guards: { ownRecord: boolean; reachable: 0 | 1 | null } = { ownRecord: false, reachable: null },
 ): FixGrade | null {
   if (isPr) return null;
   if (origin === 'cna_git') return 'gold';
   if (origin === 'patch_ref') return 'silver';
-  return confidence === 'high' && !bisected ? 'gold' : null;
+  if (confidence !== 'high' || bisected) return null;
+  return ADVISORY_GOLD_CLEARED && advisoryGuardsPass(guards) ? 'gold' : 'silver';
 }
 
 const CONTENT: readonly (keyof FixCommitRow)[] = [
   'origin',
   'grade',
   'bisected',
+  'own_record',
+  'reachable',
   'sha',
   'pr',
   'url',
@@ -405,6 +446,7 @@ export function deriveFixCommits(
     const own = ownRows(g, origin);
     const confidence = confidenceOf(origin, own, isPr, oneSmallRepoOf.get(origin) === true);
     const bisected = origin === 'advisory' && bisectedOnly(own);
+    const ownRecord = origin === 'advisory' && ownRecordNames(own);
     const evidence: FixEvidence[] = g.rows
       .map((r) => ({ source: r.source, sourceId: r.source_id, kind: r.kind }))
       .sort(
@@ -417,6 +459,8 @@ export function deriveFixCommits(
     const olds = storedBy.get(k) ?? [];
     // The stored row under the same spelling; first_seen is the earliest of any spelling stored.
     const prev = olds.find((o) => o.repo === g.repo);
+    // Guard (b) is not derived from fix_refs: the stored value is kept (null for a new row).
+    const reachable = isPr ? null : prev?.reachable === 0 || prev?.reachable === 1 ? prev.reachable : null;
     const firstSeen = olds.map((o) => o.first_seen).sort(cmp)[0];
     const row: FixCommitRow = {
       vuln_key: vulnKey,
@@ -427,8 +471,10 @@ export function deriveFixCommits(
       url,
       origin,
       confidence,
-      grade: gradeOf(origin, confidence, isPr, bisected),
+      grade: gradeOf(origin, confidence, isPr, bisected, { ownRecord, reachable }),
       bisected: bisected ? 1 : 0,
+      own_record: ownRecord ? 1 : 0,
+      reachable,
       evidence: JSON.stringify(evidence),
       ecosystems: JSON.stringify(ecosystems),
       published: dates[0] ?? null,

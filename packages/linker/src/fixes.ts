@@ -21,7 +21,11 @@ export const FIX_REF_COLUMNS = [
   'ecosystem',
   'published',
   'record_modified',
+  'cves',
 ] as const;
+
+/** CVE List and NVD records are each one CVE. */
+const ONE_CVE_SOURCES: ReadonlySet<string> = new Set(['cve-list', 'nvd']);
 
 const keyOf = (row: Record<string, unknown>): string => JSON.stringify(FIX_REF_KEY.map((c) => row[c]));
 
@@ -68,6 +72,7 @@ export function fixRefRows(r: AdvisoryRecord): FixRefRow[] {
       ecosystem,
       published,
       record_modified: modified,
+      cves: ONE_CVE_SOURCES.has(source) ? 1 : typeof r.cveCount === 'number' ? r.cveCount : null,
     };
     const k = keyOf(row as unknown as Record<string, unknown>);
     if (!rows.has(k)) rows.set(k, row);

@@ -157,6 +157,23 @@ Precision is reported per origin with a 95% Wilson interval in `docs/evidence/fi
 3. **Proof.** A fresh 60-row random sample of gold (seed recorded), judged by two independent judges, with a 95%
    interval: `docs/evidence/fix-sources-cve/gold/`.
 
+### G. Advisory gold cut (owner decision 2026-12-17, second amendment)
+
+Advisory `high` measured 56/59 = 94.9% (`docs/evidence/fix-sources-cve/advgold/`), under the 95% rule. It supersedes
+the advisory half of F.1:
+
+1. `gold` = `cna_git` commits only. `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone are
+   `silver`, beside `patch_ref` commits; `origin` tells them apart. Migration 0007 (not applied anywhere) grades
+   stored rows the same way.
+2. Two guards, stored per row, both failing closed:
+   - (a) `fix_commits.own_record`: a record naming at most one CVE (`fix_refs.cves`, new; NULL for records stored
+     before 0007) names the commit.
+   - (b) `fix_commits.reachable`: the commit was found in the stored repo (NULL = not checked). The derive keeps the
+     stored value. No checker is built here: it needs one guarded GitHub fetch per row and the owner's approval.
+3. An advisory row is gold only when both guards pass and `ADVISORY_GOLD_CLEARED` is true. It is false; a reviewed
+   PR may set it only with a fresh random sample of guarded rows, judged blind by two judges who never see each
+   other's reasons, whose 95% Wilson lower bound is at least 95%.
+
 ## Acceptance criteria
 
 1. `cveFixesOf` on fixture `cve-list/cve-kernel.json` (real CVE-2024-14027 from vulns.git: 3 git entries with

@@ -179,8 +179,10 @@ describe('deriveFixCommits rows', () => {
         url: `${R}/commit/${sha('a')}`,
         origin: 'advisory',
         confidence: 'high',
-        grade: 'gold',
+        grade: 'silver',
         bisected: 0,
+        own_record: 0,
+        reachable: null,
         evidence: JSON.stringify([
           { source: 'osv', sourceId: 'PYSEC-1', kind: 'git_range' },
           { source: 'github-advisory-db', sourceId: 'GHSA-a', kind: 'ref_web' },

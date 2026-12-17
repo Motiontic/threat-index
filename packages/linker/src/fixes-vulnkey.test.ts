@@ -29,3 +29,28 @@ describe('fixRefRows vuln key', () => {
     ).toEqual(['CVE-2026-1']);
   });
 });
+
+describe('fix_refs.cves (guard (a))', () => {
+  // protects=the CVE count reaches fix_refs; fails_when=an OSV count is dropped, or a CVE List or NVD record is not 1;
+  // no_claim=the count of records stored before 0007 (NULL until parsed again).
+  const base: AdvisoryRecord = {
+    source: 'osv',
+    sourceId: 'PYSEC-2021-321',
+    vulnKey: 'CVE-2021-39216',
+    status: 'active',
+    modified: '2026-12-01T00:00:00Z',
+    fixes: [{ repo: 'https://github.com/o/r', sha: 'd'.repeat(40), kind: 'git_range' }],
+  };
+  it('copies the record count, NULL when absent', () => {
+    expect(fixRefRows({ ...base, cveCount: 3 }).map((r) => r.cves)).toEqual([3]);
+    expect(fixRefRows(base).map((r) => r.cves)).toEqual([null]);
+  });
+  it('is 1 for CVE List and NVD records', () => {
+    expect(
+      fixRefRows({ ...base, source: 'cve-list', sourceId: 'CVE-2021-39216' }).map((r) => r.cves),
+    ).toEqual([1]);
+    expect(fixRefRows({ ...base, source: 'nvd', sourceId: 'CVE-2021-39216' }).map((r) => r.cves)).toEqual([
+      1,
+    ]);
+  });
+});

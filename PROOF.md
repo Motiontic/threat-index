@@ -1,6 +1,6 @@
 # fix-sources-cve: fix commits from the CVE List (kernel git ranges) and patch-tagged CVE/NVD references, gold and silver grades
 
-SPEC: `SPEC.md` (section F records the owner decisions of 2026-12-17). Part 1 (staging numbers and precision for #80)
+SPEC: `SPEC.md` (sections F and G record the owner decisions of 2026-12-17). Part 1 (staging numbers and precision for #80)
 is in `docs/evidence/fix-commits-2026-12-17/`.
 
 ## What changes
@@ -11,10 +11,28 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
     branch.
   - `patch_ref`: a CVE List or NVD reference tagged `patch` that is a git commit or PR link.
   - Each row's confidence comes from its own origin's evidence only.
-- **Grades (owner decision):** `grade` = `gold` for `cna_git` commits and `advisory` `high` commits that do not rest
-  on an OSS-Fuzz bisection alone, `silver` for `patch_ref` commits (one tier: the medium/low split is merged), null
-  otherwise. `bisected` = 1 marks rows that only OSS-Fuzz records name, one by bisection; they keep `high` but are
-  never gold.
+- **Grades (owner decisions, SPEC F and G):**
+  - `gold` = `cna_git` commits only (112,225 rows in the 2026-12-17 count).
+  - `silver` = `patch_ref` commits (one tier: the medium/low split is merged), **and** `advisory` `high` commits that
+    do not rest on an OSS-Fuzz bisection alone (7,986 rows). Advisory high measured 56/59 = 94.9%, under the 95% rule,
+    so it left gold.
+  - null otherwise. `bisected` = 1 marks rows that only OSS-Fuzz records name, one by bisection; they keep `high` but
+    are never graded.
+  - **Why silver and not a grade of its own:** silver already means "named by a public record, not measured at 95%".
+    Advisory high (94.9%) sits above the patch links measured in that tier (41/47 and 13/16), so the label understates
+    it rather than overstating it, and `origin` separates the two for a buyer who wants one kind. A new grade would
+    mean a new API and MCP enum value that every client would have to learn, for rows that may return to gold.
+- **Two guards before an advisory row can be gold again** (both stored per row, both fail closed):
+  - (a) `fix_commits.own_record` = 1 when a record naming at most one CVE names the commit. Parsers now record
+    `cveCount`, carried to the new `fix_refs.cves` (NULL for records stored before 0007, until parsed again; NULL
+    fails). This targets the CVE-2021-39216 miss: GHSA-4873 lists three CVEs and was keyed to the first.
+  - (b) `fix_commits.reachable` = 1 when the commit was found in the stored repo; NULL (not checked) fails. The derive
+    keeps the stored value. This targets the Terrapin miss (a SHA not in its repo). **No checker is built**: filling it
+    costs one guarded GitHub fetch per advisory row (about 8,000), which needs the owner's approval of that traffic.
+  - Even with both, `gradeOf` keeps advisory rows silver while `ADVISORY_GOLD_CLEARED` (packages/core) is false. A
+    reviewed PR may set it only with a fresh random sample of guarded rows, judged blind by two judges who never see
+    each other's reasons, whose 95% Wilson lower bound is at least 95% (at 0 errors that is 73 rows).
+  - Neither guard is served by the API or MCP yet.
 - `/v1/fixes` takes `origin` (default `advisory`, so existing callers see what #80 served) and `grade` (`gold`,
   `silver`, `any` default; a grade without an origin reads every origin). Items carry `origin`, `grade` and
   `bisected: true`. MCP `mti_find_fixes` takes `origin` and `grade`, returns all three, and drops items that do not
@@ -46,7 +64,9 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 
 ## Testing
 
-- **`make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on tree `4249e14`.
+- **Witness (CI since #85):** WITNESS_LINE
+- **Before the rebase, `make ci` in E2B: all 6 steps pass** (node, lint, no-fetch, typecheck, test, test-workers) on
+  tree `4249e14` (before the advisory cut).
   The log is `proof/ci-e2b-run4.txt`. Later commits touch only `PROOF.md`, `docs/` and `proof/`.
   - Method, as in #85 and #89: template `ti-loop-runner`, Node 22.23.3, pnpm 10.34.9, Linux x86_64,
     `TI_LOOP_SANDBOX=1`. #85's `Makefile` and `scripts/ci/run.sh` (pr85 `546edfb`) are laid over a fresh HTTPS
@@ -68,9 +88,8 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
   - Run 2 (`proof/ci-e2b-run2.txt`, tree `b4a01bb`): all 6 steps passed. Workers: 63 files, 1176 tests.
   - Run 3 (`proof/ci-e2b-run3.txt`, tree `03fc223`, which added the AC8 test): lint failed on that test's
     formatting; every other step passed, including the new test. Fixed in `4249e14`.
-- `pnpm build` on the Mac (Biome, check-no-fetch, `tsc`, vitest): **1 failed | 2101 passed | 2 skipped**.
-  - The one failure is `e2b/jobs/src/launch.test.ts > supervise > a real out-of-memory abort …`. It fails the same
-    way on `main` on macOS and passes in E2B (Linux).
+- `pnpm build` on the Mac after the rebase and the cut (Biome, check-no-fetch, `tsc`, vitest): **172 files, 2120
+  passed, 2 skipped, 0 failed**.
 - New tests in this round:
   - `packages/core/src/fix-commits-grade.test.ts` (13): commit page per host type; no url for an unknown host and
     the row deleted; `.git` kept or dropped per host and idempotent; short SHAs refused and stored ones deleted;
@@ -107,6 +126,20 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
     - Tool order is unchanged and nothing was removed.
   - `apps/mcp/test/__snapshots__/skills.workers.test.ts.snap` (server instructions): one line, edited by hand to
     match `instructions.ts`. It now reads "…by date, ecosystem, origin, grade, confidence or ID."
+  - Advisory cut (SPEC G), each an owner-decided behaviour change:
+    - `packages/core/src/fix-commits-grade.test.ts`: advisory high is `silver`, not `gold` (two cases), and the
+      grade-change case now ends `silver/0`.
+    - `packages/core/src/fix-commits.test.ts` (#80 built-row test): `grade: 'silver'`, plus `own_record: 0` and
+      `reachable: null`.
+    - `packages/db/test/fix-origin-migration.workers.test.ts` (AC8, this branch): stored advisory high rows grade
+      `silver`; the guard columns start closed; it now also rebuilds `fix_refs` because 0007 adds a column to it.
+    - `packages/linker/src/fixes.test.ts` (#80 row shape): gains `cves: null`.
+    - `packages/parsers/test/osv-sources.test.ts` (GHSA-9x82 record): gains `cveCount: 1`.
+    - `apps/mcp/test/__snapshots__/tools.workers.test.ts.snap`: the `mti_find_fixes` description line, edited by hand
+      to match the source ("Grade gold: cna_git; silver: patch_ref, and advisory high …").
+  - New tests: `packages/core/src/fix-commits-guards.test.ts` (8: the flag is false; guarded rows stay silver; each
+    guard fails closed; `reachable` kept across derives without a rewrite), `packages/parsers/test/osv-cve-count.test.ts`
+    (3), and 2 cases in `packages/linker/src/fixes-vulnkey.test.ts`.
   - No assertion was removed or loosened.
 - **Gold precision** (`docs/evidence/fix-sources-cve/gold/`):
   - Population and sample: gold has 120,211 rows (112,225 `cna_git` and 7,986 advisory). Excluded: 4,655 bisected
@@ -137,13 +170,13 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
       one.
   - None of the four is tied to an evidence kind.
 
-  | Stratum                    | Measured                   | Precision | 95% Wilson   |
-  | -------------------------- | -------------------------- | --------- | ------------ |
-  | kernel `cna_git` (112,225) | 55/55 (gold sample)        | 100%      | 93.5–100%    |
+  | Stratum                    | Measured                    | Precision | 95% Wilson   |
+  | -------------------------- | --------------------------- | --------- | ------------ |
+  | kernel `cna_git` (112,225) | 55/55 (gold sample)         | 100%      | 93.5–100%    |
   | kernel `cna_git`           | 155/155 (+ earlier 100/100) | 100%      | 97.6–100%    |
-  | advisory (7,986)           | 56/59                      | 94.9%     | 86.1–98.3%   |
-  | **gold, weighted by size** | 55/55 and 56/59            | **99.7%** | 93.0–99.9%\* |
-  | **gold, weighted by size** | 155/155 and 61/64          | **99.7%** | 96.9–99.9%\* |
+  | advisory (7,986)           | 56/59                       | 94.9%     | 86.1–98.3%   |
+  | **gold, weighted by size** | 55/55 and 56/59             | **99.7%** | 93.0–99.9%\* |
+  | **gold, weighted by size** | 155/155 and 61/64           | **99.7%** | 96.9–99.9%\* |
 
   \* Each stratum's Wilson bounds are weighted by stratum size. This is conservative, not a joint interval.
   The numbers are in `advgold/precision-advgold.json`.
@@ -151,8 +184,9 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 ## Risk
 
 - **Sensitive paths (need the owner; `gloop risk` lists 7):**
-  - `packages/db/migrations/advisories/0007_fix_origin.sql`: three columns, an `UPDATE` over every stored row and a
-    `DELETE` of short-SHA rows.
+  - `packages/db/migrations/advisories/0007_fix_origin.sql`: five `fix_commits` columns and one `fix_refs` column, an
+    `UPDATE` over every stored row (advisory high → `silver`) and a `DELETE` of short-SHA rows. Not applied anywhere,
+    so it was changed in place for the cut.
   - `apps/api/src/lib/e2b.ts`: egress to `git.kernel.org` and `nvd.nist.gov`, for the new job kind only.
   - `apps/api/src/lib/presign.ts`: the job's state prefix.
   - `apps/api/src/routes/internal-jobs.ts`: the new kind may read `fix_refs` and take `dryRun`.
@@ -188,23 +222,13 @@ is in `docs/evidence/fix-commits-2026-12-17/`.
 
 ## Open for the owner
 
-1. Approve the sensitive paths. `make ci` passed in E2B (`proof/ci-e2b-run4.txt`).
-2. On staging: `pnpm preview --migrate`, deploy, a dry run of `fix-commits-backfill-cve`, then the fill.
-3. **Advisory gold: 94.9% (56/59), under the 95% bar.** Proposed cut, not yet made (it needs your call):
-   - **Recommended now:** gold = `cna_git` only. Advisory `high` rows get no grade but stay reachable with
-     `origin=advisory&minConfidence=high`.
-     - Gold shrinks from 120,211 to 112,225 rows (−6.6%) and is measured at 155/155 (97.6–100%).
-     - The change is `gradeOf`, the `CASE` in 0007 (not applied anywhere yet, so it can still change), the tests,
-       the docs and the MCP description.
-   - **To bring advisory rows back later:** add two mechanical guards, then measure on a fresh sample with a new
-     seed. This sample must not be re-scored.
-     - Guard (a): a CVE taken from an alias group of several CVEs keys a commit only if that CVE's own record names
-       the commit. This would have caught row 45.
-     - Guard (b): gold needs the commit to be reachable in the stored repo. This would have caught row 28. It costs
-       one guarded fetch per row (about 8,000), so it needs your OK.
-     - Rows like 12 (a commit without its code) and 37 (the commit that introduced the bug) have no cheap signal.
-   - Alternative: keep advisory in gold and state the weighted total (99.7%), with the advisory stratum's own
-     94.9% next to it.
+1. Approve the sensitive paths (migration 0007 now also adds `fix_refs.cves`, `fix_commits.own_record` and
+   `fix_commits.reachable`; the MCP description changed again).
+2. On staging: `pnpm preview --migrate`, deploy, a dry run of `fix-commits-backfill-cve`, then the fill. Re-running
+   `fix-commits-backfill` (#80) then fills `fix_refs.cves` for advisory records (it rewrites each stored advisory
+   `fix_refs` row once; how many units that costs was not measured).
+3. Guard (b) has no checker. Building one means about 8,000 GitHub fetches through the request guard (2 at a time,
+   under the hourly cap). Say whether to build it; until then no advisory row can return to gold.
 4. Non-kernel CVE List patch links are not backfilled (the cvelistV5 archive is on GitHub); they arrive through
    the live `cve-list` run.
 

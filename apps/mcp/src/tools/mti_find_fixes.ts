@@ -39,7 +39,7 @@ export const tool: ToolDef<Args> = {
   enabled: true,
   title: 'Find fix commits',
   description:
-    "Lists commits that fixed known vulnerabilities: repository, commit, origin, grade, confidence and the records that name it. Origins: advisory (the default; OSV and GitHub Advisory records), cna_git (the CVE's CNA names the commit; Linux kernel) and patch_ref (CVE List and NVD patch links). Grade gold: cna_git, and advisory high not resting on an OSS-Fuzz bisection alone; silver: patch_ref; bisected marks OSS-Fuzz bisection only. Filters by publish date, date first stored, ecosystem, origin, grade (alone, it reads every origin), minimum confidence and one vulnerability ID.",
+    "Lists commits that fixed known vulnerabilities: repository, commit, origin, grade, confidence and the records that name it. Origins: advisory (the default; OSV and GitHub Advisory records), cna_git (the CVE's CNA names the commit; Linux kernel) and patch_ref (CVE List and NVD patch links). Grade gold: cna_git; silver: patch_ref, and advisory high not resting on an OSS-Fuzz bisection alone; bisected marks OSS-Fuzz bisection only. Filters by publish date, date first stored, ecosystem, origin, grade (alone, it reads every origin), minimum confidence and one vulnerability ID.",
   inputSchema: root(
     obj(
       {

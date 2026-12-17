@@ -59,20 +59,38 @@ now).
 `grade` is the label to filter on when only fixes that hold up are wanted. Commits only; a pull request is never
 graded.
 
-| Grade    | Rows                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------ |
-| `gold`   | `cna_git` commits, and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone |
-| `silver` | `patch_ref` commits (CVE List and NVD patch links), one tier                                     |
-| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                           |
+| Grade    | Rows                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gold`   | `cna_git` commits (the CNA names the commit; Linux kernel)                                                                                                   |
+| `silver` | `patch_ref` commits (CVE List and NVD patch links), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
+| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                       |
 
 `bisected: true` marks a row that only OSS-Fuzz records (`OSV-YYYY-N`) name and at least one names by a `GIT`
 range: the commit was found by automated bisection, which is often a nearby commit rather than the fix. Such a row
 keeps confidence `high` (as #80 shipped it) but is never gold; drop it with `grade=gold` or by its flag.
 
 Gold is claimed only while its measured precision is at least 95%. The measurements (sample, seed, two judges,
-interval) are in `docs/evidence/fix-sources-cve/gold/` (all of gold) and `docs/evidence/fix-sources-cve/advgold/`
-(the advisory part alone). On 2026-12-17 the kernel part measured 55/55 and the advisory part 56/59 (94.9%, under
-95%). What to do about the advisory part is open with the owner.
+interval) are in `docs/evidence/fix-sources-cve/gold/` (all of gold as first defined) and
+`docs/evidence/fix-sources-cve/advgold/` (the advisory part alone). On 2026-12-17 the kernel part measured 55/55
+(155/155 with an earlier check) and advisory `high` 56/59 (94.9%, under 95%), so advisory rows were moved to silver.
+
+Silver rather than a grade of their own: silver already means "named by a public record, not measured at 95%", and
+advisory `high` sits above the patch links measured in that tier, so the label understates it rather than overstating
+it. A buyer who wants only one kind filters by `origin`.
+
+An advisory row can become gold again only through two guards and a new measurement:
+
+- **Guard (a), `own_record`:** a record that names at most one CVE names the commit. OSV can list every CVE of a
+  release as an alias of every advisory of that release; such a record is keyed to its first CVE, which may not be
+  the one the commit fixes. The count comes from `fix_refs.cves`, which is NULL for records stored before migration
+  0007 until they are parsed again, and NULL fails.
+- **Guard (b), `reachable`:** the commit was found in the stored repo. NULL (not checked) fails. Nothing in MTI checks
+  it yet: it costs one GitHub fetch per row through the request guard, and needs the owner's approval first.
+- **Then a fresh sample:** of rows passing both guards, random with a recorded seed, judged blind by two judges who
+  do not see each other's reasons. Only when its 95% Wilson lower bound is at least 95% may a reviewed PR set
+  `ADVISORY_GOLD_CLEARED` in `packages/core/src/fix-commits.ts` (and grade the stored rows to match).
+
+Neither guard column is served by the API yet.
 
 ## Commit addresses and repos
 

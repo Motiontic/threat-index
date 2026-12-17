@@ -141,6 +141,8 @@ export const fixRefs = sqliteTable(
     ecosystem: text('ecosystem'),
     published: text('published'),
     recordModified: text('record_modified').notNull(),
+    // 0007_fix_origin.sql (appended)
+    cves: integer('cves'),
   },
   (t) => [
     primaryKey({ columns: [t.source, t.sourceId, t.repo, t.ref] }),
@@ -168,6 +170,8 @@ export const fixCommits = sqliteTable(
     origin: text('origin').notNull().default('advisory'),
     grade: text('grade'),
     bisected: integer('bisected').notNull().default(0),
+    ownRecord: integer('own_record').notNull().default(0),
+    reachable: integer('reachable'),
   },
   (t) => [
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),

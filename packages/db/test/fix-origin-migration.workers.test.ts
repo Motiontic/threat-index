@@ -1,5 +1,5 @@
 // SPEC fix-sources-cve AC8: migration 0007 applies after 0006 to a table that already holds #80's rows; those rows
-// read origin = 'advisory', are graded by the loader's rule, short SHAs are deleted, and the CHECKs hold.
+// read origin = 'advisory', are graded by the loader's rule (advisory high is silver), short SHAs are deleted, and the CHECKs hold.
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
@@ -37,10 +37,13 @@ const insert = (
 
 describe('advisories 0007_fix_origin', () => {
   it('grades the stored rows, deletes short SHAs and enforces its CHECKs', async () => {
-    // Put fix_commits back as 0006 made it (the setup has applied everything), with #80-style rows in it.
+    // Put fix_refs and fix_commits back as 0006 made them (the setup has applied everything), with #80-style rows.
     await db.prepare('DROP TABLE fix_commits').run();
+    await db.prepare('DROP TABLE fix_refs').run();
     await run(
-      queriesOf('0006').filter((q) => /CREATE\s+TABLE\s+fix_commits\b|\bON\s+fix_commits\s*\(/.test(q)),
+      queriesOf('0006').filter((q) =>
+        /CREATE\s+TABLE\s+fix_(commits|refs)\b|\bON\s+fix_(commits|refs)\s*\(/.test(q),
+      ),
     );
     await insert('CVE-1', SHA('a'), SHA('a'), null, 'high', ev(['github-advisory-db', 'GHSA-1', 'ref_fix']));
     await insert('CVE-2', SHA('b'), SHA('b'), null, 'high', ev(['osv', 'OSV-2024-12', 'git_range']));
@@ -61,16 +64,30 @@ describe('advisories 0007_fix_origin', () => {
 
     const rows = (
       await db
-        .prepare('SELECT vuln_key, origin, grade, bisected FROM fix_commits ORDER BY vuln_key')
-        .all<{ vuln_key: string; origin: string; grade: string | null; bisected: number }>()
+        .prepare(
+          'SELECT vuln_key, origin, grade, bisected, own_record, reachable FROM fix_commits ORDER BY vuln_key',
+        )
+        .all<{
+          vuln_key: string;
+          origin: string;
+          grade: string | null;
+          bisected: number;
+          own_record: number;
+          reachable: number | null;
+        }>()
     ).results;
+    // Advisory high is silver, never gold (owner decision 2026-12-17); the guards start closed.
+    const closed = { own_record: 0, reachable: null };
     expect(rows).toEqual([
-      { vuln_key: 'CVE-1', origin: 'advisory', grade: 'gold', bisected: 0 },
-      { vuln_key: 'CVE-2', origin: 'advisory', grade: null, bisected: 1 },
-      { vuln_key: 'CVE-3', origin: 'advisory', grade: 'gold', bisected: 0 },
-      { vuln_key: 'CVE-4', origin: 'advisory', grade: null, bisected: 0 },
-      { vuln_key: 'CVE-7', origin: 'advisory', grade: null, bisected: 0 },
+      { vuln_key: 'CVE-1', origin: 'advisory', grade: 'silver', bisected: 0, ...closed },
+      { vuln_key: 'CVE-2', origin: 'advisory', grade: null, bisected: 1, ...closed },
+      { vuln_key: 'CVE-3', origin: 'advisory', grade: 'silver', bisected: 0, ...closed },
+      { vuln_key: 'CVE-4', origin: 'advisory', grade: null, bisected: 0, ...closed },
+      { vuln_key: 'CVE-7', origin: 'advisory', grade: null, bisected: 0, ...closed },
     ]);
+    expect(
+      (await db.prepare("SELECT name FROM pragma_table_info('fix_refs') WHERE name = 'cves'").all()).results,
+    ).toHaveLength(1);
 
     await expect(
       db.prepare("UPDATE fix_commits SET origin = 'other' WHERE vuln_key = 'CVE-1'").run(),
@@ -81,5 +98,9 @@ describe('advisories 0007_fix_origin', () => {
     await expect(
       db.prepare("UPDATE fix_commits SET bisected = 2 WHERE vuln_key = 'CVE-1'").run(),
     ).rejects.toThrow(/CHECK/i);
+    for (const bad of ['own_record = 2', 'reachable = 2'])
+      await expect(
+        db.prepare(`UPDATE fix_commits SET ${bad} WHERE vuln_key = 'CVE-1'`).run(),
+      ).rejects.toThrow(/CHECK/i);
   });
 });

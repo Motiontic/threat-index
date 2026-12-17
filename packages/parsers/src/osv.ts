@@ -386,7 +386,10 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
   if (isMalicious(profile.source, id, cweOf(osv))) advisory.malicious = true;
   if (profile.fixes && !withdrawn && !advisory.malicious) {
     const fixes = fixesOf(osv);
-    if (fixes.length > 0) advisory.fixes = fixes;
+    if (fixes.length > 0) {
+      advisory.fixes = fixes;
+      advisory.cveCount = new Set([id, ...aliases].filter(isCve)).size;
+    }
     if (fixes.length > 0 && vulnKey === null) {
       const linked = linkedCve(osv);
       if (linked) advisory.fixVulnKey = linked;

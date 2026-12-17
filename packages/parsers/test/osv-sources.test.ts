@@ -43,6 +43,7 @@ describe('osv-ghsa', () => {
           kind: 'ref_web',
         },
       ],
+      cveCount: 1,
     });
   });
 

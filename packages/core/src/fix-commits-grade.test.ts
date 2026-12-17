@@ -153,16 +153,17 @@ describe('grades: gold, silver and the OSS-Fuzz label', () => {
     expect(one([ref({ kind: 'git_range', ref: 'pr:4' })])).toBe('advisory/low/null/0');
   });
 
-  it('advisory high is gold unless only OSS-Fuzz bisection names it', () => {
+  // Owner decision 2026-12-17 (advisory high measured 56/59 = 94.9%): advisory high is silver, not gold.
+  it('advisory high is silver unless only OSS-Fuzz bisection names it', () => {
     expect(one([ref({ source: 'osv', source_id: 'PYSEC-2024-1', kind: 'git_range', ref: sha('a') })])).toBe(
-      'advisory/high/gold/0',
+      'advisory/high/silver/0',
     );
     const fuzz = ref({ source: 'osv', source_id: 'OSV-2021-1', kind: 'git_range', ref: sha('a') });
     expect(one([fuzz])).toBe('advisory/high/null/1');
     // Two OSS-Fuzz records are still only bisection.
     expect(one([fuzz, { ...fuzz, source_id: 'OSV-2021-2' }])).toBe('advisory/high/null/1');
     // A second, independent record naming the commit lifts it out of bisected-only.
-    expect(one([fuzz, ref({ kind: 'ref_web', ref: sha('a') })])).toBe('advisory/high/gold/0');
+    expect(one([fuzz, ref({ kind: 'ref_web', ref: sha('a') })])).toBe('advisory/high/silver/0');
     // An OSS-Fuzz reference link alone is not a bisection: not high, not bisected.
     expect(one([{ ...fuzz, kind: 'ref_web' }])).toBe('advisory/medium/null/0');
   });
@@ -182,7 +183,7 @@ describe('grades: gold, silver and the OSS-Fuzz label', () => {
       ],
       stored,
     );
-    expect(again.upserts.map((u) => `${u.grade}/${u.bisected}`)).toEqual(['gold/0']);
+    expect(again.upserts.map((u) => `${u.grade}/${u.bisected}`)).toEqual(['silver/0']);
   });
 });
 
