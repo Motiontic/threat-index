@@ -1,53 +1,77 @@
-# fix-reach: the reachability check for advisory fix commits (guard (b))
+# own_record backfill and GitHub guard 403 kinds
 
-Spec written 2026-12-17 against `main` at `50b42a6`. Branch `csakash/advisory-reachability-check-fix`. The owner
-approved this check and a budget of about 8,000 GitHub requests on 17 Dec 2026.
+Spec written 2026-12-17 against `main` at `f0f1fe5` (PR #90 merged). Branch
+`csakash/own-record-backfill-guard-403`. Two follow-ups to #90, one PR.
 
-## Problem
+## 1. Fill `fix_refs.cves` for old rows, so `own_record` can be computed
 
-PR #86 graded fix commits: gold is `cna_git` (kernel) only. Advisory `high` rows are silver until they pass two
-fail-closed guards, `own_record` (a) and `reachable` (b), and `ADVISORY_GOLD_CLEARED` is set by a reviewed PR after
-a fresh blind sample. `reachable` is NULL (not checked) on every row: nothing in MTI checks it
-(`docs/fix-commits.md`). The advisory-gold sample found one row (CVE-2023-48795, `connectbot/sshlib`) whose SHA is
-not in its repo at all.
+**Problem.** `fix_commits.own_record` (guard (a) of advisory gold) is 1 when some record of the row's origin names at
+most one CVE, read from `fix_refs.cves`. That column came with migration 0007 and is NULL for every row stored
+before it. On staging every `osv` (20,888) and `github-advisory-db` (37,973) row is NULL, so all 45,722 advisory
+`fix_commits` rows have `own_record = 0` and no advisory row can pass both guards.
 
-## Changes
+**Where the data is.** The CVE count needs the record's aliases.
 
-1. **The job** (`apps/collector/src/fix-reach.ts`), on a new hourly collector cron `20 * * * *` that plans no
-   source. Each tick checks a bounded slice of advisory `silver` commits that are not checked yet (or whose check
-   failed more than 7 days ago), `own_record = 1` first, one check per distinct (repo, SHA).
-   - **GitHub:** `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1` through the patterns HTTP client and the
-     shared GitHub guard. Only `status` is read. `behind`/`identical` → `default_branch` (reachable 1);
-     `ahead`/`diverged` → `off_default` (reachable 0: another branch, a tag, a fork or force-pushed away). A 404 is
-     asked again against the default branch from `GET /repos/{o}/{r}`: still 404 → `missing` (0), repo 404 →
-     `repo_missing` (0).
-   - **Other hosts:** git protocol v2 over HTTPS (`info/refs`, then one `git-upload-pack` fetch of the SHA with
-     `deepen 1` and `filter tree:0`, read only to the `packfile` line). Sent → `exists` (1); `not our ref` →
-     `missing` (0); no v2/shallow/filter → `unsupported` (NULL). Never sent to a GitHub host, no credentials.
-   - Timeouts, 5xx and refusing hosts → `error` (NULL), tried again after 7 days.
-2. **Limits.** At most 150 GitHub requests per tick, none once the hour has used 3,000 of the guard's 4,000, and
-   8,000 in all (`REACH_GITHUB_TOTAL_CAP`, kept in the new `ti_control.fix_reach_spend`, which also has a `paused`
-   switch). Other hosts: 60 per tick, 2,000 in all. A guard refusal or a 403/429 ends the GitHub part of the tick and
-   leaves the row unchecked.
-3. **Resumable and idempotent.** The to-do list is the rows (`reach_checked_at`); results are saved every 10 checks;
-   a checked row is never asked about again. A partial index (`fix_commits_reach_todo`) keeps the to-do query cheap.
-4. **Columns.** Migration `advisories/0008_fix_reach.sql` adds `reach_status`, `reach_method`, `reach_checked_at`
-   and the partial index. Migration `control/0005_fix_reach_spend.sql` adds `fix_reach_spend`.
-5. **Loader.** The derive no longer writes `reachable`, so a derive that read the row before the job wrote it cannot
-   put NULL back. A new row still starts at NULL.
-6. **Never** flips `ADVISORY_GOLD_CLEARED` or any grade. Writes are metered on the daily D1 meter (steady).
+- The lake (`lake/records/<source>/`) holds parsed `AdvisoryRecord`s, which keep no aliases.
+- `raw/` in R2 holds only the collector's incremental runs.
+- The history came from OSV's bulk zips (`fix-commits-backfill`), which were downloaded to scratch and never stored.
 
-## Out of scope
+So the raw is not kept, and the backfill reads OSV's GCS bulk zips again. That is OSV's bucket, never GitHub.
 
-- Serving `reachable` or `reach_status` in the API.
-- Telling a release-branch backport from a force-pushed commit on GitHub (would need a request per branch or tag).
-- Guard (a): `own_record` is 0 on every advisory silver row on staging today (records stored before migration 0007
-  have `fix_refs.cves` NULL until they are parsed again), so no row can pass both guards until that is fixed.
+**Change.** `fix-commits-backfill` already parses every OSV and reviewed-GHSA record in those zips with the live
+parsers and sends `fixRefWrites` against the stored rows. That comparison covers every column, `cves` included, so a
+NULL row differs from the parsed row and is upserted. A row that already matches writes nothing. The loader's derive
+then recomputes `own_record` for that vuln.
 
-## Acceptance
+The only thing missing was a way to walk again after the first walk finished: a done state does nothing. So the job
+gets rounds:
 
-- Tests: commit on the default branch, missing (404), force-pushed away (`diverged`), missing repo, `HEAD` not
-  accepted, a non-GitHub v2 host (present and missing), a non-v2 host, a refusing host, a redirect to GitHub refused,
-  the guard refusing mid-run and the next tick resuming with nothing checked twice, a 403 stop, the caps, pause,
-  retry after 7 days, and (Workers) the D1 store, the shared guard tables and the loader keeping `reachable`.
-- `pnpm build` clean; Witness green.
+- `WALK_ROUND = 2`. The state stores `round`; a state with no `round` is round 1.
+- When the stored round is lower, the next run starts the walk again from the top, once, keeping the day's spend.
+- A state with a round above the code's fails closed (malformed).
+- Same daily cap (300,000 units), same run budget, same resumability (per-ecosystem `after`), same egress check.
+- Runbook step 6 in the job's file comment explains it.
+
+**Acceptance.**
+
+- A done round-1 state starts one new walk, which upserts exactly the rows stored with NULL `cves`, each with its
+  count, and deletes nothing.
+- The next run sends nothing.
+- `parseState` reads a state with no round as round 1 and rejects bad rounds.
+- A measurement against staging data reports how many advisory rows get `own_record = 1`, and 20 sampled rows are
+  checked by hand.
+
+## 2. Only a rate-limit 403 stops a GitHub host
+
+**Problem.** `github-budget.ts` stops the answering host until UTC midnight on any 403. A 403 can be about one repo
+(blocked, DMCA, private, SSO), and one such repo then stops `api.github.com` for every source for the day.
+
+**Change.**
+
+- `isRateLimit403(headers, body)` is true when:
+  - `X-RateLimit-Remaining` is `0`, or is present but unreadable (fail closed);
+  - there is any `Retry-After`; or
+  - the body names a rate limit: secondary, "abuse detection", or the primary "API rate limit exceeded".
+- `findStops` stops the host until midnight on a 429 or such a 403. It still stops on a secondary-limit body with any
+  4xx, and on any `Retry-After`. The low-remaining stop of every host is unchanged.
+- `stopsGithubHost(status, headers, body)` is the same rule for `http.ts`. A 429, a rate-limit 403 or a secondary
+  limit fails as `github-budget`. Any other 403 goes on as any 4xx: PatternError `http` with status 403, no
+  process stop, no shared stop.
+- fix-reach: a 403 that arrives as `http` is about the repo. Every commit of that repo is closed (`error`, final),
+  its other rows are skipped for the rest of the tick, and the tick goes on. A rate-limit 403 or a 429 still ends
+  the tick and leaves the row.
+- `docs/fix-commits.md` rule 5 and the reachability section say the same.
+
+**Acceptance.** There are tests for each 403 kind in core (decision and fake D1), patterns (`request()`), the
+Workers D1 test, and fix-reach (unit and Workers):
+
+- remaining 0;
+- Retry-After;
+- secondary-limit body;
+- primary-limit body;
+- blocked repo;
+- DMCA;
+- private repo;
+- SSO.
+
+429 behaviour is unchanged, and the existing tests for it still pass.

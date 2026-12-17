@@ -33,7 +33,7 @@ export interface PatternContext {
   /**
    * The shared GitHub request guard (hourly cap and stop, in ti_control). The collector passes one built over
    * DB_CONTROL. Without it (E2B, tests) http.ts still keeps its per-process limits: at most 2 in flight, no
-   * retry, and no GitHub request after a 403/429 until the stop ends.
+   * retry, and no GitHub request after a 429 or rate-limit 403 until the stop ends.
    */
   githubGuard?: GithubGuard;
 }

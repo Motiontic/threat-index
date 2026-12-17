@@ -6,7 +6,7 @@ import {
   githubStopFor,
   githubStopsFor,
   isGithubUrl,
-  namesSecondaryRateLimit,
+  stopsGithubHost,
 } from '@ti/core/github-budget';
 import type { CredentialName } from '@ti/core/types';
 import { MAX_RETRY_AFTER_SECONDS, PatternError } from './errors';
@@ -67,8 +67,8 @@ const STATES = new WeakMap<PatternContext, State>();
 
 /**
  * GitHub limits that hold per process (one Worker isolate, one Node process), across every context, with or
- * without `ctx.githubGuard`: at most GITHUB_MAX_IN_FLIGHT requests at once, and after a 403/429 (or a low
- * X-RateLimit-Remaining, or a Retry-After) no request to the host that answered until its stop ends.
+ * without `ctx.githubGuard`: at most GITHUB_MAX_IN_FLIGHT requests at once, and after a 429 or a rate-limit 403 (or
+ * a low X-RateLimit-Remaining, or a Retry-After) no request to the host that answered until its stop ends.
  */
 interface GithubProcessState {
   active: number;
@@ -133,7 +133,7 @@ export async function request(
     throw new PatternError('not a valid http(s) URL', 'runtime');
   }
   const st = stateOf(ctx);
-  // GitHub is never waited on and retried: a 403/429 stops GitHub requests instead (github-budget.ts).
+  // GitHub is never waited on and retried: a 429 or rate-limit 403 stops GitHub requests instead (github-budget.ts).
   const send = isGithubUrl(url) ? githubOnce : withRateLimitRetry;
   const perMinute = ctx.source.rateLimit?.perMinute;
   if (perMinute && perMinute > 0) {
@@ -277,7 +277,10 @@ async function githubBefore(ctx: PatternContext, host: string): Promise<void> {
     );
 }
 
-/** After a GitHub response: records it, stops `host` in this process, and fails on a 403/429 (never retried). */
+/**
+ * After a GitHub response: records it, stops `host` in this process, and fails on a 429, a rate-limit 403 or a
+ * secondary limit (never retried). Any other 403 (a blocked or private repo, SSO) goes on as any 4xx: `http`.
+ */
 async function githubAfter(ctx: PatternContext, res: Response, host: string): Promise<void> {
   const status = res.status;
   let body: string | undefined;
@@ -296,7 +299,7 @@ async function githubAfter(ctx: PatternContext, res: Response, host: string): Pr
       ctx.log('github guard: record failed', { status, host });
     }
   }
-  if (status === 403 || status === 429 || (status >= 400 && namesSecondaryRateLimit(body))) {
+  if (stopsGithubHost(status, res.headers, body)) {
     await res.body?.cancel().catch(() => {});
     throw new PatternError(
       `github-budget: ${host} answered ${status}; requests to ${host} stopped until ${stop?.until ?? 'the next UTC midnight'}`,

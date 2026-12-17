@@ -83,7 +83,12 @@ An advisory row can become gold again only through two guards and a new measurem
 - **Guard (a), `own_record`:** a record that names at most one CVE names the commit. OSV can list every CVE of a
   release as an alias of every advisory of that release; such a record is keyed to its first CVE, which may not be
   the one the commit fixes. The count comes from `fix_refs.cves`, which is NULL for records stored before migration
-  0007 until they are parsed again, and NULL fails.
+  0007 until they are parsed again, and NULL fails. Round 2 of `fix-commits-backfill` parses them again (runbook
+  step 6 in `e2b/jobs/src/jobs/fix-commits-backfill.ts`): it reads OSV's bulk zips on GCS, because the stored
+  lake records keep no aliases and the raw of the history was never stored. A dry measurement against staging
+  (17 Dec 2026) filled 58,565 of the 58,861 NULL rows (296 belong to GHSA records no longer in the zips) and gave
+  `own_record = 1` to 46,109 of 46,409 advisory rows, 8,030 of 8,094 silver; a seeded hand sample of 20 found
+  each CVE to be that advisory's own record.
 - **Guard (b), `reachable`:** the commit was found in the stored repo. NULL (not checked) fails. The collector's
   reachability job sets it (see "Reachability check" below).
 - **Then a fresh sample:** of rows passing both guards, random with a recorded seed, judged blind by two judges who
@@ -116,10 +121,10 @@ fork-only commit, and guard (b) fails closed.
   commit on the default branch the answer holds no commits and no files. At most 256 KB is read: a larger answer
   carries changed files, so it is `off_default`. A 404 is asked once more against the default branch named by
   `GET /repos/{owner}/{repo}`. 409, 410 and 451 (empty, gone, blocked) are `repo_missing`. A 401 (bad token)
-  pauses the job. A 403 stops `api.github.com` for every source until midnight (rule 5) and ends the tick. A 403
-  that is not a rate limit (no secondary-limit text, remaining not 0, no Retry-After) is about the repo (blocked,
-  SSO): every commit of that repo is saved as `error` and never asked again, so one such repo stops GitHub once.
-  Any other
+  pauses the job. A 429 or a rate-limit 403 stops `api.github.com` for every source until midnight (rule 5) and ends
+  the tick; the row waits. Any other 403 is about the repo (blocked, DMCA, private, SSO): it stops nothing, every
+  commit of that repo is saved as `error` and never asked again, and the tick goes on. 403s for three different owners' repos with no normal answer between look like the token or
+  account being refused: nothing is closed and the job pauses. Any other
   unexpected 4xx is that row's `error`. Every request goes through the GitHub guard (rule 4 below:
   the hourly cap, per-host stops, at most 2 in flight). The job also stops for the hour once the hour has used
   3,000 of the 4,000, takes at most 150 GitHub requests per tick, and stops for good at 8,000 in all (the owner's
@@ -184,7 +189,9 @@ these rules, because a GitHub ban is very hard to lift:
    or an equivalent with the same limits: one token, at most 4,000 requests an hour across every GitHub host,
    at most 2 connections, stop every GitHub host when 20% of the token's quota is left, obey `Retry-After`,
    use ETags.
-5. Stop the host that answered for the rest of the UTC day on any 403 or 429.
+5. Stop the host that answered for the rest of the UTC day on any 429, and on a 403 that is a rate limit:
+   `X-RateLimit-Remaining: 0`, a `Retry-After` header, or a body naming a rate limit (secondary or primary). Any
+   other 403 (a blocked, DMCA'd or private repo, SSO) fails only that request; never retry it.
 
 ## Licences
 

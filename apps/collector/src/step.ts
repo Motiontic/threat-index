@@ -383,7 +383,7 @@ function patternContext(source: SourceConfig, msg: JobMessage, env: Env, deps: S
     now: deps.now,
     runId: msg.runId,
     credentials,
-    // Every request to a GitHub host is reserved in ti_control first (hourly cap, stop on 403/429).
+    // Every request to a GitHub host is reserved in ti_control first (hourly cap, stop on 429 and rate-limit 403s).
     githubGuard: githubGuardFor(env.DB_CONTROL),
   };
 }

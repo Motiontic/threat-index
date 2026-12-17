@@ -4,8 +4,10 @@
  *
  *   - at most GITHUB_HOURLY_CAP requests per UTC hour, across every Worker;
  *   - none to a host while that host has an active stop;
- *   - a 403 or 429, or a response naming a secondary rate limit, stops requests to the host that answered until
- *     the next UTC midnight (a larger Retry-After wins). There is no wait-and-retry;
+ *   - a 429, a 403 that is a rate limit (`isRateLimit403`: X-RateLimit-Remaining 0, a Retry-After, or a body naming a
+ *     rate limit), or any response naming a secondary rate limit, stops requests to the host that answered until the
+ *     next UTC midnight (a larger Retry-After wins). There is no wait-and-retry. Any other 403 is about the one
+ *     request (a blocked, DMCA'd or private repo, SSO): it stops nothing, and fails that request alone;
  *   - X-RateLimit-Remaining below GITHUB_STOP_AT_REMAINING of the limit stops every GitHub host until
  *     X-RateLimit-Reset: the token's budget is shared by every host the token goes to (api and raw).
  *
@@ -46,6 +48,31 @@ const SECONDARY = /secondary rate limit|abuse detection/i;
 /** True when an error body names GitHub's secondary rate limit (or its older "abuse detection" wording). */
 export function namesSecondaryRateLimit(body: string | undefined): boolean {
   return body !== undefined && SECONDARY.test(body);
+}
+
+/** Any rate limit named in a body: the primary one ("API rate limit exceeded") as well as the secondary one. */
+// Wordings seen or documented for GitHub limits, including the failed-login lockout ("Maximum number of login
+// attempts exceeded"), which refuses the whole token: when in doubt, a 403 stops the host.
+const ANY_RATE_LIMIT = /rate[ -]?limit|abuse detection|too many requests|login attempts/i;
+
+/**
+ * True when a 403 is GitHub limiting the rate, not refusing the one resource: X-RateLimit-Remaining `0`, any
+ * Retry-After, or a body naming a rate limit (primary or secondary). Such a 403 stops the host; any other 403 (a
+ * blocked, DMCA'd or private repo, SSO, a missing scope) fails only its own request. When unsure it says rate limit:
+ * an unreadable remaining header that is present but not a number counts too.
+ */
+export function isRateLimit403(headers: Headers, body: string | undefined): boolean {
+  if (headers.has('retry-after')) return true;
+  const remaining = headers.get('x-ratelimit-remaining');
+  if (remaining !== null && !(/^\s*\d+\s*$/.test(remaining) && Number(remaining) > 0)) return true;
+  return body !== undefined && ANY_RATE_LIMIT.test(body);
+}
+
+/** True when a GitHub response stops its host (and fails the request as `github-budget`): see the file comment. */
+export function stopsGithubHost(status: number, headers: Headers, body: string | undefined): boolean {
+  if (status === 429) return true;
+  if (status === 403) return isRateLimit403(headers, body);
+  return status >= 400 && namesSecondaryRateLimit(body);
 }
 
 /** Every other GitHub host is guarded too: subdomains of these (gist., uploads., objects.…) included. */
@@ -132,7 +159,7 @@ export function githubStopFor(
 }
 
 /**
- * The two stops a response can ask for: `host` (a 403/429, a secondary rate limit or a Retry-After, from the
+ * The two stops a response can ask for: `host` (a 429, a rate-limit 403, a secondary rate limit or a Retry-After, from the
  * host that answered) and `all` (GitHub's remaining budget for the token running low: every host).
  */
 export function githubStopsFor(
@@ -180,7 +207,7 @@ function pick(found: Found[], now: Date, host?: string): GithubStop | null {
 
 function findStops(status: number, headers: Headers, now: Date, body?: string): Found[] {
   const found: Found[] = [];
-  if (status === 403 || status === 429)
+  if (status === 429 || (status === 403 && isRateLimit403(headers, body)))
     found.push({ until: nextUtcMidnight(now), reason: `status ${status}`, all: false });
   else if (namesSecondaryRateLimit(body))
     found.push({ until: nextUtcMidnight(now), reason: 'secondary rate limit', all: false });

@@ -20,6 +20,7 @@ import {
   routeOf,
   run,
   STATE_KEY,
+  WALK_ROUND,
   zipUrl,
 } from './fix-commits-backfill.ts';
 
@@ -432,6 +433,36 @@ describe('fix-commits-backfill', () => {
     expect(counts(api, J(3)).writes).toBe(0);
   });
 
+  it('a new round walks again once and upserts exactly the rows stored without cves (rows from before 0007)', async () => {
+    // protects=task own_record backfill: a done round-1 state starts the walk again, sends every row whose stored
+    // cves is NULL with its count, nothing else, keeps the day's spend, and the next run sends nothing; fails_when=a
+    // done state is never walked again, rows that match are re-sent, cves stays NULL, or the round repeats;
+    // no_claim=the loader's derive of own_record from these rows (core deriveFixCommits tests cover that)
+    clock = day('2026-12-05');
+    const api = seeded();
+    await writeRun(api, 1);
+    applyInbox(api, J(1));
+    const filled = api.tables.fix_refs.length;
+    // As stored before migration 0007: no cves on any row, and a round-1 state that says done.
+    api.tables.fix_refs = api.tables.fix_refs.map((r) => ({ ...r, cves: null }));
+    const old = state(api);
+    expect(old.round).toBe(WALK_ROUND);
+    const { round: _r, ...roundOne } = { ...old, writesToday: 40 };
+    await api.putObject(STATE_KEY, JSON.stringify(roundOne), 'application/json');
+    const logs = await writeRun(api, 2);
+    expect(logs.find((l) => l.msg === 'new round')?.extra).toEqual({ from: 1, to: WALK_ROUND, pass: 'done' });
+    const rows = sentRows(api, J(2));
+    expect(rows.filter((r) => r.op === 'delete')).toEqual([]);
+    expect(rows).toHaveLength(filled);
+    for (const r of rows) expect(typeof r.row.cves).toBe('number');
+    expect(state(api)).toMatchObject({ round: WALK_ROUND, pass: 'done', writesToday: 40 + filled * 5 });
+    applyInbox(api, J(2));
+    expect(api.tables.fix_refs.every((r) => typeof r.cves === 'number')).toBe(true);
+    // The round is not repeated.
+    await writeRun(api, 3);
+    expect(manifest(api, J(3)).chunks).toEqual([]);
+  });
+
   it('hot set first, then the rest, under the daily cap, resuming from after across days', async () => {
     // protects=hot-first order, the daily cap and resume from `after`; fails_when=a rest record is sent before
     // the hot pass ends, a run spends more than its cap, or the split fill ends with other rows than one run;
@@ -678,6 +709,7 @@ describe('fix-commits-backfill routing', () => {
 describe('fix-commits-backfill state', () => {
   const good = {
     v: 1,
+    round: 2,
     day: '2026-12-05',
     writesToday: 12,
     pass: 'rest',
@@ -689,10 +721,17 @@ describe('fix-commits-backfill state', () => {
     // protects=the hand-written state check; fails_when=a malformed state is accepted and the walk resumes from a
     // wrong place; no_claim=R2 durability
     expect(parseState(enc(good))).toEqual(good);
+    // A state written before rounds is round 1.
+    const { round: _r, ...noRound } = good;
+    expect(parseState(enc(noRound))).toEqual({ ...good, round: 1 });
     const bad: unknown[] = [
       null,
       [],
       { ...good, v: 2 },
+      { ...good, round: 0 },
+      { ...good, round: 1.5 },
+      { ...good, round: '2' },
+      { ...good, round: WALK_ROUND + 1 },
       { ...good, day: '5 Dec' },
       { ...good, writesToday: -1 },
       { ...good, writesToday: 1.5 },

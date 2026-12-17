@@ -47,6 +47,14 @@
  * 4. Check staging: `SELECT confidence, COUNT(*) FROM fix_commits GROUP BY confidence` (SPEC AC 17).
  * 5. Re-running after `done` does nothing. To run the whole walk again (records changed upstream), delete
  *    `lake/state/fix-commits-backfill/state.json`; records whose stored rows match write nothing.
+ * 6. Rounds. The state names the round of the walk it belongs to (`round`; a state without one is round 1). When
+ *    `WALK_ROUND` is above the stored round, the next run starts the walk again from the top, once, and keeps the
+ *    day's spend. Round 2 fills `fix_refs.cves` for the rows stored before migration 0007 (NULL there): every such
+ *    row differs from the row the parser gives now, so it is upserted, and the loader's derive then recomputes
+ *    `fix_commits.own_record` (guard (a)) for its vuln. Rows that already match write nothing. Start it as in step 3,
+ *    once a day, until `pass: 'done'`. Why the bulk zips and not R2: the lake holds parsed records, which keep no
+ *    aliases (the CVE count needs them), and `raw/` holds only the collector's incremental runs; the history came
+ *    from these zips, which were never stored. The zips are OSV's, on GCS, never GitHub.
  *
  * Progress and recovery. Each inbox chunk is uploaded as soon as it holds 500 rows, during the walk, so memory
  * holds one chunk and the end of a run uploads one chunk at most. At the end the run writes the manifest, then
@@ -102,6 +110,8 @@ export const writeUnits = (writes: readonly InboxRow[]): number =>
   packageCost(writes) + DERIVED_UNITS_PER_ROW * writes.length;
 export const RUN_BUDGET_MS = 40 * 60 * 1000;
 export const STATE_KEY = 'lake/state/fix-commits-backfill/state.json';
+/** The walk round this code runs (runbook step 6). A stored state of a lower round starts the walk again, once. */
+export const WALK_ROUND = 2;
 export const BULK_BASE = 'https://osv-vulnerabilities.storage.googleapis.com/';
 /** Records published on or after this day go in the hot pass whatever their vuln key. */
 export const HOT_SINCE = '2024-01-01';
@@ -125,6 +135,8 @@ export interface EcosystemState {
 }
 export interface BackfillState {
   v: 1;
+  /** The walk round (runbook step 6). Absent in states written before rounds: read as 1. */
+  round: number;
   day: string;
   writesToday: number;
   pass: Pass;
@@ -208,6 +220,9 @@ export function parseState(bytes: Uint8Array): BackfillState {
   }
   if (!isObj(raw)) return bad('not an object');
   if (raw.v !== 1) bad('v');
+  // A round above this code's comes from newer code: fail closed rather than walk under an older round.
+  const round = raw.round === undefined ? 1 : raw.round;
+  if (!isInt(round) || (round as number) < 1 || (round as number) > WALK_ROUND) bad('round');
   if (!isDay(raw.day)) bad('day');
   if (!isInt(raw.writesToday)) bad('writesToday');
   if (raw.pass !== 'hot' && raw.pass !== 'rest' && raw.pass !== 'done') bad('pass');
@@ -229,6 +244,7 @@ export function parseState(bytes: Uint8Array): BackfillState {
   }
   return {
     v: 1,
+    round: round as number,
     day: raw.day as string,
     writesToday: raw.writesToday as number,
     pass: raw.pass as Pass,
@@ -341,10 +357,17 @@ export async function backfill(
   const storedState = await ctx.api.getObject(STATE_KEY);
   const state: BackfillState = storedState
     ? parseState(storedState)
-    : { v: 1, day: today, writesToday: 0, pass: 'hot', ecosystems: {} };
+    : { v: 1, round: WALK_ROUND, day: today, writesToday: 0, pass: 'hot', ecosystems: {} };
   if (state.day !== today) {
     state.day = today;
     state.writesToday = 0;
+  }
+  if (state.round < WALK_ROUND) {
+    // A new round walks every record again from the top (runbook step 6). The day's spend is kept.
+    ctx.log('new round', { from: state.round, to: WALK_ROUND, pass: state.pass });
+    state.round = WALK_ROUND;
+    state.pass = 'hot';
+    state.ecosystems = {};
   }
   const parsers = await fixParsers(registry);
 
