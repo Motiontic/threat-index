@@ -20,14 +20,20 @@ shows "Never". Spec: `SPEC.md`.
 
 ## Testing
 
-- **`pnpm build`** on this Mac (node v22.24.0, a6438a4): Biome, `tsc` and the unit tests run.
+- **Rebased on `main` 15cab93 (#85, Witness CI).**
+  - The only conflicts were this loop's own `SPEC.md` and `PROOF.md`, kept as this PR's. #85's files (`Makefile`,
+    `scripts/ci/`, `witness/`, docs, `CLAUDE.md`) are exactly as on `main`.
+  - `pnpm build` after the rebase: **2,099 passed, 3 skipped, 0 failed**. #85's launch fix cleared the
+    out-of-memory failure below.
+  - The PR is built by Witness.
+- **`pnpm build`** before the rebase, on this Mac (node v22.24.0, a6438a4): Biome, `tsc` and the unit tests run.
   - Result: 2,093 passed, 1 failed, 3 skipped.
   - The one failure is `e2b/jobs/src/launch.test.ts` "a real out-of-memory abort under a small heap is reported as
     such". It fails the same way on base `1caa4a7` on this Mac, and this branch doesn't touch it.
   - Evidence: `proof/build-threat-index.txt`, `proof/base-failures.txt`.
 - **Full `make ci` in E2B: all 6 steps pass.**
   - Setup: template `ti-loop-runner`, Linux x86_64, Node 22.23.3, `TI_LOOP_SANDBOX=1`. This is the way PR #85 ran it:
-    #85's `Makefile` and `scripts/ci/run.sh` (546edfb, not yet on `main`) laid over this branch's tree, which went
+    #85's `Makefile` and `scripts/ci/run.sh` (546edfb, now on `main` as 15cab93) laid over this branch's tree, which went
     in as a git bundle. The app's E2B key started the sandbox and never entered it, and the sandbox was killed
     after the run.
   - Results:
