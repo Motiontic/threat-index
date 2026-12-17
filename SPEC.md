@@ -20,7 +20,7 @@ CISSM), and the homepage said "55 public sources". Nothing told the owner.
 | R5 | CWE's version check reads the first 4 KB of `downloads.html`; "CWE List Version 5.1" sits at byte 10,702. Every run since 24 Nov failed "version not found". | 182 prod failures; page saved and checked. | CWE |
 | R6 | The GitHub guard from PR #80 (staging only; production runs the 30 Nov build and has no guard tables) stops every GitHub request until UTC midnight on a 403/429 from any GitHub host. Raw-file fetches (`raw.githubusercontent.com`) go out unauthenticated from Cloudflare's shared egress, and one 429 at 00:00:26 on 17 Dec stopped all ten git sources for the day while the API still had 4,975 of 5,000 requests. The stop reason does not say which host answered. | staging `github_stop`: `status 429` at 00:00:26; `github_budget` hour 00: 23 requests, remaining 4,975/5,000; staging git sources failing with `github-budget` most days since 8 Dec. | all git sources on staging (and on production once #80 is deployed) |
 | R7 | Sources with no pull config are shown "On" (the licence status), with "Never" as last success. | registry: 10 sources with licence on/ask and no `pull`. | the nine above + EPSS (lane B) |
-| R8 | Production only, since 17 Dec 00:01: whole queue batches (5 messages) dead-letter with no error stored (`dead-lettered after 6 attempts: none`), across unrelated sources in the same batch. | prod `runs`. Cause being confirmed from `wrangler tail ti-collector` on the 09:00 run. | cisa-kev, metasploit, nuclei, red-hat, poc-in-github, others |
+| R8 | Production only, since 17 Dec 00:01: whole queue batches (5 messages) dead-letter with no error stored (`dead-lettered after 6 attempts: none`), across unrelated sources in the same batch. | `wrangler tail ti-collector` on the 09:00 run: every Red Hat attempt fetched 42 VEX files (46.1 MiB) in the Worker and ended `exceededMemory`. Invocations sharing its isolate died with it. A light step fetches up to 40 items of up to 5 MiB with no total limit. | red-hat, plus whatever shared its isolate (cisa-kev, metasploit, nuclei, poc-in-github, hibp, …) |
 
 ## What changes
 
@@ -52,7 +52,8 @@ CISSM), and the homepage said "55 public sources". Nothing told the owner.
 9. **Honest count.** The homepage hero reads "Updated every 3 hours from N live public sources, M more coming",
    from `/v1/sources` health; with no health it names no number. The footer drops its hard-coded total. `/sources`
    shows the same counts plus how many are behind or failing.
-10. **R8.** Fixed in this loop if the tail shows a code cause; otherwise reported with what was seen.
+10. **R8.** A Worker step stops starting downloads once its bodies pass 8 MiB (`STEP_BODY_BUDGET` in
+    `packages/patterns/src/util.ts`). Requests run in chunks of 6; the rest wait for the next step (changelist and git).
 
 ## Out of scope
 

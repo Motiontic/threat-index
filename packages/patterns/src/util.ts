@@ -210,27 +210,48 @@ export function rejectXmlEntities(text: string): void {
   if (/<!ENTITY/i.test(text)) throw new PatternError('XML declares entities', 'format');
 }
 
-/** Runs `fn` for each entry in parallel. Returns results up to the first `too-large`, and that entry. */
+/**
+ * Body bytes one Worker step downloads before it stops starting new requests. A Worker isolate has 128 MB; the
+ * bodies are held as text, copied into the receipt and parsed in the same step. On 17 Dec 2026 a Red Hat step
+ * fetched 40 VEX files of 1-5 MiB each and every invocation ended `exceededMemory`, taking the other messages
+ * in its queue batch with it (they dead-lettered with no error stored).
+ */
+export const STEP_BODY_BUDGET = 8 * 1024 * 1024;
+/** Requests started together: the same as MAX_PARALLEL in http.ts. */
+const STEP_CHUNK = 6;
+
+/**
+ * Runs `fn` over the entries in order, a few at a time. Returns results up to the first `too-large` (`big` is
+ * that entry's index) or up to where the bytes from `sizeOf` passed `budget`; later entries are not started and
+ * are left for the next step. At least one chunk always runs, so a step always makes progress.
+ */
 export async function mapUntilTooLarge<T, R>(
   entries: readonly T[],
   fn: (entry: T) => Promise<R>,
+  sizeOf: (result: R) => number = () => 0,
+  budget: number = STEP_BODY_BUDGET,
 ): Promise<{ done: R[]; big: number | null }> {
-  const settled = await Promise.all(
-    entries.map((e) =>
-      fn(e).then(
-        (value) => ({ ok: true as const, value }),
-        (err: unknown) => {
-          if (err instanceof PatternError && err.code === 'too-large') return { ok: false as const };
-          throw err;
-        },
-      ),
-    ),
-  );
   const done: R[] = [];
-  for (let i = 0; i < settled.length; i++) {
-    const s = settled[i];
-    if (!s?.ok) return { done, big: i };
-    done.push(s.value);
+  let bytes = 0;
+  for (let at = 0; at < entries.length; at += STEP_CHUNK) {
+    if (at > 0 && bytes >= budget) break;
+    const settled = await Promise.all(
+      entries.slice(at, at + STEP_CHUNK).map((e) =>
+        fn(e).then(
+          (value) => ({ ok: true as const, value }),
+          (err: unknown) => {
+            if (err instanceof PatternError && err.code === 'too-large') return { ok: false as const };
+            throw err;
+          },
+        ),
+      ),
+    );
+    for (let i = 0; i < settled.length; i++) {
+      const s = settled[i];
+      if (!s?.ok) return { done, big: at + i };
+      done.push(s.value);
+      bytes += sizeOf(s.value);
+    }
   }
   return { done, big: null };
 }

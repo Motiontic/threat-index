@@ -11,8 +11,9 @@ next to each number.
 ## Root cause
 
 There is no single shared fault in the heavy hand-off path (collector `heavy.ts` → `/internal/jobs` → E2B job → R2
-inbox → loader). Instead there are five separate faults: one in how success is counted, plus one data-shape bug
-per feed. A sixth problem is the GitHub guard on staging. All of them show the same symptom: a cursor that never
+inbox → loader). Instead there are separate faults: one in how success is counted (R1), one data-shape bug per
+feed (R2–R5) and a Worker memory blow-up in Red Hat's in-Worker step (R8). The GitHub guard on staging (R6) is a
+further problem. All of them show the same symptom: a cursor that never
 moves, while `/sources` still shows "On".
 
 | #   | Fault                                                                                                                                                                                                                                                                                                                                                        | Evidence (file in `$E`)                                                                                                                                                                                                                                                                         | Fix                                                                                                                                                                          |
@@ -24,7 +25,7 @@ moves, while `/sources` still shows "On".
 | R5  | The CWE version check read the first 4 KB of `downloads.html`. "CWE List Version 5.1" sits at byte 10,702.                                                                                                                                                                                                                                                   | 182 production failures; production holds 0 CWE techniques. First 4,096 bytes give NOT FOUND, first 65,536 give 5.1 (`cwe-version-check.txt`).                                                                                                                                                  | `packages/sources/src/sources/cwe.ts` reads 64 KB. **Sensitive path.**                                                                                                       |
 | R6  | Staging only: PR #80's guard stops every GitHub request until UTC midnight on any 403/429. The stop on 17 Dec was a 429 at 00:00:26, while the API budget still had 4,975 of 5,000 requests. Raw-file fetches go out without a token, so the likely source is raw.githubusercontent.com, but the stored reason doesn't name the host, so this is not proven. | Staging `github_stop` and `github_budget` (`s1.json`–`s9.json`). Production runs the 30 Nov build, which has no guard (migrations 0001–0002 only). **PR #80 did not break production feeds.** On staging it stops all ten git sources on most days.                                             | The stop reason now names the host (`status 429 from raw.githubusercontent.com`). Changing the guard's behaviour is left to the owner (below).                               |
 | R7  | Ten sources with licence on/ask but no pull config showed "On · Never".                                                                                                                                                                                                                                                                                      | Registry.                                                                                                                                                                                                                                                                                       | Shown as "Not built yet" and counted as "coming".                                                                                                                            |
-| R8  | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none").                                                                                                                                                                                                                                | Production `runs`.                                                                                                                                                                                                                                                                              | See "R8" below.                                                                                                                                                              |
+| R8  | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none"). Cause: Red Hat steps run the Worker out of memory.                                                                                                                                                                             | Production `runs`; collector tail at 09:00.                                                                                                                                                                                                                                                     | 8 MiB body budget per Worker step (see "R8" below).                                                                                                                          |
 
 ## What changed
 
@@ -53,7 +54,7 @@ moves, while `/sources` still shows "On".
 
 ## Testing
 
-- `pnpm build` from the repo root: 2,080 passed, 2 skipped, **1 failed** (`$E/pnpm-build-2.log`).
+- `pnpm build` from the repo root: 2,084 passed, 2 skipped, **1 failed** (`$E/pnpm-build-5.log`).
   - The failure is `e2b/jobs/src/launch.test.ts › a real out-of-memory abort under a small heap is reported as such` (SIGABRT instead of "(out of memory)").
   - It also fails on `main` `1caa4a7` in the root checkout: `npx vitest run e2b/jobs/src/launch.test.ts`, 1 failed / 15 passed (`$E/launch-test-main.log`).
   - Not touched by this branch.
@@ -119,17 +120,64 @@ moves, while `/sources` still shows "On".
 
 ## R8 (production dead-letters)
 
-PENDING — filled in from `wrangler tail ti-collector` on the 09:00 UTC run.
+**Cause:** Worker out of memory, from Red Hat's in-Worker change-list step. Evidence:
+
+- `npx wrangler tail ti-collector --format json`, 07:2x–09:12 UTC (`$E/tail-collector.jsonl`), covering the 09:00 cron:
+  - 11 `ti-jobs` invocations ended `exceededMemory` with no exception. A memory kill skips the step's own error
+    handling, so the dead-letter row stores "none".
+  - 7 of them were Red Hat attempts. Each logged 42 fetches from `security.access.redhat.com`: 46.1 MiB of 2026
+    VEX files, 1.2–5 MiB each.
+  - The others logged no Red Hat fetch. They ran in the same isolate, and Workers memory is per isolate, so they
+    died with it.
+  - After Red Hat dead-lettered at 09:01:48, every other batch ended `ok`, including cisa-kev, metasploit,
+    nuclei-templates, poc-in-github, hibp and sec-edgar.
+- `ti_control` runs from 09:00 (`$E/r8-0900.json`): only red-hat is `dead-lettered after 6 attempts: none`.
+- Runs since 16 Dec 18:00 (`$E/r8-runs.json`): the same failure at 00:01, 03:01 and 06:01, hitting whichever
+  sources shared the isolate.
+
+**Why it started 17 Dec:** Red Hat's change list moved onto large 2026 VEX files. A light step takes up to 40
+items (`MAX_ITEMS_PER_STEP`), each up to 5 MiB (`MAX_BODY_BYTES`), with no limit on the total. It keeps all of
+them as text, copies them into the receipt and parses them, so one step can hold about 200 MiB of bodies against
+a 128 MB isolate.
+
+**Fix:**
+
+- `mapUntilTooLarge` (`packages/patterns/src/util.ts`) runs requests in chunks of 6.
+- It stops starting new chunks once the bodies pass `STEP_BODY_BUDGET` = 8 MiB. Worst case is 8 MiB plus one
+  chunk of 6 × 5 MiB.
+- At least one chunk always runs, so every step makes progress.
+- Change-list sets `more` when a step stops short, and the next step resumes after the last item taken.
+- Git already advances its cursor by the number of files done.
+
+**Tests:** `packages/patterns/test/step-budget.test.ts`, 4 tests:
+
+- budget stop;
+- first chunk always runs;
+- too-large index unchanged;
+- a change-list step of 2 MiB items takes 6 and resumes at the 7th.
+
+Two of them fail on the old code: it takes all 20 items. All pass with the fix.
+
+**Not verified:**
+
+- Production behaviour after the fix. It needs a production deploy (owner).
+- Whether 46 MiB of bodies alone would pass 128 MB. The tail shows only the outcome, not a heap profile.
+- The bound is not strict. The budget is checked between chunks, so a step can hold just under 8 MiB plus one
+  chunk of 6 × 5 MiB. Before the fix the worst case was 40 × 5 MiB. Red Hat's 1–5 MiB files now stop after the
+  first chunk, about 10 MiB.
+- Sizing each chunk from the remaining budget would tighten the bound further. It would also run nearly every
+  git and change-list step one request at a time, so it was not done here.
 
 ## Reviews
 
 The loop's stages were run by hand, because `gloop run` needs a `claude` CLI that this Mac doesn't have.
 
-| Review                  | Over      | Findings                   | Outcome                                                                                                                         |
-| ----------------------- | --------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Security                | `ef03228` | 3 non-blocking             | All fixed in `6d53a4c`                                                                                                          |
-| Code                    | `ef03228` | 8 non-blocking             | 7 fixed; nav badge kept on purpose (it is the size of the /sources list)                                                        |
-| Fresh-context re-review | `6d53a4c` | 4 non-blocking, 0 blocking | Paused carried-source reason and "Not ingested" for paused fixed; 60 s degraded cache and public `paused` signal kept, see Risk |
+| Review                  | Over                 | Findings                                                                          | Outcome                                                                                                                         |
+| ----------------------- | -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Security                | `ef03228`            | 3 non-blocking                                                                    | All fixed in `6d53a4c`                                                                                                          |
+| Code                    | `ef03228`            | 8 non-blocking                                                                    | 7 fixed; nav badge kept on purpose (it is the size of the /sources list)                                                        |
+| Fresh-context re-review | `6d53a4c`            | 4 non-blocking, 0 blocking                                                        | Paused carried-source reason and "Not ingested" for paused fixed; 60 s degraded cache and public `paused` signal kept, see Risk |
+| R8 fix review           | per-step body budget | 0 blocking; bound not strict, git measured UTF-16 length, missing git budget test | Git now measures bytes; bound and git test gap recorded under R8 "Not verified"                                                 |
 
 ## Risk
 

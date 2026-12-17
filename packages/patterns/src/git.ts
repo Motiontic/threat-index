@@ -178,32 +178,42 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
   const window = allowed.slice(done, done + MAX_ITEMS_PER_STEP);
 
   const parts: ReceiptPart[] = [];
-  const downloaded = await mapUntilTooLarge(window, async (f) => {
-    const status =
-      f.status === 'removed'
-        ? 'removed'
-        : f.status === 'added'
-          ? 'added'
-          : f.status === 'renamed'
-            ? 'renamed'
-            : 'modified';
-    const file: GitFile = { path: f.filename, status, text: null };
-    if (status === 'renamed' && f.previous_filename) file.previousPath = f.previous_filename;
-    if (status === 'removed') return { file, part: null };
-    const url = fillTemplate(`${RAW}/${repo}/${head}/{path}`, { path: f.filename });
-    try {
-      const res = await request(ctx, url);
-      file.text = res.text;
-      return {
-        file,
-        part: { url, status: res.status, contentType: res.headers.get('content-type') ?? '', body: res.text },
-      };
-    } catch (err) {
-      if (err instanceof PatternError && err.code === 'http' && (err.status === 404 || err.status === 410))
-        return { file, part: null };
-      throw err;
-    }
-  });
+  const downloaded = await mapUntilTooLarge(
+    window,
+    async (f) => {
+      const status =
+        f.status === 'removed'
+          ? 'removed'
+          : f.status === 'added'
+            ? 'added'
+            : f.status === 'renamed'
+              ? 'renamed'
+              : 'modified';
+      const file: GitFile = { path: f.filename, status, text: null };
+      if (status === 'renamed' && f.previous_filename) file.previousPath = f.previous_filename;
+      if (status === 'removed') return { file, part: null, bytes: 0 };
+      const url = fillTemplate(`${RAW}/${repo}/${head}/{path}`, { path: f.filename });
+      try {
+        const res = await request(ctx, url);
+        file.text = res.text;
+        return {
+          file,
+          bytes: res.bytes,
+          part: {
+            url,
+            status: res.status,
+            contentType: res.headers.get('content-type') ?? '',
+            body: res.text,
+          },
+        };
+      } catch (err) {
+        if (err instanceof PatternError && err.code === 'http' && (err.status === 404 || err.status === 410))
+          return { file, part: null, bytes: 0 };
+        throw err;
+      }
+    },
+    (r) => r.bytes,
+  );
 
   const count = downloaded.done.length;
   if (downloaded.big !== null && count === 0) {
