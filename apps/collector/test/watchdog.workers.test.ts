@@ -97,17 +97,20 @@ describe('runWatchdog', () => {
   // no_claim=the guard itself works (packages/core/src/github-budget.test.ts, packages/db/test).
   it('reports an active GitHub stop and an hour that reached the GitHub cap', async () => {
     await E.DB_CONTROL.batch([
-      E.DB_CONTROL.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-11-23T09', 1000)"),
+      E.DB_CONTROL.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-11-23T09', 4000)"),
       E.DB_CONTROL.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-11-23T10', 5)"),
       E.DB_CONTROL.prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-11-22T10', 700)"),
       E.DB_CONTROL.prepare(
-        "INSERT INTO github_stop (id, until, reason, at) VALUES (1, '2026-11-24T00:00:00.000Z', 'status 403', ?1)",
+        "INSERT INTO github_host_stop (host, until, reason, at) VALUES ('raw.githubusercontent.com', '2026-11-24T00:00:00.000Z', 'status 403 from raw.githubusercontent.com', ?1)",
       ).bind(ago(HOUR).toISOString()),
     ]);
     const found = (await runWatchdog(E, deps())).filter((f) => f.subject.startsWith('GitHub'));
     expect(found.map((f) => f.subject).sort()).toEqual(['GitHub requests 2026-11-23', 'GitHub stop']);
     expect(found.find((f) => f.subject === 'GitHub stop')?.detail).toContain('2026-11-24T00:00:00.000Z');
-    expect(found.find((f) => f.subject === 'GitHub stop')?.detail).toContain('1005 requests today');
+    expect(found.find((f) => f.subject === 'GitHub stop')?.detail).toContain('4005 GitHub requests today');
+    expect(found.find((f) => f.subject === 'GitHub stop')?.detail).toContain(
+      'no requests to raw.githubusercontent.com',
+    );
   });
 
   it('a fake OPS_EMAIL gets exactly one message, with the headers the spec lists', async () => {

@@ -111,11 +111,15 @@ describe('git', () => {
       .map((l) => JSON.parse(l));
     expect(lines.length).toBe(4); // compare (for the removed file) + 3 downloads
     expect(lines.every((l) => l.url && l.status && !('headers' in l))).toBe(true);
-    // The token goes to api.github.com only.
-    for (const q of h.requests)
-      expect(q.headers.authorization).toBe(
-        new URL(q.url).host === 'api.github.com' ? 'Bearer ghp_SECRET' : undefined,
-      );
+    // The token goes to api.github.com and, since 17 Dec 2026 (owner decision), to raw.githubusercontent.com,
+    // so raw files count against the token's limit and not the shared egress IP's. Every request here is to
+    // one of the two, and each one carries it. No other host ever gets it (github-guard.test.ts).
+    expect(h.requests.length).toBeGreaterThan(0);
+    for (const q of h.requests) {
+      expect(['api.github.com', 'raw.githubusercontent.com']).toContain(new URL(q.url).host);
+      expect(q.headers.authorization).toBe('Bearer ghp_SECRET');
+    }
+    expect(h.requests.some((q) => new URL(q.url).host === 'raw.githubusercontent.com')).toBe(true);
     expect(JSON.stringify(h.logs)).not.toContain('ghp_SECRET');
     expect(JSON.stringify(r)).not.toContain('ghp_SECRET');
   });

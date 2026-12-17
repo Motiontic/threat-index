@@ -200,18 +200,18 @@ async function budgetUse(env: Env, now: Date): Promise<Finding[]> {
   return out;
 }
 
-/** An active GitHub stop, or an hour today that reached the hourly cap. Both carry today's request count. */
+/** Each active GitHub host stop, or an hour today that reached the hourly cap. Both carry today's count. */
 async function githubUse(env: Env, now: Date): Promise<Finding[]> {
   // A failing GitHub meter read never stops the rest of the watchdog; it is reported as a finding instead.
   const u = await githubUsage(env.DB_CONTROL, now).catch(() => null);
   if (!u)
     return [{ kind: 'budget', subject: 'GitHub meter', detail: 'could not read the GitHub request meter' }];
   const out: Finding[] = [];
-  if (u.stop) {
+  for (const s of u.stops) {
     out.push({
       kind: 'budget',
       subject: 'GitHub stop',
-      detail: `no GitHub requests until ${u.stop.until} (${u.stop.reason}, set ${u.stop.at}); ${u.requestsToday} requests today`,
+      detail: `no requests to ${s.host === '*' ? 'any GitHub host' : s.host} until ${s.until} (${s.reason}, set ${s.at}); ${u.requestsToday} GitHub requests today`,
     });
   }
   if (u.busiestHour >= u.hourlyCap) {

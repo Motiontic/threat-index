@@ -1,234 +1,265 @@
-# PROOF — broken-feeds (Lane C)
+# PROOF — github-guard-host
 
-One root-cause pass over the failing feeds, one health rule for every source, an alert when a source misses its
-freshness target, and a homepage count computed from that health instead of the hard-coded "55 public sources".
-Spec: `SPEC.md`. Branch `feat/broken-feeds`, base `main` `1caa4a7`.
+The owner approved this on 17 Dec 2026, after the broken-feeds investigation (PR #87, root cause R6):
 
-Evidence lives outside the repo, in the session scratch folder `bf/` (called `$E` below). Every D1 number came
-from a read-only `npx wrangler d1 execute <db> --remote --json --command "SELECT …"`; the output file is named
-next to each number.
+- A GitHub 403/429 now stops only the host that answered, and the stop reason names that host.
+- Raw-file requests (`raw.githubusercontent.com`) carry the GitHub token, as `api.github.com` requests already
+  did.
 
-## Root cause
+Spec: `SPEC.md`. Branch `feat/github-guard-host`, base `main` `1caa4a7`.
 
-There is no single shared fault in the heavy hand-off path (collector `heavy.ts` → `/internal/jobs` → E2B job → R2
-inbox → loader). Instead there are separate faults: one in how success is counted (R1), one data-shape bug per
-feed (R2–R5) and a Worker memory blow-up in Red Hat's in-Worker step (R8). The GitHub guard on staging (R6) is a
-further problem. All of them show the same symptom: a cursor that never
-moves, while `/sources` still shows "On".
+**Sensitive path:** `packages/db/migrations/control/0004_github_host_stop.sql`, a new migration that adds one
+table. The owner approved it on 17 Dec 2026. Staging applies it on merge. No applied migration is edited.
 
-| #   | Fault                                                                                                                                                                                                                                                                                                                                                        | Evidence (file in `$E`)                                                                                                                                                                                                                                                                         | Fix                                                                                                                                                                          |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| R1  | A run that hands work to E2B ends `heavy`. `/v1/sources` never counted that as a success, so Nuclei, JVN and Red Hat showed "Never" or a stale date even while their E2B jobs completed. `/ops` and the watchdog counted the hand-off itself as success, which hid failed jobs.                                                                              | Production `jobs`: nuclei-templates 104 completed first-loads, red-hat 30 completed big-files, jvn 23 completed first-loads (`q1.json`–`q4.json`, `sources.html` / `rows.json`).                                                                                                                | A single rule in `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog.                                                                       |
-| R2  | `link()` built its rows with `rows.push(...array)`. An Ubuntu batch yields ~275k rows, which is over V8's argument limit (~110k).                                                                                                                                                                                                                            | Production: 140 Ubuntu job failures with "Maximum call stack size exceeded", 28 Nov 21:01 → 17 Dec 06:01. The cursor has been stuck at 2026-11-24T14:53:27Z. Sample of 25 Ubuntu records (`random.seed(17)`): `affected` per record has mean 55, median 8, max 258 (`ubuntu-sample-stats.txt`). | `packages/linker/src/link.ts` appends rows in a loop.                                                                                                                        |
-| R3  | When every document in a Red Hat change-list window was over 10 MiB, the job threw "every document was over the size limit". The cursor stayed put, so every run retried the same documents.                                                                                                                                                                 | Production: 69 failures, 4–15 Dec. Staging: 54 failures; cursor stuck at 2026-12-11T17:38:18 `2024/cve-2024-28752.json`. The next documents are kernel VEX files of 10.7–13.0 MB.                                                                                                               | Limit raised to 32 MiB (`e2b/jobs/src/lib/http.ts`). Documents still over the limit are written to `jobs/<id>/skipped.json`, the job completes, and the watchdog lists them. |
-| R4  | Since 7 Dec, upstream commits `MAL-0000-*` placeholder files with no `id`. The parser threw on the missing id, the step failed permanently and the cursor stopped.                                                                                                                                                                                           | Production and staging cursors stuck at `5266c4b`. Next commit `a0f7bf4` adds only id-less placeholders (`ossf-sample.json`).                                                                                                                                                                   | `packages/parsers/src/osv-malicious.ts` skips a placeholder path only when the parsed document itself has no `id`.                                                           |
-| R5  | The CWE version check read the first 4 KB of `downloads.html`. "CWE List Version 5.1" sits at byte 10,702.                                                                                                                                                                                                                                                   | 182 production failures; production holds 0 CWE techniques. First 4,096 bytes give NOT FOUND, first 65,536 give 5.1 (`cwe-version-check.txt`).                                                                                                                                                  | `packages/sources/src/sources/cwe.ts` reads 64 KB. **Sensitive path.**                                                                                                       |
-| R6  | Staging only: PR #80's guard stops every GitHub request until UTC midnight on any 403/429. The stop on 17 Dec was a 429 at 00:00:26, while the API budget still had 4,975 of 5,000 requests. Raw-file fetches go out without a token, so the likely source is raw.githubusercontent.com, but the stored reason doesn't name the host, so this is not proven. | Staging `github_stop` and `github_budget` (`s1.json`–`s9.json`). Production runs the 30 Nov build, which has no guard (migrations 0001–0002 only). **PR #80 did not break production feeds.** On staging it stops all ten git sources on most days.                                             | The stop reason now names the host (`status 429 from raw.githubusercontent.com`). Changing the guard's behaviour is left to the owner (below).                               |
-| R7  | Ten sources with licence on/ask but no pull config showed "On · Never".                                                                                                                                                                                                                                                                                      | Registry.                                                                                                                                                                                                                                                                                       | Shown as "Not built yet" and counted as "coming".                                                                                                                            |
-| R8  | Production since 17 Dec 00:01: whole queue batches dead-letter with no error stored ("dead-lettered after 6 attempts: none"). Cause: Red Hat steps run the Worker out of memory.                                                                                                                                                                             | Production `runs`; collector tail at 09:00.                                                                                                                                                                                                                                                     | 8 MiB body budget per Worker step (see "R8" below).                                                                                                                          |
+**Migration numbering (checked 17 Dec 2026):** D1 records applied migrations per database, by file name.
+
+| Database (staging)   | Folder                            | Applied (`SELECT id, name, applied_at FROM d1_migrations`)                       | Evidence                         |
+| -------------------- | --------------------------------- | -------------------------------------------------------------------------------- | -------------------------------- |
+| `ti_control_staging` | `packages/db/migrations/control/` | 0001_init, 0002_run_alerts, 0003_github_budget                                   | `$E/mig-ti_control_staging.json` |
+| `ti_vulns_staging`   | `packages/db/migrations/vulns/`   | 0001–0003, and `0004_epss_vulnrichment.sql` (17 Dec 07:57, from the EPSS branch) | `$E/mig-ti_vulns_staging.json`   |
+
+- The EPSS migration is `packages/db/migrations/vulns/0004_epss_vulnrichment.sql`, applied to the vulns
+  database. This one is `packages/db/migrations/control/0004_github_host_stop.sql`, for the control database.
+- The next free number in `control/` is 0004: no other branch on GitHub, and no local loop, adds a control
+  migration.
+- Every tool reads migrations per folder: `wrangler d1 migrations apply` with each database's
+  `migrations_dir`, `scripts/deploy.mjs`, and the Workers test pools (`test/workers-project.mts`,
+  `apps/collector/vitest.workers.mts`).
+- So the two never clash, and they can land in either order. The file name is unchanged.
+- Production has applied control 0001–0002 and vulns 0001–0003 (`$E/mig-ti_control.json`,
+  `$E/mig-ti_vulns.json`).
+
+Evidence lives outside the repo, in the session scratch folder `gh/` (called `$E`). Every staging number comes
+from a read-only `npx wrangler d1 execute ti_control_staging --remote --json --command "SELECT …"`; the output
+file is named next to each number.
 
 ## What changed
 
-- **Source health** (`packages/core/src/source-health.ts`). Each source gets one of these states:
-  - `live`
-  - `behind`: last success older than its freshness target
-  - `failing`: the newer of the latest run and latest load job failed
-  - `not-built`
-  - `off`: the licence keeps it off
-  - `paused`: an operator KV override
+**Per-host stops** (`packages/core/src/github-budget.ts`):
 
-  A successful sync is a run ending `ok`/`unchanged` or a completed `first-load`/`big-file` job. Freshness target: 6 h for 3-hourly sources, otherwise two cadence cycles. Both reads look back 200 days.
-- **`/v1/sources`** gains `health` and `freshnessTargetHours`. Error text stays on `/ops`. If the KV settings read fails, health is omitted rather than guessed.
-- **`/sources` page:**
-  - Status column (Live / Behind its target / Failing / Not built yet / Off until written OK / Paused).
-  - Freshness-target column.
-  - Headline counts.
-  - "Never" is gone.
-- **`/ops`:** Health column with reason and lag/target; failing sources first.
-- **Watchdog:**
-  - New first group, "Missed freshness target" (state, lag, target, reason).
-  - "Late sources" counts completed load jobs, not `heavy` runs.
-  - New list of load jobs that skipped oversize documents.
-- **Homepage hero:** "Updated every 3 hours from N live public sources, M more coming", computed from `/v1/sources` health. With no health it names no number. The footer drops its hard-coded total. The nav badge still shows the length of the /sources list.
-- **Fixes:** R2–R5 as above. R6: the stop reason names the host.
+- New table `github_host_stop (host PRIMARY KEY, until, reason, at)`, migration 0004.
+- `reserveGithub(db, now, host)` refuses only while that host has an active stop.
+- `recordGithubResponse(…, host)` stops only that host, and the reason reads `status 429 from
+  raw.githubusercontent.com`.
+- A host's stop is still only ever extended, never shortened.
+- **The hourly cap is now 4,000 requests (was 1,000), owner decision of 17 Dec 2026.** It stays one total
+  across every host.
+- **GitHub's own budget still stops us.** When `X-RateLimit-Remaining` drops below 20% of `X-RateLimit-Limit`
+  (`GITHUB_STOP_AT_REMAINING`), requests stop until `X-RateLimit-Reset`, as before. This stop now covers
+  **every** GitHub host, stored under the host key `*`. The token's budget is shared by every host it is sent
+  to, and raw requests now carry it. 403/429, secondary-limit and Retry-After stops stay per host.
+- `github_stop` (0003) is no longer read or written. It stays, so that reverting the code still works.
+
+**`docs/fix-commits.md`** (shared with the fix-commits lane): rule 4 said the fix-commit fetcher uses "the same
+limits" as this guard, so it now reads 4,000 an hour across hosts, with every host stopped at 20% remaining.
+Rule 5 now stops the host that answered.
+
+**`packages/patterns/src/http.ts`:**
+
+- The per-process stop is a map keyed by host.
+- Errors name the host.
+- Any request whose start URL is on `https://raw.githubusercontent.com` carries the `github` credential when one
+  is configured.
+- The existing rules still apply: the credential goes to the start URL's own origin only, and is dropped on a
+  cross-origin redirect.
+- This covers the git pattern's file downloads and the heavy-pattern checks that read raw files (Metasploit,
+  MITRE ATT&CK, MITRE ATLAS). No source file changed.
+
+**Ops:**
+
+- `githubUsage` returns `stops` (every active host stop). `stop` is kept and holds the stop that ends last.
+- The watchdog reports one "GitHub stop" finding per host, naming the host.
+- /ops lists every stop.
+
+**Not changed:**
+
+- The E2B jobs' downloads: they run outside the guard and carry no token.
+- The cap, the in-flight limit and the midnight rule.
+
+### Why the token now goes to raw.githubusercontent.com (a deliberate behaviour change)
+
+`packages/patterns/test/git.test.ts` used to assert "the token goes to api.github.com only". Raw downloads
+without a token count against the unauthenticated per-IP limit of Cloudflare's shared egress. On staging that
+gave a 429 on 7 days (see below), and each one stopped every git source until midnight. The owner chose to
+send the token, so the assertion now says:
+
+- every request in that test goes to `api.github.com` or `raw.githubusercontent.com`, and every one carries the
+  token;
+- at least one is a raw download.
+
+A new test pins where the token must not go: `example.test`, a cross-origin redirect target, and any request
+when no token is configured. The log check is unchanged: the token never appears in logs or receipts.
+
+## Measured (staging `ti_control_staging`)
+
+**PR #80 reached staging on 2026-12-05 at 12:00 UTC.**
+
+- That is the first `github_budget` hour (`$E/m1.json`).
+- Staging has made 30,185 GitHub requests since.
+- Its single stop row reads `status 429`, set 2026-12-17T00:00:26 until 18 Dec 00:00 (`$E/m2.json`).
+
+**Runs the old guard blocked since then:** 150 runs failed with `github-budget` (`$E/blocked.json`; classified
+in `$E/blocked-classified.txt`).
+
+| Cause                                              | Runs | Sources                                                                                                                                  |
+| -------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Got the 429 itself                                 | 7    | cve-list, on 9, 10, 11, 14, 15, 16 and 17 Dec                                                                                            |
+| Refused by the day-long stop that followed         | 131  | cve-list 17; github-advisory-db, metasploit, nuclei-templates, openssf-malicious-packages, poc-in-github 22 each; trickest-cve 2; vcdb 2 |
+| Refused by the 1,000-an-hour cap, no stop that day | 12   | cve-list                                                                                                                                 |
+
+- By source (`$E/b1.json`, all runs since 5 Dec 12:00 in brackets):
+
+  | Source                     | Blocked    |
+  | -------------------------- | ---------- |
+  | cve-list                   | 36 (of 97) |
+  | github-advisory-db         | 22 (of 97) |
+  | metasploit                 | 22 (of 97) |
+  | nuclei-templates           | 22 (of 97) |
+  | openssf-malicious-packages | 22 (of 97) |
+  | poc-in-github              | 22 (of 97) |
+  | trickest-cve               | 2 (of 12)  |
+  | vcdb                       | 2 (of 12)  |
+
+- Twelve hours reached the 1,000 cap while the API token still had 4,489–4,906 of 5,000 left (`$E/b4.json`).
+  The cap counts raw downloads too. It is left unchanged; that is a separate decision for the owner.
+
+**Which host answered the 429s is not proven.**
+
+- The old reason does not record the host.
+- In every case the request came from cve-list, which downloads many raw files per step.
+- `api.github.com` reported 4,975 of 5,000 left in the hour of the 17 Dec stop.
+- So raw.githubusercontent.com is likely. The new reason names the host, so the next stop will settle it.
+
+**Replay: what per-host stops would have let through** (`$E/replay.mjs` over `blocked.json` and `status.json`,
+output `$E/replay.txt`).
+
+- Assumes the 429 came from raw.
+- A blocked run gets through when it needs only `api.github.com`: its commits check and compare, then either
+  nothing new or a hand-off to E2B.
+- A run that downloads files in the Worker needs raw. Metasploit's check is itself a raw HEAD, so it always
+  needs raw.
+- Each source's share comes from its own unblocked runs over the same period:
+
+  | Source                     | Blocked after a stop | Needed only api | Expected through |
+  | -------------------------- | -------------------- | --------------- | ---------------- |
+  | nuclei-templates           | 22                   | 100%            | 22.0             |
+  | poc-in-github              | 22                   | 55%             | 12.0             |
+  | openssf-malicious-packages | 22                   | 32%             | 6.9              |
+  | github-advisory-db         | 22                   | 27%             | 5.9              |
+  | cve-list                   | 17                   | 33%             | 5.6              |
+  | vcdb                       | 2                    | 90%             | 1.8              |
+  | trickest-cve               | 2                    | 50%             | 1.0              |
+  | metasploit                 | 22                   | 0%              | 0                |
+  | **Total**                  | **131**              |                 | **≈ 55**         |
+
+- Per-host stops alone would therefore have saved about 55 of the 131 refused runs.
+- The rest need raw files on the stopped day. The token on raw is what should remove the per-IP 429 itself.
+  That can only be measured once this runs on staging.
+
+**Replay through the new code:** the unit tests replay the 17 Dec case.
+
+- `packages/patterns/test/github-guard.test.ts` › "a 429 from raw.githubusercontent.com does not stop
+  api.github.com": after a raw 429, an `api.github.com` request is still sent, in the same process and in a
+  fresh one through the shared guard. A raw request stays refused.
+- `packages/core/src/github-budget.test.ts` › "a 429 from raw.githubusercontent.com stops raw only;
+  api.github.com keeps reserving" checks the same rule on the guard's SQL.
+- `packages/db/test/github-budget.workers.test.ts` checks it on real D1 (Workers pool, `make ci`).
+- The new and changed tests fail on `main`'s code: 12 failed when this branch's tests ran against
+  `main`'s `http.ts` and `github-budget.ts`, and all of them pass on this branch.
 
 ## Testing
 
-- `pnpm build` from the repo root, rebased on `main` `c1c10f7` (after #89, EPSS and CISA Vulnrichment, and #86, fix
-  commits): 2,184 passed, 3 skipped, 0 failed. #86 touched no file this branch changes.
-- **Merged with #89.** #89 moved `lastSuccess` and `lastRunStatus` into `apps/api/src/lib/source-runs.ts`
-  (`readRunState`: all time, runs and completed jobs) and taught `/ops` the same job rule. This branch keeps that
-  and adds only the health fields:
-  - `/v1/sources`: `lastSuccess`/`lastRunStatus` come from `readRunState`; `health` and `freshnessTargetHours` from
-    the health rule.
-  - `/ops`: `lastRun` and `lastSuccess` are #89's (all time, jobs included); `late` and the health fields are the
-    health rule's.
-  - `link()`: #89's Vulnrichment ADP rows go through the same loop-based `append` (no `push(...)` spread).
-  - EPSS has no pull config; it is loaded by its daily job (`loadedBy`). `healthSourceOf` (new, in
-    `packages/core/src/source-health.ts`, used by `/v1/sources`, `/ops` and the watchdog) counts such a source as
-    built, so it is not listed as "coming". New test: `healthSourceOf` in `source-health.test.ts`.
-- The earlier Mac-only `launch.test.ts` out-of-memory failure is fixed on `main` by #85.
-- **Witness CI** (`make ci`): the first build, MTI-3, failed 2 tests. Both are fixed at the cause and no test was changed:
-  - `apps/api test/public-api.workers.test.ts › 8. sources` (`lastSuccess` undefined). This branch had taken
-    `lastSuccess` and `lastRunStatus` from the 200-day health window, so a source whose last success is older
-    than that lost the field. That was not intended: both fields are the public contract (MCP, docs) and are
-    again read all time (now through #89's `readRunState`). Only `health` and `freshnessTargetHours` use the window.
-  - `e2b/jobs/src/load-shapes.test.ts › archive first load` (a new `job-*` directory in the temp directory).
-    Test files run at the same time in separate workers and shared one temp directory, so the check saw
-    another file's job scratch directory while it was still in use. `test/setup/tmpdir.ts` (a vitest
-    `setupFiles` entry) now gives each test file its own temp directory. The assertion is unchanged and
-    still catches a scratch directory this load leaves behind.
-- New tests:
-  - `link()` over 120,000 rows (`packages/linker/src/link.test.ts`). It fails on the old code with "RangeError: Maximum call stack size exceeded" and passes with the fix.
-  - OpenSSF placeholders, 4 cases (`packages/parsers/test/osv-malicious-placeholder.test.ts`).
-  - E2B change-item over the limit is skipped and `skipped.json` written; a 13 MB item parses (`e2b/jobs/src/load-shapes.test.ts`).
-  - Source-health states, including run/job ordering, paused, carried source and counts (`packages/core/src/source-health.test.ts`).
-  - Live/coming copy (`apps/web/test/source-counts.test.ts`, `home.test.tsx`).
-  - GitHub stop reason names the host (`packages/core/src/github-budget.test.ts`).
-- **CWE end to end on the real file:**
-  - The new 64 KB window finds 5.1.
-  - Parsing `cwec_v5.1.xml` gives 957 records: 985 Weakness elements minus 28 Deprecated (`$E/cwe-parse-result.txt`, script `$E/scripts/cwe-parse.ts`).
-- **Health rule over today's data:** read-only D1 reads of the two health queries, bound to 2026-05-31 (200 days back), evaluated at 2026-12-17T08:00Z with `$E/scripts/health-report.ts`. KV overrides were not read; an empty map was used.
-
-  | Env        | Live | Behind                | Failing | Coming |
-  | ---------- | ---- | --------------------- | ------- | ------ |
-  | Production | 28   | 1 (nvd, 6.8 h vs 6 h) | 8       | 18     |
-  | Staging    | 25   | 0                     | 12      | 18     |
-  - Production failing: cwe, red-hat, cisa-kev, metasploit, nuclei-templates, poc-in-github, openssf-malicious-packages, ubuntu (`$E/health2-ti_control.txt`).
-  - Staging failing: ubuntu, red-hat, cwe, plus nine git sources stopped by `github-budget` (`$E/health2-ti_control_staging.txt`).
-- **Preview against staging:** `pnpm preview` uploaded this branch's API to
-  `https://broken-feeds-ti-api-staging.<subdomain>.workers.dev`. `GET /v1/sources` returned 200
-  (`$E/preview-sources.json`, `$E/preview.log`), with real KV overrides applied:
-
-  | Live | Failing | Not built | Off | Paused |
-  | ---- | ------- | --------- | --- | ------ |
-  | 25   | 12      | 10        | 8   | 0      |
-
-  This matches the offline rule above. Example: `nuclei-templates` is `failing` (its last run hit the staging
-  GitHub stop), with `freshnessTargetHours: 6`.
-- **Workers-runtime tests** (`*.workers.test.ts`, including the watchdog) were **not run**: they need Miniflare, which is not allowed on this Mac. They run in CI and in loop sandboxes.
+- `pnpm build` (laptop), on `main` `d77c08f` (after #89, #86 and #87): 2,189 passed, 3 skipped, 0 failed.
+- Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
+  and all 6 steps passed (see "CI" below).
 
 ### Test changes (each on its own line)
 
-- `packages/parsers/test/sources-cve-nvd.test.ts`: the expected CWE pull config now includes `bytes: 65_536`. It asserts the config; the change follows the R5 fix.
-- `apps/web/test/footer.test.tsx`: expects the new footer copy, plus a new assertion that no `\d+ public sources` remains.
-- `apps/web/test/home.test.tsx`: loader data gains `sources: null`; hero copy is "Updated every 3 hours from public sources" when there is no health. Adds a test for the computed count.
-- `apps/web/test/docs-all.test.tsx`, `docs-mcp.test.tsx`, `privacy.test.tsx`: `<Footer sourceCount={1} />` → `<Footer />` (the prop was removed; type fix only).
-- `vitest.config.ts`: adds `setupFiles: ['./test/setup/tmpdir.ts']`, a per-test-file temp directory (see Testing). Test isolation only; no gate or threshold changed.
-- No assertion was loosened and no threshold or gate was changed.
+- `packages/patterns/test/git.test.ts`: the "token goes to api.github.com only" assertion becomes "api.github.com and raw.githubusercontent.com both carry it". Deliberate behaviour change, owner decision, reason above.
+- `packages/patterns/test/github-guard.test.ts`: "a 403 stops GitHub" now expects the stop on the host that answered (its refusals use the same host) and a new assertion that raw.githubusercontent.com is still sent; the in-memory guard keeps stops per host. Two tests added.
+- `packages/core/src/github-budget.test.ts`: the fake D1 keeps stops per host. Every existing assertion now passes a host, and reasons end in "from <host>". The cap test reserves over two hosts and checks that both are refused at the cap. Three tests added: raw-only stop, `githubHostOf`, host in the reason.
+- **Cap 1,000 → 4,000 (owner decision), deliberate:**
+  - `github-budget.test.ts`: the constants test expects `[4000, 2, 0.2]`; the cap test is now "refuses the 4,001st reservation" and counts 4,000; usage reports `hourlyCap: 4000`.
+  - `packages/db/test/github-budget.workers.test.ts`: the race test starts at cap − 10 and expects exactly 10 more, and pins the cap at 4,000.
+  - `apps/collector/test/watchdog.workers.test.ts`: the capped hour holds 4,000 requests (4,005 today) instead of 1,000.
+- **Low remaining budget stops every host, deliberate:**
+  - `github-budget.test.ts` "stops until X-RateLimit-Reset" adds: raw is refused too, the stop row is `*`, its reason says every host, and both hosts open at the reset.
+  - "Never shortens an active stop" now uses a shorter Retry-After stop on the same host, since the low-remaining stop is stored under `*`; it also checks the `*` stop.
+  - `github-budget.workers.test.ts` gets the same Retry-After change, plus a new real-D1 test that a low budget stops both hosts until the reset.
+  - `packages/patterns/test/github-guard.test.ts` "stops after X-RateLimit-Remaining 900 of 5000" adds that raw is refused in the same process and both hosts open at the reset.
+- These cap and low-budget assertions fail on the previous commit's code: 6 tests failed when the new tests ran against `92f4b15`'s `github-budget.ts` and `http.ts`.
+- `packages/db/test/github-budget.workers.test.ts`: the stop test uses `github_host_stop`, and adds that another host still reserves. "Keeps one stop row" becomes "one row per host" (a duplicate host insert is rejected). Usage includes `stops`.
+- `apps/collector/test/watchdog.workers.test.ts`, `apps/collector/test/helpers.ts`: insert and clear `github_host_stop`; the finding must name the host.
+- `packages/db/src/tables.test.ts`, `test/db-tables.test.ts`: the table count goes up by one (45 to 46 on `main` after #89, which added four tables), and `github_host_stop` gets rule `none`. These change with every new table.
+- No assertion was loosened. Each changed test still checks the same refusal, now for the host that answered, and adds a check that the other host stays open.
 
-## Measured numbers (before the fix; production unless noted)
+## CI
 
-| Source            | Rows now                                | Upstream total                                                               | Freshness lag (08:00Z 17 Dec) | Command / file                           |
-| ----------------- | --------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------- |
-| Ubuntu            | 11,649 advisories (staging 2,736)       | `modified_id.csv` 80,662 lines; cursor 49,975 changes behind                 | 445.6 h                       | `m-adv.json`, `ubuntu-modified.csv`      |
-| Red Hat           | 33,320 advisories (staging 31,176)      | `changes.csv` 82,761 lines                                                   | 10.9 h (staging 121.9 h)      | `m-adv*.json`, `redhat-changes.csv`      |
-| OpenSSF malicious | 226,085 advisories, newest 7 Dec        | 242,695 `osv/malicious` JSON at `e8b373c`, 364 withdrawn, 288 commits behind | 230.0 h                       | `ossf-upstream.txt`, `ossf-compare.json` |
-| CWE               | 0 techniques                            | 957 non-deprecated weaknesses in v5.1                                        | never                         | `m-tech.json`, `cwe-parse-result.txt`    |
-| Nuclei            | 2,791 detection signals (staging 2,780) | 5,074 CVE templates / 5,069 distinct CVEs at `8433345`                       | 10.9 h                        | `m-sig*.json`, `nuclei-upstream.txt`     |
-| JVN               | 3,943 advisories (both envs)            | RSS update feed, not a full mirror                                           | live (target 48 h)            | `m-adv*.json`                            |
+**Run 2, after the cap and low-budget change:** commit `5383b4b`, same sandbox template and runner, console
+`$E/ci-run-2/console.txt`.
 
-- **Nuclei gap:** 2,278 CVEs have templates but no signal. The cause is **not verified**: possibly signals are kept only for CVEs already in the index.
-- **Red Hat size sample:** n=60 (seed 17) returned sizes for only 14 documents, so it is not used for any claim.
+- **All 6 steps passed**, exit 0. The sandbox was killed after 215 s.
+- test: 162 files, 2,064 passed, 2 skipped.
+- test-workers: 62 files, 1,173 passed, one more than run 1: the new real-D1 low-budget test.
+- The commit after it only changes PROOF and SPEC.
 
-**Post-fix numbers on staging are not measured yet.** Measuring them needs:
+Run 1 (before the cap change):
 
-1. Merge to `main` (staging deploys after CI).
-2. A person rebuilds the E2B template (`build-template.mjs`), because the R2 and R3 fixes run inside the E2B job.
-3. At least one 3-hourly cycle.
+`make ci` ran in an E2B `ti-loop-runner` sandbox on Linux, Node 22.23.3, at commit `272d141` (the code; the
+later commit only adds this PROOF and SPEC). Runner: `$E/e2b/ci-run.mjs`; console: `$E/ci-run-1/console.txt`;
+step logs: `$E/ci-run-1/evidence.tgz`.
 
-`pnpm preview` uploads only the API and gets no cron or queue events, so it cannot show cursors moving. Once those three steps are done, re-run the queries above.
+- `main` has no Makefile yet, so the run took PR #85's `Makefile` and `scripts/ci/run.sh` (at `546edfb`), as PR
+  #85's own loop did on `main`.
+- No secret entered the sandbox: the repo is public and was cloned over HTTPS. The sandbox was killed after
+  195 s.
+- **All 6 steps passed**, exit 0:
 
-## R8 (production dead-letters)
-
-**Cause:** Worker out of memory, from Red Hat's in-Worker change-list step. Evidence:
-
-- `npx wrangler tail ti-collector --format json`, 07:2x–09:12 UTC (`$E/tail-collector.jsonl`), covering the 09:00 cron:
-  - 11 `ti-jobs` invocations ended `exceededMemory` with no exception. A memory kill skips the step's own error
-    handling, so the dead-letter row stores "none".
-  - 7 of them were Red Hat attempts. Each logged 42 fetches from `security.access.redhat.com`: 46.1 MiB of 2026
-    VEX files, 1.2–5 MiB each.
-  - The others logged no Red Hat fetch. They ran in the same isolate, and Workers memory is per isolate, so they
-    died with it.
-  - After Red Hat dead-lettered at 09:01:48, every other batch ended `ok`, including cisa-kev, metasploit,
-    nuclei-templates, poc-in-github, hibp and sec-edgar.
-- `ti_control` runs from 09:00 (`$E/r8-0900.json`): only red-hat is `dead-lettered after 6 attempts: none`.
-- Runs since 16 Dec 18:00 (`$E/r8-runs.json`): the same failure at 00:01, 03:01 and 06:01, hitting whichever
-  sources shared the isolate.
-
-**Why it started 17 Dec:** Red Hat's change list moved onto large 2026 VEX files. A light step takes up to 40
-items (`MAX_ITEMS_PER_STEP`), each up to 5 MiB (`MAX_BODY_BYTES`), with no limit on the total. It keeps all of
-them as text, copies them into the receipt and parses them, so one step can hold about 200 MiB of bodies against
-a 128 MB isolate.
-
-**Fix:**
-
-- `mapUntilTooLarge` (`packages/patterns/src/util.ts`) runs requests in chunks of 6.
-- It stops starting new chunks once the bodies pass `STEP_BODY_BUDGET` = 8 MiB. Worst case is 8 MiB plus one
-  chunk of 6 × 5 MiB.
-- At least one chunk always runs, so every step makes progress.
-- Change-list sets `more` when a step stops short, and the next step resumes after the last item taken.
-- Git already advances its cursor by the number of files done.
-
-**Tests:** `packages/patterns/test/step-budget.test.ts`, 4 tests:
-
-- budget stop;
-- first chunk always runs;
-- too-large index unchanged;
-- a change-list step of 2 MiB items takes 6 and resumes at the 7th.
-
-Two of them fail on the old code: it takes all 20 items. All pass with the fix.
-
-**Not verified:**
-
-- Production behaviour after the fix. It needs a production deploy (owner).
-- Whether 46 MiB of bodies alone would pass 128 MB. The tail shows only the outcome, not a heap profile.
-- The bound is not strict. The budget is checked between chunks, so a step can hold just under 8 MiB plus one
-  chunk of 6 × 5 MiB. Before the fix the worst case was 40 × 5 MiB. Red Hat's 1–5 MiB files now stop after the
-  first chunk, about 10 MiB.
-- Sizing each chunk from the remaining budget would tighten the bound further. It would also run nearly every
-  git and change-list step one request at a time, so it was not done here.
-
-## Reviews
-
-The loop's stages were run by hand, because `gloop run` needs a `claude` CLI that this Mac doesn't have.
-
-| Review                  | Over                 | Findings                                                                          | Outcome                                                                                                                         |
-| ----------------------- | -------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Security                | `ef03228`            | 3 non-blocking                                                                    | All fixed in `6d53a4c`                                                                                                          |
-| Code                    | `ef03228`            | 8 non-blocking                                                                    | 7 fixed; nav badge kept on purpose (it is the size of the /sources list)                                                        |
-| Fresh-context re-review | `6d53a4c`            | 4 non-blocking, 0 blocking                                                        | Paused carried-source reason and "Not ingested" for paused fixed; 60 s degraded cache and public `paused` signal kept, see Risk |
-| R8 fix review           | per-step body budget | 0 blocking; bound not strict, git measured UTF-16 length, missing git budget test | Git now measures bytes; bound and git test gap recorded under R8 "Not verified"                                                 |
+  | Step         | Result                                                                                                                     |
+  | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+  | node         | pass                                                                                                                       |
+  | lint         | pass                                                                                                                       |
+  | no-fetch     | pass                                                                                                                       |
+  | typecheck    | pass                                                                                                                       |
+  | test         | 162 files, 2,064 passed, 2 skipped                                                                                         |
+  | test-workers | 62 files, 1,172 passed, including `packages/db/test/github-budget.workers.test.ts` on migration 0004 and the watchdog test |
 
 ## Risk
 
-- **Sensitive path:** `packages/sources/src/sources/cwe.ts` (version window 4 KB → 64 KB). Needs a human reviewer.
-- **E2B memory:** the per-document limit is now 32 MiB, with up to 8 fetches in flight. The worst case is about 256 MiB of bodies plus parse copies. The real Red Hat files are 10.7–13 MB, and the sandbox template has far more memory, but this was not load-tested.
-- **Health query cost:** `jobs` has no `source_id` index and neither table is pruned. The reads are bounded to 200 days, and `/v1/sources` is cached (`SOURCES_TTL`). A `jobs(source_id, created_at)` index would need a migration, which is a sensitive path, so it is proposed to the owner rather than added here.
-- **Public API:** `/v1/sources` adds `health` and `freshnessTargetHours` only. Error text is not exposed.
-  - `paused` is a new public signal: it says the operator switched a source off. That is kept on purpose; the
-    reason stays on `/ops`.
-  - If the KV settings read fails, the response without health is cached like any other for `SOURCES_TTL` (60 s).
-    The homepage then names no number for at most a minute. `apps/api/src/lib/cache.ts` is shared, so it was
-    left unchanged.
-- **Copy:** third person, no "we/I/us", no "best". Tested in `source-counts.test.ts`.
+- **Token on raw.githubusercontent.com:**
+  - It goes only to `https://raw.githubusercontent.com` itself: an exact origin match, and never after a
+    cross-origin redirect.
+  - The token is never logged and never written to a receipt (tested).
+  - raw.githubusercontent.com is operated by GitHub.
+  - Raw downloads may now count against the token's 5,000-an-hour budget, which is not documented for public
+    repositories. Staging used at most 1,000 an hour (the old cap), and the API stayed above 4,489 of 5,000.
+- **Cap 4,000:** up to 4,000 GitHub requests an hour across hosts. GitHub's own limit is the backstop: below
+  20% remaining (1,000 of 5,000), every GitHub host stops until the reset. Only `api.github.com` sends
+  `X-RateLimit-*` headers, so the backstop reads the token's budget from API responses. Raw responses don't
+  report it, so a raw-only burst is limited by our cap and by raw's own 403/429.
+- **Per-host stops:**
+  - A 403/429 on one host no longer stops the others. Each host still stops itself on its own 403/429,
+    secondary-limit message or Retry-After, and a low token budget stops them all.
+  - The hourly cap still covers every host together.
+  - Rows are keyed by the GitHub host a request or redirect reached. Only GitHub hosts, at most a handful;
+    `githubUsage` reads at most 20.
+- **Migration 0004:** adds one table. Reverting the code leaves the table unused, and the old `github_stop`
+  table is still there.
+- **Not verified:**
+  - Which host answered the past 429s.
+  - Whether GitHub's raw host accepts the token for higher limits on public repositories. GitHub documents
+    tokens on raw for private repositories; the effect on public-repo limits will show on staging after
+    merge.
 
 ## How to revert
 
-`git revert` the PR's commits. No migration, no new binding, no new secret. A revert restores:
+`git revert` the PR's commits. Migration 0004 stays applied; its table is then simply unused. The old code reads
+and writes `github_stop` again: clear its row if it holds a stale stop.
 
-- the 10 MiB E2B limit (an E2B template rebuild is then needed to take effect);
-- the 4 KB CWE window;
-- the hard-coded copy.
+## Merge order
 
-## Needs the owner
-
-1. Approve the `cwe.ts` sensitive-path change.
-2. After merge, rebuild the E2B template (`build-template.mjs`). The Ubuntu and Red Hat fixes run there.
-3. Deploy production from a tag: production still runs the 30 Nov build (no #80, no migration 0003).
-4. GitHub guard (staging, and production once #80 ships):
-   - (a) send the token on raw.githubusercontent.com requests. A test pins "token to api.github.com only", so this is a policy call.
-   - (b) scope the day-long stop to the host that answered.
-5. Check that OPS_EMAIL watchdog mail is configured in production. Not verified: the collector secrets list E2B_API_KEY, GITHUB_TOKEN and JOB_HMAC_SECRET; the email vars come from `TI_OPS_EMAIL` at deploy time.
-6. Optional migration: a `jobs(source_id, created_at)` index.
-7. Build the nine not-built sources: CPE dictionary, Oracle, CERT-In, Shadowserver, MIT AI Risk, UK ICO, state AGs, CSIS, UMD CISSM. EPSS is lane B. Until then each shows "Not built yet" and is counted as "coming".
+PR #87 is merged (`d77c08f`); this branch's own commits are rebased on it. The conflicts in
+`packages/core/src/github-budget.ts` and `packages/patterns/src/http.ts` were resolved to this PR's design (per-host
+`reserve`/`record`, `githubHostOf`; #87's `hostOf` helper in `http.ts` is gone because the host now comes from
+`githubBefore`). In `github-budget.test.ts` both sides are kept: #87's "githubStopFor host" test and this PR's
+`githubHostOf` tests.
