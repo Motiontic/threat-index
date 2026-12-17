@@ -5,6 +5,20 @@
  * would show "Never" however often it loads (SPEC epss-vulnrichment, part C).
  */
 
+import { SOURCES } from '@ti/sources/registry';
+
+const JOB_ONLY: ReadonlySet<string> = new Set(
+  SOURCES.filter((s) => s.loadedBy !== undefined).map((s) => s.id),
+);
+
+/**
+ * Whether a source's latest job, when at or after its latest run, is its last attempt: only for a source loaded by
+ * its own daily job (EPSS). Elsewhere a run that handed off to a job keeps its own status (`ok`, `heavy`).
+ */
+export function jobDecidesStatus(id: string, jobOnly: ReadonlySet<string> = JOB_ONLY): boolean {
+  return jobOnly.has(id);
+}
+
 export interface SourceRunState {
   lastSuccess?: string;
   lastRunStatus?: string;
@@ -31,7 +45,10 @@ export interface RunRows {
 }
 
 /** Pure: merges the four query results. */
-export function mergeRunState(rows: RunRows): Map<string, SourceRunState> {
+export function mergeRunState(
+  rows: RunRows,
+  jobOnly: ReadonlySet<string> = JOB_ONLY,
+): Map<string, SourceRunState> {
   const out = new Map<string, SourceRunState>();
   const get = (id: string) => {
     let s = out.get(id);
@@ -54,8 +71,9 @@ export function mergeRunState(rows: RunRows): Map<string, SourceRunState> {
   for (const id of new Set([...runAt.keys(), ...jobAt.keys()])) {
     const run = runAt.get(id);
     const job = jobAt.get(id);
-    // A job started by a run is created just after it, so on a tie or later the job's status is the newer news.
-    if (job && (!run || (job.created ?? '') >= (run.started ?? '')))
+    // A job's status counts only with no run at all, or for a source loaded by its own daily job when the job is at
+    // or after the run. A job started by a run (a heavy hand-off) leaves the run's status, as /ops always showed it.
+    if (job && (!run || (jobDecidesStatus(id, jobOnly) && (job.created ?? '') >= (run.started ?? ''))))
       get(id).lastRunStatus = jobStatusAsRun(job.status);
     else if (run) get(id).lastRunStatus = run.status;
   }

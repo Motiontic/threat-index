@@ -74,11 +74,23 @@ FROM affected a
 JOIN package_advisories p ON p.source = a.source AND p.source_id = a.source_id
 WHERE a.ecosystem = ?1 AND a.name IN (SELECT value FROM json_each(?2)) AND p.status = 'active'`;
 export const REJECTED_SQL = `SELECT source_id, modified FROM advisories WHERE source = 'cve-list' AND status = 'rejected' AND source_id IN (SELECT value FROM json_each(?1))`;
-export const VULNS_SQL = `SELECT key, kind, title, cvss, cvss_source, cvss_from, sources, epss, kev_added, ransomware, exploit_public
-FROM vulns WHERE key IN (SELECT value FROM json_each(?1))`;
-export const RISK_SQL = `SELECT k.value AS key, e.epss AS epss, v.exploitation AS exploitation
-FROM json_each(?1) k LEFT JOIN epss e ON e.key = k.value LEFT JOIN vulnrichment v ON v.key = k.value
-WHERE e.key IS NOT NULL OR v.key IS NOT NULL`;
+/**
+ * One statement per chunk reads the vuln and its EPSS score and CISA SSVC Exploitation (vulns 0004), each by
+ * primary key, so the vulns database still takes one round trip. `in_vulns` tells a key with only a risk row apart.
+ */
+export const VULNS_SQL = `SELECT k.value AS key, vulns.kind, vulns.title, vulns.cvss, vulns.cvss_source, vulns.cvss_from,
+       vulns.sources, vulns.epss, vulns.kev_added, vulns.ransomware, vulns.exploit_public,
+       vulns.key IS NOT NULL AS in_vulns, epss.epss AS risk_epss, vulnrichment.exploitation AS risk_exploitation
+FROM json_each(?1) k
+LEFT JOIN vulns ON vulns.key = k.value
+LEFT JOIN epss ON epss.key = k.value
+LEFT JOIN vulnrichment ON vulnrichment.key = k.value
+WHERE vulns.key IS NOT NULL OR epss.key IS NOT NULL OR vulnrichment.key IS NOT NULL`;
+type VulnRiskRow = HotVulnRow & {
+  in_vulns: number;
+  risk_epss: number | null;
+  risk_exploitation: string | null;
+};
 export const SIGNALS_SQL = `SELECT vuln_key, kind, source FROM signals
 WHERE vuln_key IN (SELECT value FROM json_each(?1))
   AND kind IN ('exploited_wild','public_exploit','poc','ransomware')`;
@@ -109,14 +121,10 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
   // Signal and CVSS sources aren't known until the reads below return, so the licence read covers every
   // source MTI knows: one bulk KV get, run at the same time as the two batches.
   const sourceIds = [...new Set([...rows.map((r) => r.source), ...SOURCE_BY_ID.keys()])];
-  const [vulnRows, riskRows, signalRows, rejectedRows, display] = await Promise.all([
-    batchRows<HotVulnRow>(
+  const [joinedRows, signalRows, rejectedRows, display] = await Promise.all([
+    batchRows<VulnRiskRow>(
       env.DB_VULNS,
       keyChunks.map((c) => env.DB_VULNS.prepare(VULNS_SQL).bind(JSON.stringify(c))),
-    ),
-    batchRows<RiskLookupRow>(
-      env.DB_VULNS,
-      keyChunks.map((c) => env.DB_VULNS.prepare(RISK_SQL).bind(JSON.stringify(c))),
     ),
     batchRows<SignalLookupRow>(
       env.DB_SIGNALS,
@@ -129,7 +137,13 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
     displayFor(env.SETTINGS, sourceIds),
   ]);
 
-  const vulns = new Map(vulnRows.map((v) => [v.key, v]));
+  const vulns = new Map<string, HotVulnRow>();
+  const risk = new Map<string, RiskLookupRow>();
+  for (const { in_vulns, risk_epss, risk_exploitation, ...v } of joinedRows) {
+    if (in_vulns) vulns.set(v.key, v);
+    if (risk_epss !== null || risk_exploitation !== null)
+      risk.set(v.key, { key: v.key, epss: risk_epss, exploitation: risk_exploitation });
+  }
   const signals = new Map<string, SignalLookupRow[]>();
   for (const s of signalRows) {
     const list = signals.get(s.vuln_key);
@@ -137,6 +151,5 @@ export async function loadPackageData(env: ReadEnv, names: Map<Ecosystem, string
     else signals.set(s.vuln_key, [s]);
   }
   const rejected = new Map(rejectedRows.map((r) => [r.source_id, r.modified]));
-  const risk = new Map(riskRows.map((r) => [r.key, r]));
   return { rows, vulns, signals, risk, display, rejected };
 }

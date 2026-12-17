@@ -6,7 +6,7 @@ import type { OpsReport } from '@ti/core/ops';
 import { readSourceSettings } from '@ti/core/settings';
 import { SOURCES } from '@ti/sources/registry';
 import type { Bindings } from './env';
-import { jobStatusAsRun } from './source-runs';
+import { jobDecidesStatus, jobStatusAsRun } from './source-runs';
 
 export type OpsEnv = Pick<Bindings, 'DB_CONTROL' | 'DB_USERS' | 'SETTINGS' | 'LOAD' | 'JOBS' | 'JOBS_DLQ'>;
 
@@ -124,9 +124,10 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
     const st = stats.get(s.id);
     const job = jobLast.get(s.id);
     const fromRun = lastRuns.get(s.id);
-    // Same rule as /v1/sources (lib/source-runs.ts): a job at or after the latest run is the newer attempt.
+    // Same rule as /v1/sources (lib/source-runs.ts): a job is the last attempt only for a source loaded by its own
+    // daily job, or one with no run at all. A run that handed off to a job keeps its own status.
     const run =
-      job && (!fromRun || job.created >= fromRun.started_at)
+      job && (!fromRun || (jobDecidesStatus(s.id) && job.created >= fromRun.started_at))
         ? { status: jobStatusAsRun(job.status), error: job.error, started_at: job.created }
         : fromRun;
     const ingest = canIngest(s.licence, overrides.get(s.id)?.ingest);

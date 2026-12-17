@@ -184,7 +184,9 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
   const baseIds = [
     ...sources,
     ...(!cvssHidden && row.cvss !== null ? cvssFrom : []),
-    ...((base.epss ?? null) !== null ? [EPSS_SOURCE] : []),
+    // Credited when the score comes from the `epss` table; the legacy vulns.epss column (NULL in loaded data) never
+    // was, and the entry credit contract keeps it that way.
+    ...(epssShown ? [EPSS_SOURCE] : []),
   ];
   const creditIds = full
     ? [

@@ -148,6 +148,20 @@ shows "Never". Spec: `SPEC.md`.
   300 files a step; a larger diff goes to an E2B job). These go through the GitHub guard from #80: 1,000 an hour,
   stopped for the day after a 403/429. They share that budget with CVE List, which is currently stopped on staging
   by a 429, so Vulnrichment will be stopped with it until the guard resets.
+- **Once #88 (github-guard-host) lands, neither source needs anything more.**
+  - EPSS makes no GitHub requests at all: it downloads from `epss.empiricalsecurity.com`.
+  - Vulnrichment makes the same kinds of requests as CVE List: `api.github.com` compare and `raw.githubusercontent.com`
+    files. #88 helps it with no change here:
+    - stops are per host;
+    - raw requests carry the token;
+    - the cap is 4,000 an hour, one total across hosts.
+  - Expected use: CISA updates a few hundred files a day, so each 3-hourly step needs 1–2 compare pages and at most
+    300 raw files. That is well under the cap, even with CVE List in the same hour. A larger diff goes to an E2B
+    job, not to per-file requests.
+  - What still holds after #88: a 429 on a host stops CVE List and Vulnrichment together for that host, which is the
+    intended behaviour. Watch `/ops` after both land.
+  - The two migrations don't clash (`vulns/0004` here, `control/0004` there; numbering is per database folder), so
+    they can merge in either order.
 - **EPSS edge cases (accepted):**
   - The loader writes a run's chunks independently. For a short time after a run, the `epss_days` row can be in
     before some score rows, so "as of" can be up to one run ahead.
