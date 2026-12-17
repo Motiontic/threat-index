@@ -2,7 +2,9 @@
 
 Witness is this repo's CI. It builds every pull request, and `main` through `witness base-deploy`, in a fresh
 E2B sandbox with Node 22. Nothing in this setup deploys: deploys are in [`docs/deploy.md`](../docs/deploy.md).
-GitHub Actions is not used (`.github/workflows/` is disabled).
+The GitHub workflows (`.github/workflows/`) are kept as a dormant fallback: disabled, and running the same
+`make ci`, so they can be switched back on. On Actions, though, `make ci` runs the PR's own `scripts/ci/run.sh`:
+there is no copy from `main` and no gate-files report, so a PR can change its own check.
 
 ## Apply the config
 

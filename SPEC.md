@@ -1,4 +1,4 @@
-# witness-ci: Witness is threat-index's CI gate, and deploys run without GitHub Actions
+# witness-ci: Witness is threat-index's CI gate; GitHub Actions stays as a dormant fallback
 
 Spec written 2026-12-17 against `main` at `1caa4a7`. Loop: `witness-ci`, branch `feat/witness-ci`.
 
@@ -92,36 +92,35 @@ Witness does not build `main` by itself. After each merge the owner (or the wave
 "CI passed on main" that the deploy rule needs. Asking Witness for an automatic build on a push to the target
 branch is a follow-up for the Witness project, not this repo.
 
-### Deploys without GitHub Actions (proposal; the owner decides)
+### Deploys (owner decision, 17 Dec 2026)
 
 What has to hold: staging deploys only a `main` commit whose Witness build is green; production ships only
 with the owner's explicit approval; production never deploys from a laptop or a loop; deploy credentials never
-enter a PR build (any PR's code can read a Witness build secret, so `CLOUDFLARE_API_TOKEN` must never be one).
-
-**Proposed: a release sandbox.** A new script, `scripts/release.mjs <staging|production> <commit>`, run by the
-owner. It runs nothing locally but orchestration: it creates a fresh E2B sandbox (Node 22), clones the public
-repo at `<commit>` there, checks `<commit>` is `origin/main`'s head (staging) or an ancestor of it with a `v*`
-tag on it (production), runs `make ci` again in that sandbox, and only then passes the Cloudflare token into the
-sandbox and runs `scripts/deploy.mjs <target>` there. Production also asks the owner to type the short commit
-to confirm: that is the approval. Separate Cloudflare tokens for staging and production keep a staging run from
-touching production. This keeps every rule above: the deploy runs in a sandbox, not on the laptop; the token
-lives only in the owner's environment and that one sandbox. It is built in its own loop after the owner
-approves the design (it touches `scripts/deploy*`, a sensitive path).
-
-**Until then (interim, documented in `docs/deploy.md`):**
+enter a PR build (any PR's code can read a Witness build secret, so `CLOUDFLARE_API_TOKEN` must never be one on
+a project that builds PRs).
 
 - Staging: after `TI-0` is green for `main`'s head, the owner runs `pnpm deploy:staging` from a clean root
-  checkout at that commit. CLAUDE.md forbids only production from a laptop, so this is allowed, but it is a
-  manual step.
-- Production: no path exists that keeps every rule. The owner chooses one: (a) wait for the release sandbox;
-  (b) re-enable only the GitHub `Deploy` workflow for production runs (its `production` environment already
-  has 2 protection rules), as a stopgap; or (c) explicitly allow a production deploy from the owner's machine
-  through `pnpm deploy:production`, whose `productionGuard` already refuses a dirty tree or a commit not on
-  `origin/main`.
+  checkout at exactly that commit (`docs/deploy.md`).
+- Production, chosen by the owner: a separate Witness release project `TI-REL` that never builds PRs; only an
+  owner-triggered `base-deploy` of a `v*` tag on `main`, which runs `make ci` and then
+  `scripts/deploy.mjs production` with `CLOUDFLARE_API_TOKEN` as its only build secret. The owner also said:
+  first check Witness can run a project with PR builds off, and if it can't, stop and report.
+- **Result: it can't.** In the Witness source (`csakash/witness` at `13bcefe`), every same-repo PR is built in
+  every project that has the repo (`apps/api/src/features/consumer.ts`, `reconcile.ts`); the only off switch is
+  `deployable: false`, and `base-deploy` refuses a project with no deployable repo
+  (`apps/api/src/routes/base-deploy.ts`). `base-deploy` also takes no tag, only the target branch head. So this
+  loop stops there: no `TI-REL` config, no token anywhere. `docs/deploy.md` records what Witness needs (a
+  per-project PR-builds-off switch and a `base-deploy` of a tag or commit), the owner's stopgaps meanwhile, and
+  one workaround the owner could choose (a release project over a separate private repo only the owner can
+  push to, whose build clones `threat-index` at a tag); it is not built here.
 
-### The GitHub workflows
+### The GitHub workflows (owner decision, 17 Dec 2026)
 
-Left in place, disabled, unchanged. Deleting them is the owner's decision (asked in the report).
+Kept, disabled, as a dormant fallback. `ci.yml` now runs `make ci` instead of its own list of steps, so
+switching it back on runs the same check as Witness, minus Witness's protection: on Actions the PR's own
+`run.sh` runs and there is no gate-files report. `deploy.yml` is unchanged (it already runs
+`pnpm deploy:staging` / `pnpm deploy:production`). `.github/workflows/**` is a sensitive path: the `ci.yml`
+change needs the owner's review.
 
 ## The two Node 26 failures (from PR #80's notes)
 
@@ -131,7 +130,8 @@ Left in place, disabled, unchanged. Deleting them is the owner's decision (asked
   with Node 22.24) and on Node 26, so the job row said `killed by SIGABRT` with no `(out of memory)`. Fix: scan
   the whole stderr stream for the marker as it arrives (with a 64-byte carry for a marker split across two
   chunks); the 4 KB tail stays as it was. New tests: `e2b/jobs/src/launch.oom.test.ts` (marker before
-  a long trace; marker split across two writes; no marker). The existing test is unchanged.
+  a long trace; marker split across two writes; no marker). The existing test is unchanged. On Linux with Node 22
+  (the E2B run of `main`), the trace fits in 4 KB and the old code passes, which is why CI never caught it.
 - **`search-index.scale.test.ts`, heap limit 1632 > 1600.** Not a product bug on the Node production runs.
   With `--max-old-space-size=1536`, `heap_size_limit` is 1,584 MB on Node 22 and 1,632 MB on Node 26: V8 in
   Node 26 defaults to a 32 MB semi-space instead of 16 MB, so the young generation is 48 MB larger (pinning
@@ -152,9 +152,10 @@ Left in place, disabled, unchanged. Deleting them is the owner's decision (asked
 5. The launch OOM tests pass on Node 22 and Node 26; on the base commit the new tests fail.
 6. `witness/README.md`, `docs/deploy.md`, CLAUDE.md, CONTRIBUTING.md, REVIEW.md and the implementation plan say
    Witness is the CI and how to deploy.
-7. No change under `.github/workflows/**`, any `wrangler.jsonc` or `scripts/deploy*`.
+7. No change under any `wrangler.jsonc` or `scripts/deploy*`. The only workflow change is `ci.yml` running
+   `make ci` (owner-requested; sensitive path).
 
 ## Out of scope
 
-The release sandbox itself; a Workers preview in Witness; deleting the GitHub workflows; applying the config or
+The `TI-REL` release project (blocked on Witness); a Workers preview in Witness; deleting the GitHub workflows; applying the config or
 setting anything on Witness (owner).

@@ -52,7 +52,8 @@ Check `TI_LOOP_SANDBOX`: it is `1` inside a loop sandbox and unset on a laptop.
 
 - CI is Witness (`witness/README.md`): it builds every PR, and `main` through `witness base-deploy`, with
   `make ci` (`scripts/ci/run.sh`: Biome, check-no-fetch, `tsc`, unit tests and Workers tests, on Node 22).
-  GitHub Actions is not used; `.github/workflows/` is disabled.
+  The GitHub workflows are a dormant fallback: disabled, kept in step with `make ci` so they can be
+  switched back on.
 - Staging deploys only a `main` commit whose Witness build (`TI-0`) is green; its resources end in
   `_staging` or `-staging`. Production ships only with the owner's approval. Never deploy production from a
   laptop or a loop. How to deploy: `docs/deploy.md`.
@@ -65,5 +66,5 @@ Check `TI_LOOP_SANDBOX`: it is `1` inside a loop sandbox and unset on a laptop.
 - Never edit a migration that has been applied; staging applies them on every merge. Add a new
   `NNNN_name.sql` in `packages/db/migrations/<db>/`.
 - Secrets live in Wrangler secrets, local `.dev.vars` or the owner's gitignored `.env`, never in the repo, and
-  never as Witness build secrets (any PR's code can read those).
+  never as a build secret on a Witness project that builds PRs (any PR's code can read those).
 - Accounts are single-user Clerk users. Never read `orgId`.
