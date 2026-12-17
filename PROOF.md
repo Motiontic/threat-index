@@ -54,8 +54,8 @@ moves, while `/sources` still shows "On".
 
 ## Testing
 
-- `pnpm build` from the repo root, rebased on `main` `14b91ec` (after #89, EPSS and CISA Vulnrichment): 2,126 passed,
-  3 skipped, 0 failed.
+- `pnpm build` from the repo root, rebased on `main` `c1c10f7` (after #89, EPSS and CISA Vulnrichment, and #86, fix
+  commits): 2,184 passed, 3 skipped, 0 failed. #86 touched no file this branch changes.
 - **Merged with #89.** #89 moved `lastSuccess` and `lastRunStatus` into `apps/api/src/lib/source-runs.ts`
   (`readRunState`: all time, runs and completed jobs) and taught `/ops` the same job rule. This branch keeps that
   and adds only the health fields:
