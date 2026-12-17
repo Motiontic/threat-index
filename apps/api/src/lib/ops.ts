@@ -1,9 +1,17 @@
 import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
-import { CADENCE_MS } from '@ti/core/cadence';
 import { githubUsage } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
 import type { OpsReport } from '@ti/core/ops';
 import { readSourceSettings } from '@ti/core/settings';
+import {
+  type HealthJobRow,
+  type HealthRunRow,
+  healthForAll,
+  healthInputs,
+  healthSince,
+  healthSourceOf,
+  SOURCE_HEALTH_QUERIES,
+} from '@ti/core/source-health';
 import { SOURCES } from '@ti/sources/registry';
 import type { Bindings } from './env';
 import { jobDecidesStatus, jobStatusAsRun } from './source-runs';
@@ -47,37 +55,42 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
   const day = utcDay(now);
   const since = new Date(now.getTime() - 7 * DAY_MS).toISOString();
   const db = env.DB_CONTROL;
-  const [perSource, latest, budgetRes, byStatus, recent, dead, jobsDone, jobsLatest] = await db.batch([
-    db
-      .prepare(
-        `SELECT source_id,
+  const [perSource, latest, budgetRes, byStatus, recent, dead, jobsDone, jobsLatest, healthRuns, healthJobs] =
+    await db.batch([
+      db
+        .prepare(
+          `SELECT source_id,
            MAX(CASE WHEN status IN ('ok','unchanged','heavy') THEN started_at END) AS last_success,
            SUM(CASE WHEN started_at >= ?1 AND status IN ('failed','timed_out') THEN 1 ELSE 0 END) AS failed,
            SUM(CASE WHEN started_at >= ?1 AND error LIKE 'dead-lettered%' THEN 1 ELSE 0 END) AS dead
          FROM runs GROUP BY source_id`,
-      )
-      .bind(since),
-    db.prepare('SELECT source_id, status, error, MAX(started_at) AS started_at FROM runs GROUP BY source_id'),
-    db.prepare('SELECT d1_writes, queue_ops, r2_class_a FROM budget WHERE day = ?1').bind(day),
-    db.prepare('SELECT status, COUNT(*) AS n FROM jobs WHERE created_at >= ?1 GROUP BY status').bind(since),
-    db.prepare(
-      `SELECT id, kind, status, source_id, created_at, finished_at, error FROM jobs
+        )
+        .bind(since),
+      db.prepare(
+        'SELECT source_id, status, error, MAX(started_at) AS started_at FROM runs GROUP BY source_id',
+      ),
+      db.prepare('SELECT d1_writes, queue_ops, r2_class_a FROM budget WHERE day = ?1').bind(day),
+      db.prepare('SELECT status, COUNT(*) AS n FROM jobs WHERE created_at >= ?1 GROUP BY status').bind(since),
+      db.prepare(
+        `SELECT id, kind, status, source_id, created_at, finished_at, error FROM jobs
          ORDER BY created_at DESC LIMIT ${LIST_LIMIT}`,
-    ),
-    db.prepare(
-      `SELECT id, source_id, finished_at, error FROM runs WHERE error LIKE 'dead-lettered%'
+      ),
+      db.prepare(
+        `SELECT id, source_id, finished_at, error FROM runs WHERE error LIKE 'dead-lettered%'
          ORDER BY COALESCE(finished_at, started_at) DESC LIMIT ${LIST_LIMIT}`,
-    ),
-    // A completed job is a success too (EPSS is loaded only by its daily job; see lib/source-runs.ts).
-    db.prepare(
-      "SELECT source_id, MAX(finished_at) AS done FROM jobs WHERE status = 'complete' AND source_id IS NOT NULL GROUP BY source_id",
-    ),
-    // The latest job per source; a newer job than the latest run is the last attempt. Bare columns with MAX()
-    // take the values of the row holding the maximum.
-    db.prepare(
-      'SELECT source_id, status, error, MAX(created_at) AS created FROM jobs WHERE source_id IS NOT NULL GROUP BY source_id',
-    ),
-  ]);
+      ),
+      // A completed job is a success too (EPSS is loaded only by its daily job; see lib/source-runs.ts).
+      db.prepare(
+        "SELECT source_id, MAX(finished_at) AS done FROM jobs WHERE status = 'complete' AND source_id IS NOT NULL GROUP BY source_id",
+      ),
+      // The latest job per source; a newer job than the latest run is the last attempt. Bare columns with MAX()
+      // take the values of the row holding the maximum.
+      db.prepare(
+        'SELECT source_id, status, error, MAX(created_at) AS created FROM jobs WHERE source_id IS NOT NULL GROUP BY source_id',
+      ),
+      db.prepare(SOURCE_HEALTH_QUERIES.runs).bind(healthSince(now)),
+      db.prepare(SOURCE_HEALTH_QUERIES.jobs).bind(healthSince(now)),
+    ]);
   const emailRow = await env.DB_USERS.prepare('SELECT sent FROM email_log WHERE day = ?1')
     .bind(day)
     .first<{ sent: number }>();
@@ -120,6 +133,15 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       }[]
     ).map((r) => [r.source_id, r]),
   );
+  const health = healthForAll(
+    SOURCES.map(healthSourceOf),
+    healthInputs(
+      (healthRuns?.results ?? []) as unknown as HealthRunRow[],
+      (healthJobs?.results ?? []) as unknown as HealthJobRow[],
+    ),
+    overrides,
+    now,
+  );
   const sources: OpsReport['sources'] = SOURCES.map((s) => {
     const st = stats.get(s.id);
     const job = jobLast.get(s.id);
@@ -139,8 +161,9 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
         .filter((v): v is string => Boolean(v))
         .sort()
         .at(-1) ?? null;
-    const late =
-      ingest && (lastSuccess === null || now.getTime() - Date.parse(lastSuccess) > 2 * CADENCE_MS[s.cadence]);
+    // Late is the health rule's: behind its freshness target, or failing.
+    const h = health.get(s.id);
+    const late = h?.state === 'behind' || h?.state === 'failing';
     return {
       id: s.id,
       cadence: s.cadence,
@@ -152,6 +175,14 @@ export async function buildOpsReport(env: OpsEnv, now: Date): Promise<OpsReport>
       failed7d: st?.failed ?? 0,
       deadLettered7d: st?.dead ?? 0,
       late,
+      ...(h
+        ? {
+            health: h.state,
+            healthReason: h.reason,
+            freshnessTargetHours: Math.round(h.targetMs / 3_600_000),
+            lagHours: h.lagMs === null ? null : Math.round((h.lagMs / 3_600_000) * 10) / 10,
+          }
+        : {}),
     };
   });
 

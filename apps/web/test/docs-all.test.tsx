@@ -158,7 +158,7 @@ describe('landing page MCP block', () => {
 describe('navigation', () => {
   it('lists Docs under More and in the footer', () => {
     expect(moreLinks(55).map((l) => l.to)).toContain('/docs');
-    expect(html(<Footer sourceCount={1} />, '/')).toContain('<a href="/docs">Docs</a>');
+    expect(html(<Footer />, '/')).toContain('<a href="/docs">Docs</a>');
   });
 });
 

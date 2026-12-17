@@ -92,7 +92,7 @@ export interface ItemDeps extends FetchDeps {
   now?: () => Date;
 }
 
-/** Fetches one item (a deleted document gives `text: null`), or null when it is over 10 MiB. */
+/** Fetches one item (a deleted document gives `text: null`), or null when it is over MAX_DOC_BYTES (32 MiB). */
 export async function fetchItem(
   cfg: Pick<ChangelistConfig, 'itemUrl'>,
   line: Pick<ListLine, 'ref' | 'time'>,
@@ -114,14 +114,21 @@ export async function fetchItems(
   lines: readonly ListLine[],
   deps: ItemDeps,
   onItem: (item: ChangeItem) => void,
-): Promise<{ oversize: number }> {
+): Promise<{ oversize: number; oversizeRefs: string[] }> {
   const gate = rateGate(ITEMS_PER_SECOND, deps.sleep, deps.now);
   let oversize = 0;
+  const oversizeRefs: string[] = [];
   await mapLimited(lines, ITEMS_IN_FLIGHT, async (line) => {
     await gate();
     const item = await fetchItem(cfg, line, deps);
     if (item) onItem(item);
-    else oversize++;
+    else {
+      oversize++;
+      if (oversizeRefs.length < MAX_SKIPPED_REFS) oversizeRefs.push(line.ref);
+    }
   });
-  return { oversize };
+  return { oversize, oversizeRefs };
 }
+
+/** At most this many skipped refs are kept for `jobs/<id>/skipped.json`; the count is always exact. */
+export const MAX_SKIPPED_REFS = 200;

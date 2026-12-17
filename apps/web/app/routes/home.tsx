@@ -1,5 +1,4 @@
 import { PRODUCT_INTRO } from '@ti/core/brand';
-import { SOURCES } from '@ti/sources/registry';
 import { Link } from 'react-router';
 import { McpBand } from '../components/mcp-band';
 import { SearchForm } from '../components/shell';
@@ -10,16 +9,21 @@ import { mcpOn } from '../lib/docs.server';
 import { formatDate, TYPE_PLURALS } from '../lib/format';
 import { buildMeta, HOME_TITLE, pageTitle } from '../lib/seo';
 import { siteOrigin } from '../lib/site.server';
+import { liveSourcesText, type SourceCounts, sourceCounts } from '../lib/source-counts';
 import type { Route } from './+types/home';
 
 export async function loader({ request }: Route.LoaderArgs) {
-  let home: HomeResponse | null = null;
-  try {
-    home = await getData(request).home();
-  } catch {
-    // The count tiles and panels are left out; the page is still 200.
-  }
-  return { origin: siteOrigin(request), home, sourceCount: SOURCES.length, mcp: mcpOn() };
+  const site = getData(request);
+  const [home, sources] = await Promise.all([
+    // The count tiles and panels are left out when the API fails; the page is still 200.
+    site.home().catch((): HomeResponse | null => null),
+    // The hero names how many sources are live now, from their health, never a hard-coded total.
+    site
+      .sources()
+      .then((r) => sourceCounts(r.sources))
+      .catch((): SourceCounts | null => null),
+  ]);
+  return { origin: siteOrigin(request), home, sources, mcp: mcpOn() };
 }
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -111,7 +115,7 @@ function ChangeRows({ changes }: { changes: HomeChange[] }) {
 }
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { home, sourceCount, mcp, origin } = loaderData;
+  const { home, sources, mcp, origin } = loaderData;
   const panels = home
     ? [
         {
@@ -165,8 +169,8 @@ export default function Home({ loaderData }: Route.ComponentProps) {
         <div className="hero-pills">
           <p className="live">
             <i aria-hidden="true" />
-            {sourceCount
-              ? `Updated every 3 hours from ${sourceCount} public sources`
+            {sources
+              ? `Updated every 3 hours from ${liveSourcesText(sources)}`
               : 'Updated every 3 hours from public sources'}
           </p>
           {mcp ? (

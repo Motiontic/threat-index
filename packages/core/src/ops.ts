@@ -1,5 +1,6 @@
 // Shapes and admin checks for the /ops report (ti-api builds it, ti-web renders it).
 import type { GithubUsage } from './github-budget';
+import type { SourceHealthState } from './source-health';
 
 export interface OpsReport {
   generatedAt: string;
@@ -12,7 +13,14 @@ export interface OpsReport {
     lastRun: { status: string; startedAt: string; reason?: string | null } | null;
     failed7d: number;
     deadLettered7d: number;
+    /** True when the source is `behind` or `failing` (source-health.ts). */
     late: boolean;
+    health?: SourceHealthState;
+    /** Why: the failing run's or job's error, or how far behind. At most 200 characters. */
+    healthReason?: string;
+    freshnessTargetHours?: number;
+    /** Hours since the last successful sync; null when there never was one. */
+    lagHours?: number | null;
   }[];
   budget: {
     day: string;

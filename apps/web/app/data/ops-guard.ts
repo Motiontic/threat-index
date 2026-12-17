@@ -16,6 +16,21 @@ function nullableNum(o: Record<string, unknown>, key: string, what: string): num
   return num(o, key, what);
 }
 
+const HEALTH = new Set(['live', 'behind', 'failing', 'not-built', 'off', 'paused']);
+
+/** The optional health fields (source-health.ts); an unknown state is dropped, not shown. */
+function healthOf(s: Record<string, unknown>): Partial<OpsReport['sources'][number]> {
+  const out: Partial<OpsReport['sources'][number]> = {};
+  const state = optStr(s, 'health', 'source');
+  if (state !== undefined && HEALTH.has(state)) out.health = state as NonNullable<typeof out.health>;
+  const reason = optStr(s, 'healthReason', 'source');
+  if (reason !== undefined) out.healthReason = cut(reason);
+  if (typeof s.freshnessTargetHours === 'number')
+    out.freshnessTargetHours = num(s, 'freshnessTargetHours', 'source');
+  if ('lagHours' in s) out.lagHours = nullableNum(s, 'lagHours', 'source');
+  return out;
+}
+
 export function guardOps(value: unknown): OpsReport {
   const o = obj(value, 'ops');
   const budget = obj(o.budget, 'ops.budget');
@@ -46,6 +61,7 @@ export function guardOps(value: unknown): OpsReport {
           failed7d: num(s, 'failed7d', 'source'),
           deadLettered7d: num(s, 'deadLettered7d', 'source'),
           late: bool(s, 'late', 'source'),
+          ...healthOf(s),
         };
       }),
     budget: {

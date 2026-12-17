@@ -4,7 +4,11 @@
  */
 import { MAX_REDIRECTS, USER_AGENT } from './download.ts';
 
-export const MAX_DOC_BYTES = 10 * 1024 * 1024;
+/**
+ * 32 MiB. Was 10 MiB until 17 Dec 2026: Red Hat VEX documents for kernel CVEs run 10.7-13 MB (2025/cve-2025-55163,
+ * 2026/cve-2026-0636 and others), and a change list that reached one stopped for good.
+ */
+export const MAX_DOC_BYTES = 32 * 1024 * 1024;
 const RETRIES = 3;
 const DEFAULT_RETRY_AFTER_S = 30;
 const MAX_RETRY_AFTER_S = 60;

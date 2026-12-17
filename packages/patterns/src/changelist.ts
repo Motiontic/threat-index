@@ -198,17 +198,21 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
   }
 
   const take = sorted.slice(0, MAX_ITEMS_PER_STEP);
-  const fetched = await mapUntilTooLarge(take, async (l) => {
-    const url = fillTemplate(cfg.itemUrl, { ref: l.ref });
-    try {
-      const res = await request(ctx, url);
-      return { line: l, url, res };
-    } catch (err) {
-      if (err instanceof PatternError && err.code === 'http' && (err.status === 404 || err.status === 410))
-        return { line: l, url, res: null };
-      throw err;
-    }
-  });
+  const fetched = await mapUntilTooLarge(
+    take,
+    async (l) => {
+      const url = fillTemplate(cfg.itemUrl, { ref: l.ref });
+      try {
+        const res = await request(ctx, url);
+        return { line: l, url, res };
+      } catch (err) {
+        if (err instanceof PatternError && err.code === 'http' && (err.status === 404 || err.status === 410))
+          return { line: l, url, res: null };
+        throw err;
+      }
+    },
+    (f) => f.res?.bytes ?? 0,
+  );
 
   if (fetched.big === 0) {
     const l = take[0] as Line;
@@ -234,7 +238,8 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
       });
 
   const last = fetched.done[fetched.done.length - 1]?.line as Line;
-  const more = fetched.big !== null || sorted.length > take.length;
+  // Fewer than `take`: an item over the size limit, or the step's byte budget, stopped it; the rest come next.
+  const more = fetched.done.length < take.length || sorted.length > take.length;
   return {
     items,
     receipt: buildReceipt(ctx, parts),

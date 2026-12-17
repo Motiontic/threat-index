@@ -1,4 +1,5 @@
 import type { DisplayMode } from './licence';
+import type { SourceHealthState } from './source-health';
 import type { FixKind } from './types';
 
 /** Shared JSON shapes for the public API and the web pages. Field names are camelCase. */
@@ -171,8 +172,13 @@ export interface SourceStatus {
   licence: 'on' | 'ask' | 'wait' | 'link';
   display: DisplayMode;
   credit: string;
+  /** Latest successful sync: a run that ended ok/unchanged, or a completed E2B load job (source-health.ts). */
   lastSuccess?: string;
   lastRunStatus?: string;
+  /** live, behind, failing, not-built, off or paused (source-health.ts). */
+  health?: SourceHealthState;
+  /** The longest the source may go without a successful sync. */
+  freshnessTargetHours?: number;
 }
 export interface SourcesResponse {
   sources: SourceStatus[];

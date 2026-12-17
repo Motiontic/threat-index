@@ -62,12 +62,29 @@ function Meter({ label, value, max }: { label: string; value: number; max: numbe
   );
 }
 
+const HEALTH_RANK: Record<string, number> = {
+  failing: 0,
+  behind: 1,
+  paused: 2,
+  live: 3,
+  'not-built': 4,
+  off: 5,
+};
+const HEALTH_TONE: Record<string, 'bad' | 'warn' | 'ok' | undefined> = {
+  failing: 'bad',
+  behind: 'warn',
+  paused: 'warn',
+  live: 'ok',
+};
+
 export default function Ops({ loaderData }: Route.ComponentProps) {
   const { report } = loaderData;
   const b = report.budget;
-  // Late and failing sources first, then the rest by id.
+  // Failing, then behind, then the rest; within each, by failures and id.
+  const rank = (s: (typeof report.sources)[number]) =>
+    HEALTH_RANK[s.health ?? (s.late ? 'behind' : 'live')] ?? 9;
   const sources = [...report.sources].sort(
-    (x, y) => Number(y.late) - Number(x.late) || y.failed7d - x.failed7d || x.id.localeCompare(y.id),
+    (x, y) => rank(x) - rank(y) || y.failed7d - x.failed7d || x.id.localeCompare(y.id),
   );
   return (
     <div>
@@ -110,17 +127,36 @@ export default function Ops({ loaderData }: Route.ComponentProps) {
       </Panel>
       <Panel title={`Sources (${sources.length})`}>
         <Table
-          caption="Sources, late and failing first"
-          head={['Source', 'Cadence', 'Ingest', 'Last success', 'Last run', 'Failed 7d', 'Dead-lettered 7d']}
+          caption="Sources, failing and behind first"
+          head={[
+            'Source',
+            'Health',
+            'Cadence',
+            'Ingest',
+            'Last success',
+            'Lag / target',
+            'Last run',
+            'Failed 7d',
+            'Dead-lettered 7d',
+          ]}
         >
           {sources.map((s) => (
             <tr key={s.id}>
-              <td className="mono">
-                {s.id} {s.late ? <Chip tone="bad">late</Chip> : null}
+              <td className="mono">{s.id}</td>
+              <td>
+                <Chip tone={HEALTH_TONE[s.health ?? (s.late ? 'behind' : 'live')]}>
+                  {s.health ?? (s.late ? 'late' : 'ok')}
+                </Chip>
+                {s.healthReason && s.health !== 'live' ? <div className="muted">{s.healthReason}</div> : null}
               </td>
               <td>{s.cadence}</td>
               <td>{s.ingest ? 'on' : 'off'}</td>
               <td>{when(s.lastSuccess)}</td>
+              <td>
+                {s.freshnessTargetHours === undefined
+                  ? '-'
+                  : `${s.lagHours === null || s.lagHours === undefined ? 'never' : `${s.lagHours} h`} / ${s.freshnessTargetHours} h`}
+              </td>
               <td>{s.lastRun ? `${s.lastRun.status}, ${when(s.lastRun.startedAt)}` : '-'}</td>
               <td>{s.failed7d > 0 ? <Chip tone="warn">{s.failed7d}</Chip> : 0}</td>
               <td>{s.deadLettered7d > 0 ? <Chip tone="bad">{s.deadLettered7d}</Chip> : 0}</td>
