@@ -169,7 +169,7 @@ output `$E/replay.txt`).
 
 ## Testing
 
-- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, on `main` `15cab93`): 2,093 passed, 2 skipped, 0 failed.
+- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, itself on `main` `14b91ec` after #89): 2,131 passed, 3 skipped, 0 failed.
 - Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
   and all 6 steps passed (see "CI" below).
 
@@ -190,7 +190,7 @@ output `$E/replay.txt`).
 - These cap and low-budget assertions fail on the previous commit's code: 6 tests failed when the new tests ran against `92f4b15`'s `github-budget.ts` and `http.ts`.
 - `packages/db/test/github-budget.workers.test.ts`: the stop test uses `github_host_stop`, and adds that another host still reserves. "Keeps one stop row" becomes "one row per host" (a duplicate host insert is rejected). Usage includes `stops`.
 - `apps/collector/test/watchdog.workers.test.ts`, `apps/collector/test/helpers.ts`: insert and clear `github_host_stop`; the finding must name the host.
-- `packages/db/src/tables.test.ts`, `test/db-tables.test.ts`: the table count goes from 41 to 42, and `github_host_stop` gets rule `none`. These change with every new table.
+- `packages/db/src/tables.test.ts`, `test/db-tables.test.ts`: the table count goes up by one (45 to 46 on `main` after #89, which added four tables), and `github_host_stop` gets rule `none`. These change with every new table.
 - No assertion was loosened. Each changed test still checks the same refusal, now for the host that answered, and adds a check that the other host stays open.
 
 ## CI
