@@ -146,7 +146,7 @@ output `$E/replay.txt`).
   - The failure is `e2b/jobs/src/launch.test.ts` › "a real out-of-memory abort …".
   - It also fails on `main` `1caa4a7` on this Mac (PR #87's PROOF; PR #85 fixes it).
   - It passes on Linux in E2B.
-- `make ci` in an E2B `ti-loop-runner` sandbox: see "CI" below.
+- `make ci` in an E2B `ti-loop-runner` sandbox: all 6 steps pass (see "CI" below).
 
 ### Test changes (each on its own line)
 
@@ -160,7 +160,24 @@ output `$E/replay.txt`).
 
 ## CI
 
-PENDING — `make ci` in E2B.
+`make ci` ran in an E2B `ti-loop-runner` sandbox on Linux, Node 22.23.3, at commit `272d141` (the code; the
+later commit only adds this PROOF and SPEC). Runner: `$E/e2b/ci-run.mjs`; console: `$E/ci-run-1/console.txt`;
+step logs: `$E/ci-run-1/evidence.tgz`.
+
+- `main` has no Makefile yet, so the run took PR #85's `Makefile` and `scripts/ci/run.sh` (at `546edfb`), as PR
+  #85's own loop did on `main`.
+- No secret entered the sandbox: the repo is public and was cloned over HTTPS. The sandbox was killed after
+  195 s.
+- **All 6 steps passed**, exit 0:
+
+  | Step         | Result                                                                                                                     |
+  | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+  | node         | pass                                                                                                                       |
+  | lint         | pass                                                                                                                       |
+  | no-fetch     | pass                                                                                                                       |
+  | typecheck    | pass                                                                                                                       |
+  | test         | 162 files, 2,064 passed, 2 skipped                                                                                         |
+  | test-workers | 62 files, 1,172 passed, including `packages/db/test/github-budget.workers.test.ts` on migration 0004 and the watchdog test |
 
 ## Risk
 
