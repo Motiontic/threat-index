@@ -1,8 +1,10 @@
+import { githubGuardFor } from '@ti/core/github-budget';
 import { ulid } from 'ulid';
 import { startDailyJobs } from './daily-jobs';
 import { defaultDeps, logLine } from './deps';
 import { recordDeadLetters } from './dlq';
-import type { Env, JobMessage } from './env';
+import { DEFAULT_USER_AGENT, type Env, type JobMessage } from './env';
+import { d1ReachStore, REACH_CRON, runFixReach } from './fix-reach';
 import { startHeavyJob } from './heavy';
 import { plan } from './planner';
 import { runStep } from './step';
@@ -10,7 +12,8 @@ import { runWatchdog } from './watchdog';
 
 /**
  * ti-collector. See docs/IMPLEMENTATION_PLAN.md §5. This file only wires events to modules:
- * scheduled() → planner.ts, daily-jobs.ts (the nightly and daily E2B jobs) and watchdog.ts on the daily cron, queue() → step.ts for ti-jobs and
+ * scheduled() → planner.ts, daily-jobs.ts (the nightly and daily E2B jobs), watchdog.ts on the daily cron and
+ * fix-reach.ts (fix commit reachability) on its hourly cron, queue() → step.ts for ti-jobs and
  * dlq.ts for ti-jobs-dlq.
  */
 export type { Env, JobMessage } from './env';
@@ -37,6 +40,21 @@ export default {
     if (event.cron === WATCHDOG_CRON) {
       try {
         await runWatchdog(env, { now: () => new Date(event.scheduledTime), newId: ulid, log: logLine });
+      } catch (err) {
+        errors.push(err);
+      }
+    }
+    if (event.cron === REACH_CRON) {
+      try {
+        await runFixReach(d1ReachStore(env.DB_ADVISORIES, env.DB_CONTROL), {
+          fetch: (input, init) => globalThis.fetch(input, init),
+          now: () => new Date(),
+          wait: (ms) => scheduler.wait(ms),
+          log: logLine,
+          userAgent: env.USER_AGENT || DEFAULT_USER_AGENT,
+          ...(env.GITHUB_TOKEN ? { githubToken: env.GITHUB_TOKEN } : {}),
+          githubGuard: githubGuardFor(env.DB_CONTROL),
+        });
       } catch (err) {
         errors.push(err);
       }

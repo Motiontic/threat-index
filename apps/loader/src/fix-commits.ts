@@ -137,7 +137,10 @@ async function deriveRound(
   for (const p of plans) {
     for (const row of p.upserts) {
       // first_seen kept from the stored row stays; a new row and changed_at take the time of this write.
-      const stamped = { ...row, changed_at: at, first_seen: row.first_seen === STAMP ? at : row.first_seen };
+      // `reachable` is never written here: only the reachability job (apps/collector/src/fix-reach.ts) sets it, and a
+      // derive that read the row before the job wrote it must not put the old value back. A new row gets NULL.
+      const { reachable: _kept, ...rest } = row;
+      const stamped = { ...rest, changed_at: at, first_seen: row.first_seen === STAMP ? at : row.first_seen };
       writes.push({ table: 'fix_commits', op: 'upsert', row: stamped });
     }
     for (const row of p.deletes) writes.push({ table: 'fix_commits', op: 'delete', row: { ...row } });

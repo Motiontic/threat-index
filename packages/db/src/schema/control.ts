@@ -87,3 +87,12 @@ export const githubHostStop = sqliteTable('github_host_stop', {
   reason: text('reason').notNull(),
   at: text('at').notNull(),
 });
+
+/** migrations/control/0005_fix_reach_spend.sql. Written only by apps/collector/src/fix-reach.ts. */
+export const fixReachSpend = sqliteTable('fix_reach_spend', {
+  id: text('id').primaryKey(),
+  github: integer('github').notNull().default(0),
+  other: integer('other').notNull().default(0),
+  paused: integer('paused').notNull().default(0),
+  updatedAt: text('updated_at'),
+});

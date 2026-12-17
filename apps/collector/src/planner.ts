@@ -10,6 +10,7 @@ export const CADENCE_BY_CRON: Record<string, SourceConfig['cadence'][]> = {
   '45 14 * * *': ['daily'],
   '30 2 * * *': [], // plans no source: the nightly fold and search index start from daily-jobs.ts
   '0 5 * * 1': ['weekly', 'monthly', 'quarterly'],
+  '20 * * * *': [], // plans no source: fix commit reachability (fix-reach.ts)
 };
 
 export { CADENCE_MS };

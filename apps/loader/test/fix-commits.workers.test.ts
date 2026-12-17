@@ -231,3 +231,28 @@ describe('derive fix_commits (AC8)', () => {
     expect(row?.changed_at).toBe(at.toISOString());
   });
 });
+
+describe('reachability (fix-reach)', () => {
+  // protects=guard (b) set by the collector's reachability job survives the loader's derive; fails_when=a derive
+  // that rewrites the row puts reachable back to NULL or drops reach_status; no_claim=the job itself
+  // (apps/collector/test/fix-reach*.test.ts).
+  it('a derive that changes the row keeps reachable and the reach columns', async () => {
+    await load([ref({})]);
+    await env.DB_ADVISORIES.prepare(
+      `UPDATE fix_commits SET reachable = 1, reach_status = 'default_branch', reach_method = 'github-compare',
+         reach_checked_at = '2026-12-18T10:20:00.000Z'`,
+    ).run();
+    // A second record names the commit: confidence rises, so the row is written again.
+    await load([ref({ source: 'osv', source_id: 'PYSEC-9', kind: 'ref_web', ecosystem: 'PyPI' })]);
+    const [row] = await commits();
+    expect(row?.confidence).toBe('high');
+    expect(row).toMatchObject({
+      reachable: 1,
+      reach_status: 'default_branch',
+      reach_method: 'github-compare',
+      reach_checked_at: '2026-12-18T10:20:00.000Z',
+    });
+    // Still silver: the guards never raise a grade while ADVISORY_GOLD_CLEARED is false.
+    expect(row?.grade).toBe('silver');
+  });
+});

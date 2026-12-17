@@ -14,8 +14,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "triggers": {
-    // every 3 h · daily after EPSS · nightly fold · weekly (staging inherits the same schedule)
-    "crons": ["0 */3 * * *", "45 14 * * *", "30 2 * * *", "0 5 * * 1"]
+    // every 3 h · daily after EPSS · nightly fold · weekly · hourly fix commit reachability (fix-reach.ts)
+    // (staging inherits the same schedule)
+    "crons": ["0 */3 * * *", "45 14 * * *", "30 2 * * *", "0 5 * * 1", "20 * * * *"]
   },
   "d1_databases": [
     { "binding": "DB_CONTROL", "database_name": "ti_control" },
