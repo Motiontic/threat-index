@@ -26,7 +26,8 @@ async function fixVulnKey(env: ReadEnv, id: string): Promise<string> {
   // The fix records' own key first: a record with no CVE alias but one linked CVE page stores its fixes under that
   // CVE (SPEC fix-sources-cve, defect 4) while staying its own vulnerability.
   const row = await env.DB_ADVISORIES.prepare(
-    "SELECT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db', 'cve-list', 'nvd') AND source_id = ?1 LIMIT 1",
+    // Deterministic when records of one id carry different keys: a CVE key first, then by source.
+    "SELECT vuln_key FROM fix_refs WHERE source IN ('osv', 'github-advisory-db', 'cve-list', 'nvd') AND source_id = ?1 ORDER BY vuln_key NOT LIKE 'CVE-%', source, vuln_key LIMIT 1",
   )
     .bind(id)
     .first<{ vuln_key: string }>();

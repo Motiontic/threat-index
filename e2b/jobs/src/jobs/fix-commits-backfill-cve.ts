@@ -20,8 +20,8 @@
  * Order and writes. Every run reads every input and keeps the records that carry fixes, keyed
  * `<source> NUL <CVE id>`, sorted in code-unit order (all `cve-list` records, then all `nvd` ones). It walks
  * them after the state's `after`, sending `fixRefWrites` against the stored rows (nothing when they match), until
- * the daily cap or the run budget stops it. Same cap arithmetic as `fix-commits-backfill` (`writeUnits`), with 4
- * derived units a row instead of 3 (the origin index), its own state and its own day count. Stale rows of a record no input names any more are left alone (as in
+ * the daily cap or the run budget stops it. Same cap arithmetic as `fix-commits-backfill` (`writeUnits`, 3 derived
+ * units a row), its own state and its own day count. Stale rows of a record no input names any more are left alone (as in
  * `fix-commits-backfill`).
  *
  * Runbook
@@ -76,10 +76,10 @@ import { readOptions } from './fix-commits-backfill.ts';
 const JOB = 'fix-commits-backfill-cve';
 export const DAILY_WRITE_CAP = 300_000;
 /**
- * Estimated meter units of the `fix_commits` row the loader derives per `fix_refs` row sent: row + 3 indexes
- * since migration 0007 added `fix_commits_by_origin` (`fix-commits-backfill` predates it and counts 3).
+ * Estimated meter units of the `fix_commits` row the loader derives per `fix_refs` row sent: the row and its 2
+ * secondary indexes, as in `fix-commits-backfill` (migration 0007 adds columns, no index).
  */
-export const DERIVED_UNITS_PER_ROW = 4;
+export const DERIVED_UNITS_PER_ROW = 3;
 export const writeUnits = (writes: readonly InboxRow[]): number =>
   packageCost(writes) + DERIVED_UNITS_PER_ROW * writes.length;
 export const RUN_BUDGET_MS = 40 * 60 * 1000;

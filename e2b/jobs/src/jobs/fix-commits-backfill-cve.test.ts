@@ -159,7 +159,8 @@ describe('fix-commits-backfill-cve (SPEC fix-sources-cve AC10)', () => {
     expect(c.bySource.nvd.refsByKind.ref_fix).toBe(2);
     expect(c.noDate).toBe(1);
     expect(c.missingYears).toHaveLength(LAST_YEAR - 2002);
-    expect(c.writes).toBe(12 * (2 + 4));
+    // 2 units for the fix_refs row, 3 for the derived fix_commits row (row + 2 indexes; 0007 adds no index).
+    expect(c.writes).toBe(12 * (2 + 3));
     expect(c.derivedSince2024?.cna_git.high).toBe(10);
     expect(c.derivedSince2024?.patch_ref.medium).toBe(2);
     // Grades (owner decision 2026-12-17): cna_git commits are gold, patch_ref commits silver.
@@ -189,7 +190,10 @@ describe('fix-commits-backfill-cve (SPEC fix-sources-cve AC10)', () => {
       '0867302ddbde0e9463d0564fea5861feb708c2dd',
       '0b746953c4bd8e377123527db11f9cd866e39f94',
     ]);
-    expect(readJson<CveBackfillState>(api, STATE_KEY)).toMatchObject({ done: true, writesToday: 72 });
+    expect(readJson<CveBackfillState>(api, STATE_KEY)).toMatchObject({
+      done: true,
+      writesToday: 12 * (2 + 3),
+    });
 
     load(api, J(2));
     api.store.delete(STATE_KEY);

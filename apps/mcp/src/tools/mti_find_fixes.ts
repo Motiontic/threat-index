@@ -114,7 +114,13 @@ export const tool: ToolDef<Args> = {
       const res = await apiJson<FixesResponse>(deps, { method: 'GET', path: `/v1/fixes?${q}` }, signal);
       if (!res.ok) return res;
       const api = rec(res.body);
-      return { ok: true as const, api, items: cleanFixItems(api.items, n) };
+      // An API from before fix-sources-cve ignores origin and grade: keep only what was asked for.
+      const items = cleanFixItems(api.items, n).filter(
+        (it) =>
+          (args.origin === undefined || args.origin === 'any' || it.origin === args.origin) &&
+          (args.grade === undefined || args.grade === 'any' || it.grade === args.grade),
+      );
+      return { ok: true as const, api, items };
     };
     const build = async (page: { api: Record<string, unknown>; items: ReturnType<typeof cleanFixItems> }) => {
       const notes: string[] = [];

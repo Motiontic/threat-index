@@ -185,3 +185,24 @@ describe('grades: gold, silver and the OSS-Fuzz label', () => {
     expect(again.upserts.map((u) => `${u.grade}/${u.bisected}`)).toEqual(['gold/0']);
   });
 });
+
+describe('one repo named with and without .git (review finding 3)', () => {
+  // protects=two records naming one commit join even when one writes `.git`; fails_when=they become two rows, or
+  // a stored row under the other spelling is kept beside the new one; no_claim=which spelling clones (host-specific).
+  const a = 'https://git.savannah.gnu.org/git/wget.git';
+  const b = 'https://git.savannah.gnu.org/git/wget';
+  it('joins the spellings, keeps the .git one, and counts both records', () => {
+    const plan = derive([
+      ref({ source: 'osv', source_id: 'PYSEC-1', kind: 'ref_web', ref: sha('a'), repo: b }),
+      ref({ kind: 'ref_web', ref: sha('a'), repo: a }),
+    ]);
+    expect(plan.upserts.map((u) => [u.repo, u.confidence])).toEqual([[a, 'high']]);
+  });
+  it('moves a row stored under the other spelling, keeping first_seen', () => {
+    const old = derive([ref({ kind: 'ref_web', ref: sha('a'), repo: b })]).upserts[0] as FixCommitRow;
+    const stored = [{ ...old, first_seen: '2026-01-01T00:00:00.000Z' }];
+    const plan = derive([ref({ kind: 'ref_web', ref: sha('a'), repo: a })], stored);
+    expect(plan.upserts.map((u) => [u.repo, u.first_seen])).toEqual([[a, '2026-01-01T00:00:00.000Z']]);
+    expect(plan.deletes).toEqual([{ vuln_key: V, repo: b, ref: sha('a') }]);
+  });
+});

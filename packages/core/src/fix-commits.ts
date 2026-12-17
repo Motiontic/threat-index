@@ -265,6 +265,9 @@ export const MAX_EVIDENCE = 20;
 const KIND_RANK: Record<FixKind, number> = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 };
 const PR_REF = /^pr:([1-9]\d{0,8})$/;
 
+/** A repo URL without a trailing `.git`: the key that joins two spellings of one repo. */
+const bareRepo = (repo: string) => repo.replace(/\.git$/i, '');
+
 /** The `ref` column for a commit (its SHA) or a PR (`pr:<n>`). */
 export function refOf(f: { sha?: string; pr?: number }): string {
   if (f.sha !== undefined) return f.sha;
@@ -360,8 +363,11 @@ export function deriveFixCommits(
   const groups = new Map<string, { repo: string; ref: string; rows: FixRefRow[] }>();
   for (const r of refs) {
     if (r.vuln_key !== vulnKey || normaliseRepo(r.repo) !== r.repo || !parseRef(r.ref)) continue;
-    const k = `${r.repo} ${r.ref}`;
+    // One repo named with and without `.git` is one repo: the spelling with `.git` is kept (where a host needs it to
+    // clone, normaliseRepo keeps it; review finding 3).
+    const k = `${bareRepo(r.repo)} ${r.ref}`;
     const g = groups.get(k) ?? { repo: r.repo, ref: r.ref, rows: [] };
+    if (r.repo.endsWith('.git')) g.repo = r.repo;
     g.rows.push(r);
     groups.set(k, g);
   }
@@ -385,7 +391,11 @@ export function deriveFixCommits(
     );
   }
 
-  const storedBy = new Map(stored.map((s) => [`${s.repo} ${s.ref}`, s]));
+  const storedBy = new Map<string, FixCommitRow[]>();
+  for (const s of stored) {
+    const k = `${bareRepo(s.repo)} ${s.ref}`;
+    storedBy.set(k, [...(storedBy.get(k) ?? []), s]);
+  }
   const plan: FixCommitPlan = { upserts: [], deletes: [] };
   for (const [k, g] of groups) {
     const parsed = parseRef(g.ref) as { sha: string } | { pr: number };
@@ -404,7 +414,10 @@ export function deriveFixCommits(
       .slice(0, MAX_EVIDENCE);
     const ecosystems = [...new Set(g.rows.flatMap((r) => (r.ecosystem ? [r.ecosystem] : [])))].sort(cmp);
     const dates = g.rows.flatMap((r) => (r.published ? [r.published] : [])).sort(cmp);
-    const prev = storedBy.get(k);
+    const olds = storedBy.get(k) ?? [];
+    // The stored row under the same spelling; first_seen is the earliest of any spelling stored.
+    const prev = olds.find((o) => o.repo === g.repo);
+    const firstSeen = olds.map((o) => o.first_seen).sort(cmp)[0];
     const row: FixCommitRow = {
       vuln_key: vulnKey,
       repo: g.repo,
@@ -419,15 +432,15 @@ export function deriveFixCommits(
       evidence: JSON.stringify(evidence),
       ecosystems: JSON.stringify(ecosystems),
       published: dates[0] ?? null,
-      first_seen: prev?.first_seen ?? now,
+      first_seen: firstSeen ?? now,
       changed_at: now,
     };
     if (prev && CONTENT.every((c) => (prev[c] ?? null) === (row[c] ?? null))) continue;
     plan.upserts.push(row);
   }
   for (const s of stored) {
-    if (!groups.has(`${s.repo} ${s.ref}`))
-      plan.deletes.push({ vuln_key: s.vuln_key, repo: s.repo, ref: s.ref });
+    const g = groups.get(`${bareRepo(s.repo)} ${s.ref}`);
+    if (!g || g.repo !== s.repo) plan.deletes.push({ vuln_key: s.vuln_key, repo: s.repo, ref: s.ref });
   }
   return plan;
 }

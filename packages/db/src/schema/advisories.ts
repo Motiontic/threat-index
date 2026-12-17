@@ -174,6 +174,5 @@ export const fixCommits = sqliteTable(
     primaryKey({ columns: [t.vulnKey, t.repo, t.ref] }),
     index('fix_commits_by_published').on(t.published),
     index('fix_commits_by_seen').on(t.firstSeen),
-    index('fix_commits_by_origin').on(t.origin, t.published),
   ],
 );
