@@ -169,7 +169,7 @@ output `$E/replay.txt`).
 
 ## Testing
 
-- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, itself on `main` `14b91ec` after #89): 2,131 passed, 3 skipped, 0 failed.
+- `pnpm build` (laptop), rebased on PR #87 (`feat/broken-feeds`, itself on `main` `c1c10f7` after #89 and #86): 2,189 passed, 3 skipped, 0 failed.
 - Witness CI (`make ci`) builds this PR. Before the rebase, `make ci` also ran in an E2B `ti-loop-runner` sandbox
   and all 6 steps passed (see "CI" below).
 
