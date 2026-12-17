@@ -1,5 +1,6 @@
-# Builds and tests this repository's software. The data pipeline itself never runs here:
-# it runs on Cloudflare and E2B. Actions are pinned to commit SHAs; Dependabot keeps them current.
+# Dormant fallback: CI is Witness (witness/README.md) and this workflow is disabled. It runs the same
+# `make ci`, so it can be switched back on. Builds and tests this repository's software. The data
+# pipeline itself never runs here: it runs on Cloudflare and E2B. Actions are pinned to commit SHAs; Dependabot keeps them current.
 name: CI
 
 on:
@@ -24,8 +25,5 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm test:workers
+      # The same check Witness runs (witness/README.md): install, then scripts/ci/run.sh.
+      - run: make ci

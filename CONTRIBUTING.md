@@ -20,7 +20,7 @@ pnpm build
 light enough to run on a laptop. Keep it that way.
 
 Anything that needs the Workers runtime (local D1, R2, KV, queues) is a test named `*.workers.test.ts`.
-`pnpm test` skips those; `pnpm test:workers` runs them, and CI runs both on every PR. Run `pnpm test:workers`
+`pnpm test` skips those; `pnpm test:workers` runs them, and CI (Witness, `make ci`) runs both on every PR. Run `pnpm test:workers`
 yourself if you change Worker code.
 
 ## Ground rules
@@ -44,12 +44,13 @@ trimmed fixture with a `SOURCE.md`, and tests. One source per PR.
 
 ## How pull requests are reviewed
 
-- CI must be green: lint, typecheck, `pnpm test` and `pnpm test:workers`.
+- CI must be green: the `witness/deploy` check, which runs `make ci` (lint, check-no-fetch, typecheck,
+  `pnpm test` and `pnpm test:workers`; see [witness/README.md](witness/README.md)).
 - Fill in the PR template: what changed, how it was tested, licence notes.
 - A maintainer reviews against [REVIEW.md](REVIEW.md), which lists what blocks a merge: licence gates,
   secrets, budgets, migrations and personal data.
-- Changes to workflows (`.github/workflows`), `wrangler.jsonc`, migrations, and auth or webhook code get an
-  extra maintainer look.
+- Changes to the CI (`Makefile`, `scripts/ci/`, `witness/`), workflows (`.github/workflows`), `wrangler.jsonc`,
+  migrations, and auth or webhook code get an extra maintainer look.
 - Never edit a migration that may already be applied; add a new `NNNN_name.sql` in
   `packages/db/migrations/<db>/`.
 - Keep PRs small; one source per PR.

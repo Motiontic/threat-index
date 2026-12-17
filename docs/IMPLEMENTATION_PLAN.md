@@ -51,7 +51,7 @@ Anything marked **(verify)** was not confirmed against current docs and must be 
 | Auth            | Clerk, **single-user accounts, Organizations off**; email code, Google, GitHub               | Ready-made UI, no passwords, verified on the server                                      |
 | Email           | Resend (free: 3,000/month, 100/day)                                                          | Plain HTTP API from Workers, batch sends, webhooks                                       |
 | Schema          | SQL migrations applied with `wrangler d1 migrations`, typed with Drizzle                     | Plain SQL is reviewable, and Drizzle gives types                                         |
-| CI/CD           | GitHub Actions: lint, typecheck, test, deploy with Wrangler                                  | Building, testing and deploying this repo's software, which GitHub's Actions terms allow |
+| CI/CD           | Witness (`make ci` on every PR and `main`); deploys with Wrangler per `docs/deploy.md`       | Every PR built and tested in a fresh E2B sandbox; GitHub Actions is the dormant fallback |
 
 ---
 
@@ -571,12 +571,12 @@ Backlog: `node scripts/quiet-old-changes.mjs --env staging|production` is a dry 
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Local      | Lint, typecheck and unit tests only (`pnpm build`). No local servers: running code is tested in a loop sandbox or on staging                                                 |
 | Loop       | One E2B sandbox per build loop. Local `wrangler dev`, Miniflare and Workers-runtime tests are fine here; no Cloudflare or GitHub credentials, branches leave as a git bundle |
-| Staging    | Resources suffixed `_staging` / `-staging`; deployed after CI passes on `main`; each branch can upload a preview of the API with `pnpm preview` and test its URL             |
-| Production | Deployed on a `v*` tag or a manual run, after a reviewer approves the `production` GitHub environment; D1 migrations applied with `--remote` before Workers                  |
+| Staging    | Resources suffixed `_staging` / `-staging`; deployed after Witness passes on `main`; each branch can upload a preview of the API with `pnpm preview` and test its URL        |
+| Production | Ships only with the owner's approval, never from a laptop or a loop (`docs/deploy.md`); D1 migrations applied with `--remote` before Workers                                 |
 
-**CI (`.github/workflows/ci.yml`):** `pnpm install` → `pnpm lint` (Biome) → `pnpm typecheck` (`tsc --noEmit` per package) → `pnpm test` (Vitest), on every PR and push to `main`.
+**CI (Witness, `witness/README.md`):** `pnpm install` → `make ci` (`scripts/ci/run.sh`: Node 22 check, Biome, check-no-fetch, `tsc --noEmit` per package, Vitest, Workers-runtime Vitest), on every PR and on `main` through `witness base-deploy`. The GitHub workflows were disabled on 24 Nov 2026; they are kept as a dormant fallback, and `ci.yml` runs the same `make ci`.
 
-**Deploy:** `.github/workflows/deploy.yml` runs `scripts/deploy.mjs <staging|production>`: it fills the account-specific `${VAR}` values in each `wrangler.jsonc`, applies pending migrations, deploys consumers before producers and checks `/v1/health`. It uses a scoped `CLOUDFLARE_API_TOKEN`. The data pipeline itself runs only on Cloudflare and E2B, never in GitHub Actions.
+**Deploy:** `scripts/deploy.mjs <staging|production>` (how and by whom: `docs/deploy.md`): it fills the account-specific `${VAR}` values in each `wrangler.jsonc`, applies pending migrations, deploys consumers before producers and checks `/v1/health`. It uses a scoped `CLOUDFLARE_API_TOKEN`, which is never a build secret on a Witness project that builds PRs. The data pipeline itself runs only on Cloudflare and E2B.
 
 ---
 

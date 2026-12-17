@@ -44,16 +44,19 @@ Check `TI_LOOP_SANDBOX`: it is `1` inside a loop sandbox and unset on a laptop.
   The preview uses the staging D1, R2, KV and queues and gets no cron or queue events. If the branch
   adds a migration, `pnpm preview --migrate` applies it to the staging databases once.
 - The quick gate is `pnpm build` (Biome, `tsc`, pure unit tests); it must stay light enough for a
-  laptop. Tests that need the Workers runtime run in loop sandboxes and CI, not in `pnpm build`.
+  laptop. Tests that need the Workers runtime run in loop sandboxes and Witness (`make ci`), not in `pnpm build`.
 - In a new worktree, run `pnpm install --frozen-lockfile` first. pnpm links from its shared store, so
   this is cheap.
 
 **Environments.**
 
-- Staging deploys automatically after CI passes on `main` (`.github/workflows/deploy.yml`). Its
-  resources end in `_staging` or `-staging`.
-- Production deploys from a `v*` tag or a manual run of the same workflow, and only after a reviewer
-  approves the `production` environment. Never deploy production from a laptop or a loop.
+- CI is Witness (`witness/README.md`): it builds every PR, and `main` through `witness base-deploy`, with
+  `make ci` (`scripts/ci/run.sh`: Biome, check-no-fetch, `tsc`, unit tests and Workers tests, on Node 22).
+  The GitHub workflows are a dormant fallback: disabled, kept in step with `make ci` so they can be
+  switched back on.
+- Staging deploys only a `main` commit whose Witness base-deploy build (`MTI-<n>`) is green; its resources end in
+  `_staging` or `-staging`. Production ships only with the owner's approval. Never deploy production from a
+  laptop or a loop. How to deploy: `docs/deploy.md`.
 - In each `wrangler.jsonc`, the top level is production and `env.staging` is staging. D1, R2 and Queues
   are found by name. Account-specific values are `${VAR}` placeholders that
   `scripts/wrangler-config.mjs` fills from the environment or the gitignored `.env`.
@@ -62,5 +65,6 @@ Check `TI_LOOP_SANDBOX`: it is `1` inside a loop sandbox and unset on a laptop.
 
 - Never edit a migration that has been applied; staging applies them on every merge. Add a new
   `NNNN_name.sql` in `packages/db/migrations/<db>/`.
-- Secrets live in Wrangler secrets, local `.dev.vars` or GitHub environment secrets, never in the repo.
+- Secrets live in Wrangler secrets, local `.dev.vars` or the owner's gitignored `.env`, never in the repo, and
+  never as a build secret on a Witness project that builds PRs (any PR's code can read those).
 - Accounts are single-user Clerk users. Never read `orgId`.

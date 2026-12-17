@@ -1,0 +1,90 @@
+# Deploying threat-index
+
+Staging and production are Cloudflare Workers deployed by `scripts/deploy.mjs <staging|production>`: it fills
+each `wrangler.jsonc`'s `${VAR}` placeholders, applies pending D1 migrations, deploys consumers before
+producers and checks `/v1/health`. CI is Witness ([`witness/README.md`](../witness/README.md)). The GitHub
+workflows (`.github/workflows/ci.yml`, `deploy.yml`) are kept as a dormant fallback: disabled, with `ci.yml`
+running the same `make ci`, so they can be switched back on. On Actions, though, `make ci` runs the PR's own `scripts/ci/run.sh`:
+there is no copy from `main` and no gate-files report, so a PR can change its own check.
+
+## The rules
+
+- Staging deploys only a `main` commit whose Witness build is green.
+- Production ships only with the owner's approval, and never from a laptop or a loop.
+- Deploy credentials (`CLOUDFLARE_API_TOKEN` and the account values) are never a build secret on a Witness
+  project that builds pull requests: any pull request's code can read those.
+
+## Staging
+
+1. After a merge, build `main`'s head in Witness and wait for it:
+
+   ```sh
+   witness base-deploy --project MTI   # prints the deployment id, MTI-<n>
+   witness wait --deployment MTI-<n> --json
+   ```
+
+2. When `MTI-<n>` is green, take the commit it built from `witness status --deployment MTI-<n> --json` (its stack lists each
+   repo's `sha`; not `origin/main`, which may have moved since), and deploy exactly that commit from a clean root checkout, with the staging values in the
+   gitignored `.env`:
+
+   ```sh
+   C=<the full 40-character commit MTI-<n> built>
+   ( set -e   # stops at the first failed check; nothing after it runs
+     git fetch origin
+     git checkout --detach "$C"
+     test "$(git rev-parse HEAD)" = "$C"
+     git merge-base --is-ancestor "$C" origin/main
+     pnpm install --frozen-lockfile
+     pnpm deploy:staging )
+   ```
+
+   `deploy:staging` ends by checking the API's `/v1/health` and the site.
+
+## Production
+
+**The owner's chosen path:** production deploys through Witness, with `scripts/deploy.mjs`, from a separate
+release project (key `MTI-REL`) that never builds pull requests. Only the owner starts it, with a `witness
+base-deploy` of a `v*` tag on `main`; it runs `make ci` again and then `scripts/deploy.mjs production`, with
+`CLOUDFLARE_API_TOKEN` (a production-only token) as its only build secret. The CI project `MTI` never holds
+the token.
+
+**Blocked: Witness cannot run such a project yet** (checked in the Witness source, `csakash/witness` at
+`13bcefe`, 17 Dec 2026). Until it can, the token goes on no Witness project and production is not set up.
+
+- Every project builds pull requests. A `pull_request` event reconciles every project that has the repo
+  (`apps/api/src/features/consumer.ts`), and every open PR from the same repo becomes a deployment in each of
+  them; only fork PRs are skipped. A PR's base branch only ranks PRs, it does not filter them
+  (`packages/resolver/src/graph.ts`). The one way to stop PR builds is `deployable: false`
+  (`apps/api/src/features/reconcile.ts`).
+- `base-deploy` needs a deployable repo: it refuses with "has no deployable repo" otherwise
+  (`apps/api/src/routes/base-deploy.ts`). So a project that can run `base-deploy` also builds every PR in its
+  repos, and a PR's code can read its build secrets.
+- `base-deploy` builds each repo's target branch head; it takes no tag or commit.
+
+What Witness needs before `MTI-REL` can exist: a per-project switch that turns PR builds off, and a
+`base-deploy` of a given tag or commit (or a release branch only the owner can push). Then the release
+project's build is `make ci` followed by `node scripts/deploy.mjs production`, whose `productionGuard` refuses a
+commit that is not on `origin/main`.
+
+A workaround exists today, not built here and only the owner's to choose: a release project whose only repo is
+a separate private repo that only the owner can push to or open PRs on, whose build clones `threat-index` at a
+`v*` tag. PR builds would still be on for that repo, so its safety rests on who can open PRs there.
+
+**Until then** production does not ship from this repo's tooling. If a production deploy can't wait, the
+owner's stopgaps are: switching on the dormant GitHub `Deploy` workflow for a production run only (its
+`production` environment has protection rules), or an owner-approved `pnpm deploy:production` from the owner's
+machine (its guard refuses a dirty tree, a commit not on `origin/main` and unpushed commits). Both are the
+owner's call, case by case.
+
+## What a deploy needs
+
+Names only; values live in the owner's gitignored `.env` (and Wrangler secrets on Cloudflare), never in git.
+
+| Name                                                                                                           | Staging | Production |
+| -------------------------------------------------------------------------------------------------------------- | ------- | ---------- |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`                                                                | yes     | yes        |
+| `TI_SETTINGS_KV_ID_STAGING` / `TI_SETTINGS_KV_ID`                                                              | yes     | yes        |
+| `TI_API_URL_STAGING` / `TI_API_URL`, `TI_APP_URL_STAGING` / `TI_APP_URL`                                       | yes     | yes        |
+| `TI_CLERK_ISSUER_STAGING` / `TI_CLERK_ISSUER`, `TI_CLERK_PUBLISHABLE_KEY_STAGING` / `TI_CLERK_PUBLISHABLE_KEY` | yes     | yes        |
+| `TI_EMAIL_FROM_STAGING` / `TI_EMAIL_FROM`, `TI_CONTACT_EMAIL`, `TI_ADMIN_USER_IDS`                             | yes     | yes        |
+| `TI_OPS_EMAIL`, `TI_OPS_EMAIL_FROM`                                                                            |         | yes        |

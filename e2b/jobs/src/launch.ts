@@ -26,9 +26,22 @@ export interface SuperviseOpts {
   log?: (line: string) => void;
 }
 
-/** A short, key-free reason for the job row. */
-export function describeExit(code: number | null, signal: NodeJS.Signals | null, stderrTail: string): string {
-  const oom = /heap out of memory|allocation failed/i.test(stderrTail);
+const OOM_MARKER = /heap out of memory|allocation failed/i;
+/** Enough of the previous chunk to catch a marker split across two chunks (the longest marker is 18 bytes). */
+const OOM_CARRY_BYTES = 64;
+
+/**
+ * A short, key-free reason for the job row. `oomSeen` is set when the marker appeared anywhere in stderr:
+ * V8 prints "heap out of memory" before its native stack trace, which can be longer than the tail (8 KB on
+ * macOS, and longer on newer Node), so the tail alone can miss it.
+ */
+export function describeExit(
+  code: number | null,
+  signal: NodeJS.Signals | null,
+  stderrTail: string,
+  oomSeen = false,
+): string {
+  const oom = oomSeen || OOM_MARKER.test(stderrTail);
   const how = signal ? `killed by ${signal}` : `exited with code ${code}`;
   return `job process ${how}${oom ? ' (out of memory)' : ''}`;
 }
@@ -38,9 +51,16 @@ export async function supervise(job: Job, opts: SuperviseOpts): Promise<number> 
   const out = opts.log ?? ((line: string) => console.log(line));
   const child = spawn(opts.command, opts.args, { env: opts.env, stdio: ['ignore', 'inherit', 'pipe'] });
   let tail = '';
+  let carry = '';
+  let oomSeen = false;
   child.stderr.on('data', (chunk: Buffer) => {
     process.stderr.write(chunk);
-    tail = (tail + chunk.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+    const text = chunk.toString('utf8');
+    if (!oomSeen) {
+      oomSeen = OOM_MARKER.test(carry + text);
+      carry = (carry + text).slice(-OOM_CARRY_BYTES);
+    }
+    tail = (tail + text).slice(-STDERR_TAIL_BYTES);
   });
   const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
     (resolve) => {
@@ -52,7 +72,7 @@ export async function supervise(job: Job, opts: SuperviseOpts): Promise<number> 
     },
   );
   if (code === 0) return 0;
-  const error = describeExit(code, signal, tail);
+  const error = describeExit(code, signal, tail, oomSeen);
   out(JSON.stringify({ level: 'error', msg: error, id: job.id }));
   try {
     await opts.api.complete({ ok: false, error });

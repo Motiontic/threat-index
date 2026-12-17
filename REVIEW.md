@@ -20,6 +20,10 @@ here (or a lint rule) rather than paying for another review cycle.
 - A migration that may already be applied is edited instead of adding a new one.
 - Personal data (emails, user IDs) appears in logs, or deleting an account leaves user rows behind.
 - A queue- or cron-only Worker gets a public HTTP route.
+- CI is weakened: a step dropped from `scripts/ci/run.sh`, a test excluded or skipped in a Vitest config, a
+  Biome rule turned off, or a deploy credential added to `witness/threat-index.config.json`. Read the
+  `ti-ci: gate files that differ from main` line in the Witness build log (not the preview, which the PR's own
+  code serves) and check every file it names.
 
 ## MCP
 
