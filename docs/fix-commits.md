@@ -116,7 +116,9 @@ fork-only commit, and guard (b) fails closed.
   commit on the default branch the answer holds no commits and no files. At most 256 KB is read: a larger answer
   carries changed files, so it is `off_default`. A 404 is asked once more against the default branch named by
   `GET /repos/{owner}/{repo}`. 409, 410 and 451 (empty, gone, blocked) are `repo_missing`. A 401 (bad token)
-  pauses the job; any other unexpected 4xx ends the tick and leaves the row unchecked. Every request goes through the GitHub guard (rule 4 below:
+  pauses the job. A 403 stops `api.github.com` for every source until midnight (rule 5): it ends the tick, and its
+  row is saved as `error` and never asked again, since a 403 can be that one repo's own (blocked, SSO). Any other
+  unexpected 4xx is that row's `error`. Every request goes through the GitHub guard (rule 4 below:
   the hourly cap, per-host stops, at most 2 in flight). The job also stops for the hour once the hour has used
   3,000 of the 4,000, takes at most 150 GitHub requests per tick, and stops for good at 8,000 in all (the owner's
   approval; `REACH_GITHUB_TOTAL_CAP`). The running total is `fix_reach_spend` in ti_control.

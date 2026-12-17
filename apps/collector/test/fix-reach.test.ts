@@ -53,7 +53,7 @@ class MemoryStore implements ReachStore {
     this.saves++;
     for (const r of results) {
       const before = this.results.get(`${r.repo} ${r.ref}`)?.attempts ?? 0;
-      const attempts = before + (r.status === 'error' ? 1 : 0);
+      const attempts = r.final ? REACH_MAX_ATTEMPTS : before + (r.status === 'error' ? 1 : 0);
       this.results.set(`${r.repo} ${r.ref}`, { ...r, at: now.toISOString(), attempts });
     }
     this.spent.github += spent.github;
@@ -262,7 +262,7 @@ describe('fix-reach: GitHub', () => {
     expect(calls).toHaveLength(n);
   });
 
-  it('a 403 from GitHub stops the tick; the row it was checking is left for later', async () => {
+  it('a 403 (a stop for every source until midnight) ends the tick, and that row is never asked again', async () => {
     const store = new MemoryStore([
       { repo: LIB, ref: ON_MAIN },
       { repo: LIB, ref: FORCE_PUSHED },
@@ -277,10 +277,14 @@ describe('fix-reach: GitHub', () => {
         return github([])(url, init);
       }, guard),
     );
-    expect(out.checked).toBe(1);
     expect(out.githubStopped).toMatch(/403/);
     expect(g.recorded).toEqual([200, 403]);
-    expect(store.statusOf(LIB, FORCE_PUSHED)).toBeUndefined();
+    // A 403 can be one repo's own (blocked, SSO): without this, the same row would stop GitHub every day.
+    expect(store.results.get(`${LIB} ${FORCE_PUSHED}`)).toMatchObject({
+      status: 'error',
+      attempts: REACH_MAX_ATTEMPTS,
+    });
+    expect(await store.todo('github', 10, new Date(NOW.getTime() + 2 * REACH_RETRY_MS))).toEqual([]);
   });
 
   it('sends nothing to GitHub without a token, past the total cap, while paused, or in a busy hour', async () => {
@@ -337,14 +341,19 @@ describe('fix-reach: GitHub', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('an unexpected 4xx stops the tick without marking the row or pausing', async () => {
-    const store = new MemoryStore([{ repo: LIB, ref: ON_MAIN }]);
+  it("an unexpected 4xx is that row's error, counted against its attempts; the tick goes on", async () => {
+    const store = new MemoryStore([
+      { repo: LIB, ref: ON_MAIN },
+      { repo: LIB, ref: FORCE_PUSHED },
+    ]);
+    let n = 0;
     const out = await runFixReach(
       store,
-      deps(() => json({}, 400), fakeGuard().guard),
+      deps((url, init) => (++n === 1 ? json({}, 400) : github([])(url, init)), fakeGuard().guard),
     );
-    expect(out.githubStopped).toMatch(/400/);
-    expect(store.results.size).toBe(0);
+    expect(out.githubStopped).toBeUndefined();
+    expect(store.results.get(`${LIB} ${ON_MAIN}`)).toMatchObject({ status: 'error', attempts: 1 });
+    expect(store.statusOf(LIB, FORCE_PUSHED)).toBe('off_default');
     expect(store.spent.paused).toBe(false);
   });
 

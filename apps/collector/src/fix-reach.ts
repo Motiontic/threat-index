@@ -14,7 +14,8 @@
  *     refused reservation or a stop ends the GitHub part of the tick; the row is left for later.
  *   - The total is capped at REACH_GITHUB_TOTAL_CAP GitHub requests (the owner's approval, about 8,000), kept in
  *     ti_control.fix_reach_spend, which can also pause the job. A 401 (a bad token) pauses it, so a broken token
- *     cannot use up the budget; any other unexpected 4xx ends the tick and leaves the row unchecked.
+ *     cannot use up the budget. A 403 ends the tick and its row is never asked again (see GithubStopped.forbidden);
+ *     any other unexpected 4xx is that row's `error`.
  *
  * How one commit is checked:
  *   - github.com: `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1`, of which only `status` is used; at most
@@ -96,6 +97,8 @@ export interface ReachTodo {
 export interface ReachResult extends ReachTodo {
   status: ReachStatus;
   method: ReachMethod;
+  /** An `error` that is never tried again (its attempts are set to REACH_MAX_ATTEMPTS). */
+  final?: boolean;
 }
 
 export interface ReachSpend {
@@ -158,6 +161,12 @@ class GithubStopped extends Error {
     message: string,
     /** GitHub refused the token (401): the job pauses itself. */
     readonly badToken = false,
+    /**
+     * GitHub answered 403. The guard stops api.github.com for every source until UTC midnight on any 403 (rule 5 in
+     * docs/fix-commits.md), and a 403 can also mean that one repo is blocked or needs SSO: the row is never asked
+     * about again, so one such repo cannot stop GitHub every day.
+     */
+    readonly forbidden = false,
   ) {
     super(message);
   }
@@ -262,6 +271,7 @@ async function githubPart(
     } catch (err) {
       if (err instanceof GithubStopped) {
         summary.githubStopped = shareUsed ? 'tick share used' : err.message;
+        if (err.forbidden) await done({ ...row, status: 'error', method: 'github-compare', final: true });
         if (err.badToken) {
           await store.pause(deps.now());
           deps.log('fix-reach: GitHub refused the token; job paused');
@@ -319,12 +329,12 @@ class GithubChecker {
     } catch (err) {
       const { code, status } = codeOf(err);
       if (code === 'github-budget' || code === 'rate-limited')
-        throw new GithubStopped((err as Error).message.slice(0, 200));
+        throw new GithubStopped((err as Error).message.slice(0, 200), false, status === 403);
       if (code === 'http' && status !== undefined) {
         if (status === 404 || status === 422 || REPO_GONE.has(status)) return { status, text: '' };
-        // A 401 is a bad token: every later request would fail the same way. Any other 4xx is unexpected: stop the
-        // tick rather than spend the budget on it, and leave the row unchecked.
-        throw new GithubStopped(`GitHub answered ${status}`, status === 401);
+        // A 401 is a bad token: every later request would fail the same way, so the job pauses. Any other 4xx is
+        // this row's own problem: it becomes `error`, which is tried REACH_MAX_ATTEMPTS times at most.
+        if (status === 401) throw new GithubStopped('GitHub answered 401', true);
       }
       throw err;
     }
@@ -431,9 +441,11 @@ async function otherPart(
       continue;
     }
     if (refused.has(host)) continue;
-    const status = await checkGit(row, send, caps).catch((err: unknown) => {
+    const status = await checkGit(row, send, caps, refused).catch((err: unknown) => {
       if (err instanceof HostRefused) {
+        // The host that refused may be a redirect target: no more requests to it, nor to the row's own host.
         refused.add(host);
+        refused.add(err.host);
         return 'error' as const;
       }
       if (err instanceof OutOfBudget) return null;
@@ -444,7 +456,11 @@ async function otherPart(
   }
 }
 
-class HostRefused extends Error {}
+class HostRefused extends Error {
+  constructor(readonly host: string) {
+    super(`${host} refused`);
+  }
+}
 class OutOfBudget extends Error {}
 
 interface GitCaps {
@@ -499,14 +515,19 @@ type Send = (url: string, init: RequestInit) => Promise<{ res: Response; url: st
 const INFO_REFS = '/info/refs?service=git-upload-pack';
 const ADVERTISEMENT = 'application/x-git-upload-pack-advertisement';
 
-async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>): Promise<ReachStatus> {
+async function checkGit(
+  row: ReachTodo,
+  send: Send,
+  caps: Map<string, RepoCaps>,
+  refused: ReadonlySet<string>,
+): Promise<ReachStatus> {
   if (isGithubUrl(row.repo) || !FULL_SHA.test(row.ref) || !row.repo.startsWith('https://'))
     return 'unsupported';
   const repo = row.repo.replace(/\/+$/, '');
   let info = caps.get(repo);
   if (info === undefined) {
     const { res, url } = await send(`${repo}${INFO_REFS}`, { method: 'GET' });
-    refusedCheck(res);
+    refusedCheck(res, url);
     // The fetch goes where info/refs was served from (a moved repo, a canonical `.git` address).
     const base = url.endsWith(INFO_REFS) ? url.slice(0, -INFO_REFS.length) : repo;
     if (res.status !== 200) {
@@ -531,6 +552,8 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>)
   if (info.tips.has(row.ref)) return 'exists';
   const cap = info.caps;
   if (cap === null || !cap.shallow || !cap.filter) return 'unsupported';
+  // info/refs (cached) was served by a host that has since refused this tick.
+  if (refused.has(new URL(info.base).hostname)) throw new HostRefused(new URL(info.base).hostname);
   const body =
     pkt('command=fetch\n') +
     (cap.objectFormat ? pkt(`object-format=${cap.objectFormat}\n`) : '') +
@@ -541,7 +564,7 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>)
     pkt(`want ${row.ref}\n`) +
     pkt('done\n') +
     '0000';
-  const { res } = await send(`${info.base}/git-upload-pack`, {
+  const { res, url } = await send(`${info.base}/git-upload-pack`, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-git-upload-pack-request',
@@ -549,7 +572,7 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>)
     },
     body,
   });
-  refusedCheck(res);
+  refusedCheck(res, url);
   const lines = pktLines(await readUntilPackfile(res));
   if (lines.some((l) => /not our ref/i.test(l))) return 'missing';
   if (res.status === 200 && lines.includes('packfile')) return 'exists';
@@ -559,10 +582,10 @@ async function checkGit(row: ReachTodo, send: Send, caps: Map<string, RepoCaps>)
 /** Statuses after which a host gets no more requests this tick (the row is tried again after REACH_RETRY_MS). */
 const REFUSING = new Set([403, 418, 429]);
 
-function refusedCheck(res: Response): void {
+function refusedCheck(res: Response, url: string): void {
   if (REFUSING.has(res.status)) {
     res.body?.cancel().catch(() => {});
-    throw new HostRefused(String(res.status));
+    throw new HostRefused(new URL(url).hostname);
   }
 }
 
@@ -706,11 +729,21 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
                 // The index's own conditions, so this finds the rows through fix_commits_reach_todo instead of
                 // scanning the table, and touches only the advisory silver rows the job is for.
                 `UPDATE fix_commits SET reachable = ?3, reach_status = ?4, reach_method = ?5, reach_checked_at = ?6,
-                   reach_attempts = reach_attempts + (CASE WHEN ?4 = 'error' THEN 1 ELSE 0 END)
+                   reach_attempts = CASE WHEN ?7 = 1 THEN MAX(reach_attempts, ?8)
+                     ELSE reach_attempts + (CASE WHEN ?4 = 'error' THEN 1 ELSE 0 END) END
                  WHERE origin = 'advisory' AND grade = 'silver' AND (reach_checked_at IS NULL OR reach_status = 'error')
                    AND repo = ?1 AND ref = ?2`,
               )
-              .bind(r.repo, r.ref, REACHABLE_OF[r.status], r.status, r.method, at),
+              .bind(
+                r.repo,
+                r.ref,
+                REACHABLE_OF[r.status],
+                r.status,
+                r.method,
+                at,
+                r.final ? 1 : 0,
+                REACH_MAX_ATTEMPTS,
+              ),
           ),
         );
         for (const o of out) changed += o.meta.changes ?? 0;

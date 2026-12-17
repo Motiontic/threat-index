@@ -149,7 +149,7 @@ describe('fix-reach over D1', () => {
     expect((await rows())[0]).toMatchObject({ reachable: 1, reach_status: 'default_branch' });
   });
 
-  it('a 403 stops the host in ti_control for every Worker', async () => {
+  it('a 403 stops the host in ti_control for every Worker, and its row is not asked again', async () => {
     await seed({ ref: sha('a') });
     await seed({ vuln_key: 'CVE-2026-2', ref: sha('b') });
     const store = d1ReachStore(E.DB_ADVISORIES, E.DB_CONTROL);
@@ -159,7 +159,17 @@ describe('fix-reach over D1', () => {
     expect(
       await E.DB_CONTROL.prepare('SELECT host FROM github_host_stop').all<{ host: string }>(),
     ).toMatchObject({ results: [{ host: 'api.github.com' }] });
-    expect((await rows()).map((r) => r.reach_status)).toEqual([null, null]);
+    // The row that got the 403 is never asked again (a 403 stops every GitHub source until midnight); the other waits.
+    expect(
+      (
+        await E.DB_ADVISORIES.prepare(
+          'SELECT reach_status, reach_attempts FROM fix_commits ORDER BY vuln_key',
+        ).all()
+      ).results,
+    ).toEqual([
+      { reach_status: 'error', reach_attempts: REACH_MAX_ATTEMPTS },
+      { reach_status: null, reach_attempts: 0 },
+    ]);
   });
 
   it('a failed check comes back after the retry delay; a paused job does nothing', async () => {
