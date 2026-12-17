@@ -1,0 +1,27 @@
+{
+ "sample": "sample-advgold.json (seed 20261218, n=60, simple random over 7,986 advisory gold rows minus the 5 already in ../gold/sample-gold.json)",
+ "judge1": "operator (judge1-verdicts.tsv)",
+ "judge2": "fresh-context agent that saw only packets/ (judge2-verdicts.tsv)",
+ "judge1_counts": {"Y": 56, "P": 1, "N": 2, "U": 1},
+ "judge2_counts": {"Y": 56, "P": 1, "N": 2, "U": 1},
+ "agreement": "60/60",
+ "disagreements": [],
+ "not_Y": {
+  "12": "P: Mattermost CVE-2025-4573; the commit carries LDAP test data, CI and i18n only, the validation code is not in it",
+  "28": "U: CVE-2023-48795 in connectbot/sshlib; the SHA is not reachable in that repo (git fetch: not our ref)",
+  "37": "N: Strawberry CVE-2026-45739; the commit adds GraphiQL URL sharing, i.e. introduces the bug",
+  "45": "N: CVE-2021-39216; the commit fixes GHSA-4873-36h9-wv49 (CVE-2021-39218 by its title); the CVE-2021-39216 advisory GHSA-v4cp-h94r-m7xf names commit 10199873 (api.osv.dev, 2026-12-17). OSV lists every CVE of that release as an alias of every advisory"
+ },
+ "advisory_strict_precision": "56/59 (U excluded)",
+ "advisory_precision": 0.9492,
+ "advisory_wilson95": [0.8608, 0.9826],
+ "advisory_pooled_with_gold_sample": {"k": 61, "n": 64, "precision": 0.9531, "wilson95": [0.871, 0.9839]},
+ "kernel_cna_git": {"gold_sample": "55/55", "wilson95": [0.9347, 1.0], "pooled_with_earlier_100_of_100": "155/155", "pooled_wilson95": [0.9758, 1.0]},
+ "weights": {"cna_git": 112225, "advisory": 7986, "w_cna_git": 0.9336, "w_advisory": 0.0664},
+ "gold_weighted": {
+  "from_55_55_and_56_59": {"point": 0.9966, "bound_weighted_interval": [0.9298, 0.9988]},
+  "from_155_155_and_61_64": {"point": 0.9969, "bound_weighted_interval": [0.9688, 0.9989]}
+ },
+ "bound_weighted_interval_note": "each stratum's Wilson bounds weighted by stratum size; conservative, not a joint interval",
+ "advisory_meets_95": false
+}

@@ -1,0 +1,61 @@
+idx	verdict	reason
+0	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+1	Y	commit does what the description names (read subject, message and diff)
+2	Y	commit does what the description names (read subject, message and diff)
+3	Y	commit does what the description names (read subject, message and diff)
+4	Y	commit does what the description names (read subject, message and diff)
+5	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+6	Y	commit does what the description names (read subject, message and diff)
+7	Y	commit does what the description names (read subject, message and diff)
+8	Y	commit does what the description names (read subject, message and diff)
+9	Y	commit does what the description names (read subject, message and diff)
+10	Y	commit does what the description names (read subject, message and diff)
+11	Y	commit does what the description names (read subject, message and diff)
+12	P	commit adds LDAP test data, CI and i18n strings only; the attribute validation code named in the subject is not in this diff
+13	Y	commit does what the description names (read subject, message and diff)
+14	Y	commit does what the description names (read subject, message and diff)
+15	Y	commit does what the description names (read subject, message and diff)
+16	Y	commit does what the description names (read subject, message and diff)
+17	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+18	Y	commit does what the description names (read subject, message and diff)
+19	Y	commit does what the description names (read subject, message and diff)
+20	Y	commit does what the description names (read subject, message and diff)
+21	Y	commit does what the description names (read subject, message and diff)
+22	Y	commit does what the description names (read subject, message and diff)
+23	Y	bundled hardening; spider_tools _host_is_blocked now resolves via getaddrinfo and fails closed, the CVE fix
+24	Y	commit does what the description names (read subject, message and diff)
+25	Y	commit does what the description names (read subject, message and diff)
+26	Y	commit does what the description names (read subject, message and diff)
+27	Y	commit does what the description names (read subject, message and diff)
+28	U	commit not reachable in connectbot/sshlib (fetch: not our ref); cannot read it
+29	Y	commit does what the description names (read subject, message and diff)
+30	Y	commit does what the description names (read subject, message and diff)
+31	Y	commit does what the description names (read subject, message and diff)
+32	Y	commit does what the description names (read subject, message and diff)
+33	Y	commit does what the description names (read subject, message and diff)
+34	Y	commit does what the description names (read subject, message and diff)
+35	Y	commit does what the description names (read subject, message and diff)
+36	Y	the named patch 46fc5d8e (ctc_loss targets check) but the stored repo is a personal PyTorch fork, not pytorch/pytorch
+37	N	commit adds GraphiQL URL sharing incl. headers in the query string: it introduces the bug the CVE describes
+38	Y	commit does what the description names (read subject, message and diff)
+39	Y	commit does what the description names (read subject, message and diff)
+40	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+41	Y	commit does what the description names (read subject, message and diff)
+42	Y	commit does what the description names (read subject, message and diff)
+43	Y	commit does what the description names (read subject, message and diff)
+44	Y	bundled JOSE/scope fix; implicit.py now checks request.scope, the CVE fix
+45	N	fixes GHSA-4873-36h9-wv49 (externref GC safepoints, CVE-2021-39218 by its title); the CVE-2021-39216 advisory GHSA-v4cp-h94r-m7xf names 10199873 (checked on api.osv.dev)
+46	Y	commit does what the description names (read subject, message and diff)
+47	Y	commit does what the description names (read subject, message and diff)
+48	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+49	Y	release-48 security bundle; includes the aarch64 br_table jump-table fix
+50	Y	commit does what the description names (read subject, message and diff)
+51	Y	commit does what the description names (read subject, message and diff)
+52	Y	commit does what the description names (read subject, message and diff)
+53	Y	commit does what the description names (read subject, message and diff)
+54	Y	commit does what the description names (read subject, message and diff)
+55	Y	commit does what the description names (read subject, message and diff); backport/cherry-pick
+56	Y	commit does what the description names (read subject, message and diff)
+57	Y	commit does what the description names (read subject, message and diff)
+58	Y	commit does what the description names (read subject, message and diff)
+59	Y	commit does what the description names (read subject, message and diff)
