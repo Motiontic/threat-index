@@ -51,7 +51,9 @@ export function namesSecondaryRateLimit(body: string | undefined): boolean {
 }
 
 /** Any rate limit named in a body: the primary one ("API rate limit exceeded") as well as the secondary one. */
-const ANY_RATE_LIMIT = /rate limit|abuse detection/i;
+// Wordings seen or documented for GitHub limits, including the failed-login lockout ("Maximum number of login
+// attempts exceeded"), which refuses the whole token: when in doubt, a 403 stops the host.
+const ANY_RATE_LIMIT = /rate[ -]?limit|abuse detection|too many requests|login attempts/i;
 
 /**
  * True when a 403 is GitHub limiting the rate, not refusing the one resource: X-RateLimit-Remaining `0`, any

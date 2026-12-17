@@ -116,6 +116,7 @@ row's vuln is that CVE (or the record itself). The record's title and text descr
 | 403 + `Retry-After`                                    | host stopped to midnight (or later) | same                                         |
 | 403, body names a secondary limit or abuse detection   | host stopped to midnight            | same                                         |
 | 403, body "API rate limit exceeded"                    | host stopped to midnight            | same (now named, not only by status)         |
+| 403, body "login attempts" (lockout of the token)      | host stopped to midnight            | same                                         |
 | 403 blocked / DMCA / private / SSO, no rate-limit sign | host stopped to midnight            | **that request fails (`http` 403); no stop** |
 | any status with low remaining (< 20% of limit)         | every host stopped to the reset     | same                                         |
 
@@ -123,11 +124,14 @@ How fix-reach uses this:
 
 - A repo 403 used to end the tick, after the guard had stopped GitHub for the day. Now it closes every commit of
   that repo (final `error`, never asked again) and goes on with the next repo.
+- A repo is closed only once a later answer shows the token still works, or at the end of the tick.
+- Three 403s in a row, about different repos with nothing else between, look like the token or account being
+  refused (a suspended account, an edge block). Then nothing is closed and the job pauses, as it does on a 401.
 - A 429 or a rate-limit 403 still ends the tick and leaves the row for later.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,220 tests passed and 3 skipped.
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,221 tests passed and 3 skipped.
 - New and changed tests:
   - `packages/core/src/github-budget.test.ts`: every 403 kind through `isRateLimit403`, `githubStopFor` and
     `recordGithubResponse` on the fake D1.
@@ -156,6 +160,29 @@ How fix-reach uses this:
     - `apps/collector/test/fix-reach.workers.test.ts`, on D1: a repo 403 closes the repo with no stop row while
       the next repo is checked, and a rate-limit 403 writes the stop rows `*` and `api.github.com` and the rows
       wait.
+
+## Review
+
+A fresh-context reviewer read the diff, SPEC and PROOF, and ran the pure unit tests (70 passed).
+
+- **Important, fixed.** A 403 that refuses the whole token or account (a suspended account, the "Maximum number of
+  login attempts exceeded" lockout, an edge block) would have been read as one repo's 403. fix-reach would then
+  close up to 150 repos a tick for good, while still sending requests GitHub refuses.
+  - The guard now also counts "login attempts", "rate-limit", "ratelimit" and "too many requests" in a 403 body as
+    a rate limit.
+  - fix-reach holds a closed repo until a later answer shows the token still works.
+  - After `REACH_FORBIDDEN_STREAK` (3) 403s in a row it closes nothing and pauses.
+  - New tests cover this in core and fix-reach.
+- **Nit, fixed.** Comments in `errors.ts`, `types.ts` and `step.ts` still said any 403 stops a host.
+- **Nit, closed as intended.** In a dry run against a round-1 state, `counts.pass` shows the new round's `hot`. The
+  dry run counts the walk that the next real run would do, so that is the right pass to show. A dry run writes no
+  state.
+- **Checked and fine:**
+  - In `http.ts`, a non-rate-limit 403 reaches the generic `http` error. Redirect, credential, non-GitHub and 503
+    paths are unchanged.
+  - The `forbidden` set and the `wholeRepo` UPDATE are right.
+  - Rounds: a state with no `round` is read as round 1, the round restarts the walk only once, `writesToday` is
+    kept, and only NULL rows are sent again.
 
 ## Risk
 

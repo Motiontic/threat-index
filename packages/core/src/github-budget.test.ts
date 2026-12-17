@@ -228,6 +228,12 @@ describe('reserveGithub', () => {
       ['secondary limit body', h({ 'x-ratelimit-remaining': '4000' }), SECONDARY],
       ['abuse detection body', h(), '{"message":"You have triggered an abuse detection mechanism."}'],
       ['primary limit body', h(), PRIMARY],
+      ['hyphenated', h(), '{"message":"rate-limit hit"}'],
+      [
+        'login lockout',
+        h(),
+        '{"message":"Maximum number of login attempts exceeded. Please try again later."}',
+      ],
     ];
     for (const [kind, headers, body] of rateLimit) {
       expect(isRateLimit403(headers, body), kind).toBe(true);

@@ -11,7 +11,7 @@ export type PatternErrorCode =
   | 'format'
   | 'not-configured'
   | 'request-budget'
-  // A GitHub request refused by the guard, or a GitHub 403/429 that set a stop. Never retried: the source
+  // A GitHub request refused by the guard, or a GitHub 429 / rate-limit 403 that set a stop. Never retried: the source
   // resumes on its next cadence (packages/core/src/github-budget.ts).
   | 'github-budget'
   | 'runtime';

@@ -16,7 +16,8 @@
  *   - The total is capped at REACH_GITHUB_TOTAL_CAP GitHub requests (the owner's approval, about 8,000), kept in
  *     ti_control.fix_reach_spend, which can also pause the job. A 401 (a bad token) pauses it, so a broken token
  *     cannot use up the budget. A 403 that is not a rate limit (a blocked, DMCA'd or private repo, SSO) closes every
- *     commit of that repo and the tick goes on (see RepoForbidden); any other unexpected 4xx is that row's `error`.
+ *     commit of that repo and the tick goes on (see RepoForbidden), once a later answer shows the token still works;
+ *     REACH_FORBIDDEN_STREAK such 403s in a row pause the job instead. Any other unexpected 4xx is that row's `error`.
  *
  * How one commit is checked:
  *   - github.com: `GET /repos/{o}/{r}/compare/HEAD...{sha}?per_page=1`, of which only `status` is used; at most
@@ -62,6 +63,8 @@ const COMPARE_MAX_BYTES = 256 * 1024;
 export const REACH_TICK_MS = 8 * 60_000;
 /** A commit whose check failed this many times is not tried again (it stays `error`, reachable NULL). */
 export const REACH_MAX_ATTEMPTS = 3;
+/** This many 403s in a row, about different repos with no other answer between, pause the job (token refused). */
+export const REACH_FORBIDDEN_STREAK = 3;
 /** GitHub answers that mean the repo cannot be read at all: empty (409), gone (410), blocked (451). */
 const REPO_GONE = new Set([409, 410, 451]);
 const GIT_MAX_BYTES = 64 * 1024;
@@ -263,6 +266,16 @@ async function githubPart(
   const gh = new GithubChecker(deps, counted);
   // Repos closed this tick after a 403: their other rows are closed with them (wholeRepo), so they are not asked.
   const forbidden = new Set<string>();
+  // A 403 about one repo closes the repo, but only once GitHub has answered normally after it, or at the end of the
+  // tick: a run of REACH_FORBIDDEN_STREAK 403s with nothing else between is the token or account being refused
+  // (suspended, locked out, an edge block), not repos, so nothing is closed and the job pauses (review, PR #91).
+  let held: ReachTodo[] = [];
+  let streak = 0;
+  const closeHeld = async () => {
+    for (const r of held)
+      await done({ ...r, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
+    held = [];
+  };
   for (const row of rows) {
     if (forbidden.has(row.repo)) continue;
     if (budget <= 0) {
@@ -275,15 +288,26 @@ async function githubPart(
     }
     try {
       const status = await gh.check(row);
+      streak = 0;
+      await closeHeld();
       await done({ ...row, status, method: 'github-compare' });
     } catch (err) {
       if (err instanceof RepoForbidden) {
         forbidden.add(row.repo);
-        await done({ ...row, status: 'error', method: 'github-compare', final: true, wholeRepo: true });
+        held.push(row);
+        if (++streak >= REACH_FORBIDDEN_STREAK) {
+          held = [];
+          summary.githubStopped = `${streak} repos answered 403 in a row: the token looks refused`;
+          await store.pause(deps.now());
+          deps.log('fix-reach: GitHub answered 403 for several repos in a row; job paused', { streak });
+          return;
+        }
         continue;
       }
       if (err instanceof GithubStopped) {
-        // A 429 or rate-limit 403 (or a refused reservation) leaves the row for later.
+        // A 429 or rate-limit 403 (or a refused reservation) leaves the row for later, and the repos held after a 403
+        // too: nothing after them showed that the token still works.
+        held = [];
         summary.githubStopped = shareUsed ? 'tick share used' : err.message;
         if (err.badToken) {
           await store.pause(deps.now());
@@ -294,6 +318,8 @@ async function githubPart(
       throw err;
     }
   }
+  // Fewer than REACH_FORBIDDEN_STREAK in a row: those repos refused this token on their own.
+  await closeHeld();
 }
 
 /** Patterns error codes after which the row is marked `error` (tried again later) rather than ending the tick. */
