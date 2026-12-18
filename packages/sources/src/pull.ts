@@ -39,6 +39,12 @@ export interface PullConfig {
     maxWindowDays?: number;
     lookbackDays?: number;
     auth?: { header: string; credential: CredentialName };
+    /**
+     * A bulk file for the first load, when the API is too slow to page from the start (CPE dictionary: 1.9 M names).
+     * With no cursor the pattern hands this URL to the `first-load` job instead of the API URL, and the cursor starts
+     * a day back, so changes made after the file was built are read again. Wins over `lookbackDays`.
+     */
+    firstLoad?: { url: string };
   };
   fingerprint?: {
     url: string;

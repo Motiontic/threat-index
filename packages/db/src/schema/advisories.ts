@@ -4,7 +4,7 @@ import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm
 /**
  * ti_advisories: every source record; doubles as the alias map (any ID -> vuln_key)
  * Mirrors migrations/advisories/0001_init.sql, 0002_package_data.sql, 0003_affected_by_name.sql,
- * 0004_package_malicious.sql, 0005_tools.sql, 0006_fix_commits.sql and 0007_fix_origin.sql. The SQL is the source of truth; every table there is
+ * 0004_package_malicious.sql, 0005_tools.sql, 0006_fix_commits.sql, 0007_fix_origin.sql, 0008_fix_reach.sql and 0009_cpe_products.sql. The SQL is the source of truth; every table there is
  * WITHOUT ROWID except tool_vulns (see ROWID_TABLES in table-info.ts), and CHECK constraints are not modelled. A Workers test compares these columns to
  * PRAGMA table_info.
  */
@@ -186,3 +186,14 @@ export const fixCommits = sqliteTable(
     // commits not yet checked, so the meter (one unit per declared index on every write) would overcount it.
   ],
 );
+
+/** migrations/advisories/0009_cpe_products.sql: one row per vendor product in NVD's CPE dictionary. */
+export const cpeProducts = sqliteTable('cpe_products', {
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  vendor: text('vendor').notNull(),
+  product: text('product').notNull(),
+  renamedTo: text('renamed_to'),
+  modified: text('modified').notNull(),
+  fetchedAt: text('fetched_at').notNull(),
+});

@@ -27,4 +27,6 @@ export const INBOX_TABLES: ReadonlySet<string> = new Set([
   'tool_names',
   'tool_vulns',
   'tool_terms',
+  // The CPE dictionary's first load is an E2B job (tar-json), so its rows arrive through the inbox.
+  'cpe_products',
 ]);

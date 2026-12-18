@@ -3,6 +3,7 @@ import type { InboxRow } from '@ti/core/inbox';
 import { vulnDocKey } from '@ti/core/r2-keys';
 import type {
   AdvisoryRecord,
+  CpeProductRecord,
   IncidentRecord,
   NoticeRecord,
   ParsedRecord,
@@ -22,6 +23,7 @@ import { FIX_SOURCES, fixRefRows, fixRefWrites } from './fixes';
 import { candidateIds, type HubRecord, resolveHubs } from './hubs';
 import { recordKind } from './kinds';
 import { advisoryRow, aliasRow } from './map/advisory';
+import { cpeProductRows } from './map/cpe-product';
 import { incidentRow } from './map/incident';
 import { applySignal, signalRow } from './map/signal';
 import { techniqueRow } from './map/technique';
@@ -108,9 +110,13 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
   const incidents: Item<IncidentRecord>[] = [];
   const techniques: Item<TechniqueRecord>[] = [];
   const vulnrichment: VulnrichmentRecord[] = [];
+  const cpeProducts: CpeProductRecord[] = [];
   records.forEach((rec, idx) => {
     const kind = kinds[idx];
-    if (kind === 'vulnrichment') {
+    if (kind === 'cpe-product') {
+      // Every product, no hub. Bad keys, names and dates are dropped in `cpeProductRows`.
+      cpeProducts.push(rec as CpeProductRecord);
+    } else if (kind === 'vulnrichment') {
       // Hot or cold: one row per CVE, no hub. Bad keys and dates are dropped in `vulnrichmentRows`.
       vulnrichment.push(rec as VulnrichmentRecord);
     } else if (kind === 'notice') {
@@ -408,6 +414,7 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
   const newAdvisories = packageRows.filter((r) => r.table === 'changes').length;
 
   const adpRows = vulnrichmentRows(vulnrichment, at);
+  const productRows = cpeProductRows(cpeProducts, at);
 
   // No `push(...xs)`: a spread passes every element as an argument, and over ~110,000 of them V8 throws
   // "Maximum call stack size exceeded". A 5,000-record Ubuntu batch in the E2B job gives ~275,000 rows.
@@ -420,6 +427,7 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
     if (table === 'vulns') append(vulnDeletes);
     append(buckets[table].sort((a, b) => a.idx - b.idx).map((b) => b.row)); // stable
     if (table === 'vulns') append(adpRows);
+    if (table === 'advisories') append(productRows);
   }
   return { rows, docs: [...docHubs].sort(), skipped, ...(newAdvisories > 0 ? { newAdvisories } : {}) };
 }

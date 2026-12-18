@@ -188,6 +188,7 @@ export const WRITE_ORDER: readonly string[] = [
   'tool_names',
   'tool_vulns',
   'tool_terms',
+  'cpe_products',
 ];
 
 /** The order a call's databases are written in. */

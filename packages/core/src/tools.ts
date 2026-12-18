@@ -142,7 +142,7 @@ export function productKey(vendor: string, product: string): string | null {
 // --- CPE names -----------------------------------------------------------------------------------
 
 /** Splits a CPE 2.3 formatted string on unescaped colons and unescapes each field. Null when malformed. */
-function cpeFields(cpe: string): string[] | null {
+export function cpeFields(cpe: string): string[] | null {
   if (typeof cpe !== 'string' || cpe.length > 1024) return null;
   const fields: string[] = [];
   let cur = '';

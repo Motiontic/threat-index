@@ -198,10 +198,27 @@ export interface VulnrichmentRecord {
   cwe: string[];
 }
 
+/**
+ * One vendor product from NVD's CPE dictionary, folded from its CPE names: one `cpe_products` row (ti_advisories)
+ * per `cpe:<part>:<vendor>:<product>` name key, hot or cold. The product-data change reads it for display names
+ * and renames.
+ */
+export interface CpeProductRecord {
+  source: string; // 'cpe-dictionary'
+  cpeKey: string; // `cpeNameKey` of the CPE name: 'cpe:a:apache:log4j'
+  name: string; // the product's English title with the version removed, at most 120 characters
+  vendor: string; // the CPE vendor field, unescaped, as NVD wrote it
+  product: string; // the CPE product field, unescaped, as NVD wrote it
+  /** `cpeNameKey` of the name NIST deprecated this one for, only when that is another product. */
+  renamedTo?: string;
+  modified: string; // ISO; the CPE name's lastModified
+}
+
 /** Anything a parser can emit. Each record names the source it came from. */
 export type ParsedRecord =
   | VulnRecord
   | VulnrichmentRecord
+  | CpeProductRecord
   | AdvisoryRecord
   | SignalRecord
   | NoticeRecord

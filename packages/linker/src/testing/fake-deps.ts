@@ -3,6 +3,7 @@ import type { SignalRecord } from '@ti/core/types';
 import { AFFECTED_COLUMNS, AFFECTED_KEY, PACKAGE_ADVISORY_COLUMNS } from '../affected';
 import { FIX_REF_COLUMNS, FIX_REF_KEY } from '../fixes';
 import type { LinkDeps } from '../link';
+import { CPE_PRODUCT_COLUMNS, CPE_PRODUCT_KEY } from '../map/cpe-product';
 import { VULNRICHMENT_COLUMNS, VULNRICHMENT_KEY } from '../map/vulnrichment';
 import { COLUMNS, type LinkTable, PRIMARY_KEYS, pkOf, type Row } from '../tables';
 
@@ -21,21 +22,27 @@ const REQUIRED: Record<LinkTable, readonly string[]> = {
 
 export const NOW = new Date('2026-03-01T12:00:00.000Z');
 
-export type PackageTable = 'package_advisories' | 'affected' | 'fix_refs' | 'vulnrichment';
+export type PackageTable = 'package_advisories' | 'affected' | 'fix_refs' | 'vulnrichment' | 'cpe_products';
 const PKG_KEYS: Record<PackageTable, readonly string[]> = {
   package_advisories: ['source', 'source_id'],
   affected: AFFECTED_KEY,
   fix_refs: FIX_REF_KEY,
   vulnrichment: VULNRICHMENT_KEY,
+  cpe_products: CPE_PRODUCT_KEY,
 };
 const PKG_COLUMNS: Record<PackageTable, readonly string[]> = {
   package_advisories: PACKAGE_ADVISORY_COLUMNS,
   affected: AFFECTED_COLUMNS,
   fix_refs: FIX_REF_COLUMNS,
   vulnrichment: VULNRICHMENT_COLUMNS,
+  cpe_products: CPE_PRODUCT_COLUMNS,
 };
 const isPkg = (t: string): t is PackageTable =>
-  t === 'package_advisories' || t === 'affected' || t === 'fix_refs' || t === 'vulnrichment';
+  t === 'package_advisories' ||
+  t === 'affected' ||
+  t === 'fix_refs' ||
+  t === 'vulnrichment' ||
+  t === 'cpe_products';
 const pkKey = (t: PackageTable, row: Row) => JSON.stringify(PKG_KEYS[t].map((c) => row[c]));
 
 export interface Fake {
@@ -60,6 +67,7 @@ export function makeFake(): Fake {
     affected: new Map(),
     fix_refs: new Map(),
     vulnrichment: new Map(),
+    cpe_products: new Map(),
   };
   const reads: Fake['reads'] = [];
   const coldCalls: string[] = [];

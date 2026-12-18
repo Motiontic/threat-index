@@ -117,7 +117,9 @@ describe('heavyUrl: a {version} in pull.heavy.url', () => {
     expect(heavyUrl('https://x.test/d/{version}/export', { kind: 'version', value: 'Ab_1-2.3' })).toBe(
       'https://x.test/d/Ab_1-2.3/export',
     );
-    expect(heavyUrl('https://x.test/file.zip', { kind: 'etag', value: '"e"' })).toBe('https://x.test/file.zip');
+    expect(heavyUrl('https://x.test/file.zip', { kind: 'etag', value: '"e"' })).toBe(
+      'https://x.test/file.zip',
+    );
   });
 
   it('refuses a version with URL characters, and a placeholder with no version block', () => {

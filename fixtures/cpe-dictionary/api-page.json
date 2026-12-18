@@ -1,0 +1,115 @@
+{
+ "resultsPerPage": 3,
+ "startIndex": 0,
+ "totalResults": 1388,
+ "format": "NVD_CPE",
+ "version": "2.0",
+ "timestamp": "2026-12-18T08:48:18.331",
+ "products": [
+  {
+   "cpe": {
+    "deprecated": true,
+    "cpeName": "cpe:2.3:a:microsoft:.net_sdk:10.0.100:*:*:*:*:*:*:*",
+    "cpeNameId": "820588DD-64C6-4ACB-BDFC-48CA17613009",
+    "lastModified": "2026-12-16T19:40:12.130",
+    "created": "2026-10-15T14:52:47.763",
+    "titles": [
+     {
+      "title": "Microsoft .NET SDK 10.0.100",
+      "lang": "en"
+     }
+    ],
+    "refs": [
+     {
+      "ref": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-58649",
+      "type": "Advisory"
+     },
+     {
+      "ref": "https://dotnet.microsoft.com/en-us/download/dotnet/10.0",
+      "type": "Version"
+     },
+     {
+      "ref": "https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.0/10.0.0.md?WT.mc_id=dotnet-35129-website",
+      "type": "Version"
+     }
+    ],
+    "deprecatedBy": [
+     {
+      "cpeName": "cpe:2.3:a:microsoft:.net_sdk:10.0.100:-:*:*:*:*:*:*",
+      "cpeNameId": "FCE3DCD5-7FF9-4534-A754-76A90988039E"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": true,
+    "cpeName": "cpe:2.3:a:microsoft:.net_sdk:8.0.100:*:*:*:*:*:*:*",
+    "cpeNameId": "9BD987AD-7FA6-4678-A2E2-EB947E65506D",
+    "lastModified": "2026-12-16T20:02:01.850",
+    "created": "2026-10-15T14:52:47.763",
+    "titles": [
+     {
+      "title": "Microsoft .NET SDK 8.0.100",
+      "lang": "en"
+     }
+    ],
+    "refs": [
+     {
+      "ref": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-58649",
+      "type": "Advisory"
+     },
+     {
+      "ref": "https://dotnet.microsoft.com/en-us/download/dotnet/8.0",
+      "type": "Version"
+     },
+     {
+      "ref": "https://github.com/dotnet/core/blob/main/release-notes/8.0/8.0.0/8.0.0.md?WT.mc_id=dotnet-35129-website",
+      "type": "Version"
+     }
+    ],
+    "deprecatedBy": [
+     {
+      "cpeName": "cpe:2.3:a:microsoft:.net_sdk:8.0.100:-:*:*:*:*:*:*",
+      "cpeNameId": "2F67A002-2740-4125-B2D1-A271249548ED"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": true,
+    "cpeName": "cpe:2.3:a:microsoft:.net_sdk:9.0.100:*:*:*:*:*:*:*",
+    "cpeNameId": "0523E508-509F-42F9-86E6-2C29B9DC3FC3",
+    "lastModified": "2026-12-16T19:57:49.523",
+    "created": "2026-10-15T14:52:47.763",
+    "titles": [
+     {
+      "title": "Microsoft .NET SDK 9.0.100",
+      "lang": "en"
+     }
+    ],
+    "refs": [
+     {
+      "ref": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-58649",
+      "type": "Advisory"
+     },
+     {
+      "ref": "https://dotnet.microsoft.com/en-us/download/dotnet/9.0",
+      "type": "Version"
+     },
+     {
+      "ref": "https://github.com/dotnet/core/blob/main/release-notes/9.0/9.0.0/9.0.0.md?WT.mc_id=dotnet-35129-website",
+      "type": "Version"
+     }
+    ],
+    "deprecatedBy": [
+     {
+      "cpeName": "cpe:2.3:a:microsoft:.net_sdk:9.0.100:-:*:*:*:*:*:*",
+      "cpeNameId": "E2D3B235-C1B1-45ED-8D78-E02BC04D3E5C"
+     }
+    ]
+   }
+  }
+ ]
+}

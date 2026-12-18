@@ -165,7 +165,7 @@ export function sandboxLinkDeps(ctx: JobContext, now: () => Date) {
   return { deps, merge, prime };
 }
 
-export type InputShape = 'file' | 'changelist' | 'change-item' | 'archive' | 'git-file';
+export type InputShape = 'file' | 'changelist' | 'change-item' | 'archive' | 'git-file' | 'tar-json';
 export type LoadMode = 'first-load' | 'update';
 
 /** Data files only, as in the git pattern (`packages/patterns/src/git.ts`). */
@@ -178,6 +178,14 @@ const PROGRESS_EVERY = 10_000;
 
 /** The most a git archive may take on disk. */
 const ARCHIVE_DOWNLOAD_BYTES = 4 * 1024 ** 3;
+/**
+ * `tar-json` limits. The CPE feed (18 Dec 2026) is 86 MB gzip, 925 MB unpacked, 14 JSON chunks of about 52 MB; the
+ * caps leave room to grow and stop a runaway file. Each chunk is parsed whole, so one chunk must fit in the heap.
+ */
+export const TAR_JSON_DOWNLOAD_BYTES = 512 * 1024 ** 2;
+export const TAR_JSON_MAX_ENTRY_BYTES = 128 * 1024 ** 2;
+export const TAR_JSON_MAX_TOTAL_BYTES = 4 * 1024 ** 3;
+export const TAR_JSON_MAX_ENTRIES = 200;
 
 /** The archive caps for a source: its own values, kept within the hard ceilings. */
 export function archiveLimits(git: { maxFiles?: number; maxBytes?: number }) {
@@ -205,6 +213,13 @@ export function inputShape(source: SourceConfig, url: string): InputShape {
       return 'archive';
     return 'git-file';
   }
+  // A bulk feed of JSON documents (the `since` pattern's `firstLoad.url`): each `.json` entry is one document.
+  if (
+    source.pattern === 'since' &&
+    url === source.pull?.since?.firstLoad?.url &&
+    /\.tar\.gz$/.test(new URL(url).pathname)
+  )
+    return 'tar-json';
   return 'file';
 }
 
@@ -455,6 +470,36 @@ export async function runLoad(
           oversize = 1;
           oversizeRefs = [target[1]];
         }
+      } else if (shape === 'tar-json') {
+        let kept = 0;
+        let filtered = 0;
+        const tar = await withScratch(job.id, async (dir) => {
+          const file = join(dir, 'feed.tar.gz');
+          const t0 = Date.now();
+          const got = await download(url, file, { ...net, gunzip: false, maxBytes: TAR_JSON_DOWNLOAD_BYTES });
+          ctx.log('feed downloaded', { bytes: got.bytes, durationMs: Date.now() - t0 });
+          return readTarGz(
+            createReadStream(file),
+            async (entry) => {
+              if (!/\.json$/i.test(entry.path)) {
+                filtered++;
+                return;
+              }
+              if (++kept > TAR_JSON_MAX_ENTRIES) throw new Error('feed has too many JSON files');
+              docs.feed(JSON.parse(await entry.text()) as unknown);
+              while (docs.pending() >= BATCH) await processBatch(docs.drain());
+              ctx.log('feed document parsed', { document: kept, bytes: entry.size });
+            },
+            { maxEntryBytes: TAR_JSON_MAX_ENTRY_BYTES, maxTotalBytes: TAR_JSON_MAX_TOTAL_BYTES },
+          );
+        });
+        // An entry over the size cap is skipped by the reader; a feed missing part of its data must not load.
+        if (tar.skipped > 0)
+          throw new Error(`feed: ${tar.skipped} entries skipped (over the size limit or not files)`);
+        if (kept === 0) throw new Error('feed: no JSON documents');
+        if (docs.stats().failed > 0)
+          throw new Error(`feed: ${docs.stats().failed} of ${kept} documents did not parse`);
+        ctx.log('feed read', { entries: tar.files, kept, filtered });
       } else if (shape === 'archive') {
         const git = source.pull?.git;
         if (!git) throw new Error(`source ${source.id} has no git config`);

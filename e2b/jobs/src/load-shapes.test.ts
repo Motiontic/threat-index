@@ -768,3 +768,68 @@ describe('package rows in sandbox loads', () => {
     expect(dropped?.rows).toBeGreaterThan(66_000);
   }, 60_000);
 });
+
+describe('tar-json first load (CPE dictionary feed)', () => {
+  const FEED = 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz';
+  const chunk = fixture('cpe-dictionary', 'feed-chunk.json');
+  const page = fixture('cpe-dictionary', 'api-page.json');
+  const serve = (bytes: Uint8Array) =>
+    (async (input: RequestInfo | URL) => {
+      if (String(input) !== FEED) throw new Error('unexpected fetch');
+      return new Response(bytes as BodyInit, { headers: { 'content-type': 'application/x-gzip' } });
+    }) as typeof fetch;
+
+  it('picks tar-json only for the since source’s firstLoad URL', () => {
+    const cpe = source('cpe-dictionary');
+    expect(inputShape(cpe, FEED)).toBe('tar-json');
+    expect(inputShape(cpe, 'https://nvd.nist.gov/feeds/json/cpe/2.0/other.tar.gz')).toBe('file');
+    expect(inputShape(source('nvd'), FEED)).toBe('file');
+  });
+
+  it('parses every JSON chunk and writes one cpe_products row per product', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    const bytes = gzipSync(
+      makeTar([
+        { path: 'nvdcpe-2.0-chunks/', type: '5' },
+        { path: 'nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-00001.json', data: chunk },
+        { path: 'nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-00002.json', data: page },
+        { path: 'nvdcpe-2.0-chunks/README.txt', data: 'not json' },
+      ]),
+    );
+    await firstLoad(job({ sourceId: 'cpe-dictionary', url: FEED }), ctx, { ...base, fetch: serve(bytes) });
+
+    expect(logs.find((l) => l.msg === 'feed read')?.extra).toEqual({ entries: 3, kept: 2, filtered: 1 });
+    expect(logs.find((l) => l.msg === 'documents parsed')?.extra).toMatchObject({ documents: 2, failed: 0 });
+    const rows = lines(api.store.get(inboxChunkKey(JOB_ID, 0))) as { table: string; row: { key: string } }[];
+    expect(rows.every((r) => r.table === 'cpe_products')).toBe(true);
+    expect(rows.map((r) => r.row.key).sort()).toEqual([
+      'cpe:a:3com:3cdaemon',
+      'cpe:a:apache:ofbiz',
+      'cpe:a:apache:open_for_business_project',
+      'cpe:a:microsoft:.net_sdk',
+      'cpe:h:3com:3crwe454g72',
+    ]);
+    expect(api.puts.at(-1)).toBe(inboxManifestKey(JOB_ID));
+  });
+
+  it('fails, writing no inbox, when a chunk does not parse or there is none', async () => {
+    for (const entries of [
+      [
+        { path: 'c/nvdcpe-2.0-chunk-00001.json', data: chunk },
+        { path: 'c/nvdcpe-2.0-chunk-00002.json', data: '{"x":1}' },
+      ],
+      [{ path: 'c/readme.txt', data: 'x' }],
+    ]) {
+      const api = fakeApi();
+      const { ctx } = fakeCtx(api);
+      await expect(
+        firstLoad(job({ sourceId: 'cpe-dictionary', url: FEED }), ctx, {
+          ...base,
+          fetch: serve(gzipSync(makeTar(entries))),
+        }),
+      ).rejects.toThrow(/feed: /);
+      expect(api.store.get(inboxManifestKey(JOB_ID))).toBeUndefined();
+    }
+  });
+});
