@@ -24,6 +24,12 @@ Steps 2 to 5 of dispatch task_47e1a62812e5. Spec: `SPEC.md`. Measurements:
   new-id ones were all rejected. Recommendation: do not load; an alias-only load is the option if GHSA aliases are
   wanted.
 
+**Also fixes a latent D1 limit in `/v1/breaches?q=`.** The list query bound every visible source id and then every
+`full` source id again: 3 + 49 + 47 = 99 parameters at 55 sources. A 56th source passes D1's limit of 100, and the
+query fails (Witness `world.workers.test.ts`, 2 tests). It now binds the short `link` list and uses
+`IN (visible) AND NOT IN (link)`, which is the same set as `full`, so it is about 55 parameters and grows by one per
+source.
+
 Nothing was deployed, and nothing was written to staging or production. Staging was read with
 `wrangler d1 execute … --remote` (SELECTs only), and GitHub with read-only REST calls. No local server or database
 was run.
@@ -33,6 +39,7 @@ was run.
 - `packages/linker/src/detect.ts`: `github-repo-advisories` joins `HOT_ADVISORY_SOURCES`, so its 2024+ advisories
   enter D1.
 - `packages/linker/src/fixes.ts`: `github-repo-advisories` joins `FIX_SOURCES`.
+- `apps/api/src/lib/world-breach.ts`: the public breach list query (same results, fewer bound parameters).
 - `packages/patterns/src/repo-advisories.ts`: new GitHub API reads through the guard (about 1,050 on the first pass,
   about 225 a day after).
 - `packages/sources/src/sources/github-repo-advisories.ts`, `DATA_LICENSES.md`: a new source with licence `ask`.

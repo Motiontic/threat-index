@@ -159,12 +159,15 @@ export async function listBreaches(
       : `AND (c.name LIKE ?3 ESCAPE '\\' OR EXISTS (SELECT 1 FROM breach_notices m WHERE m.company_key = e.company_key AND m.event_key = e.key AND m.source IN (${src}) AND m.raw_name LIKE ?3 ESCAPE '\\'))`;
   const binds: (string | number)[] = [PAGE_SIZE + 1, offset];
   if (q !== undefined) binds.push(likePattern(q));
-  binds.push(...ids, ...v.full);
-  const fullSrc = placeholders(base + ids.length, v.full.length);
+  // `full` sources are the visible ones that are not `link`. Binding the short `link` list, not `full`, keeps the
+  // statement under D1's 100 bound parameters as sources are added (with `q`, 3 + ids + full passed 100 at 56 sources).
+  binds.push(...ids, ...v.link);
+  const notLink =
+    v.link.length === 0 ? '' : ` AND s.source NOT IN (${placeholders(base + ids.length, v.link.length)})`;
   // The event row is built from every notice, so its first_seen is not used for order: sort on visible notices only.
   const seen = `COALESCE(
       (SELECT MIN(s.notified) FROM breach_notices s WHERE s.company_key = e.company_key AND s.event_key = e.key AND s.source IN (${src})),
-      (SELECT MIN(COALESCE(s.occurred_from, s.discovered)) FROM breach_notices s WHERE s.company_key = e.company_key AND s.event_key = e.key AND s.source IN (${fullSrc})),
+      (SELECT MIN(COALESCE(s.occurred_from, s.discovered)) FROM breach_notices s WHERE s.company_key = e.company_key AND s.event_key = e.key AND s.source IN (${src})${notLink}),
       e.first_seen)`;
   const sql = `SELECT e.key AS key, e.company_key AS company_key, e.first_seen AS first_seen, e.dates AS dates, c.name AS company_name
     FROM breach_events e LEFT JOIN companies c ON c.key = e.company_key
