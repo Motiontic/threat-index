@@ -1,5 +1,6 @@
 import { parseFirstLoadCap } from '@ti/core/budget';
 import { inboxChunkKey, type LoadMessage, MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
+import { dropNoOpRows } from '@ti/db/no-op';
 import { RowValidationError, WriteLimitError } from '@ti/db/plan';
 import { DataWriteError, databasesFromEnv, writeRows } from '@ti/db/write';
 import { CorruptChunkError, readChunk } from './chunk';
@@ -84,8 +85,11 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: num
       msg.ack();
       return;
     }
-    const rows = await readChunk(object, body.rows);
+    const sent = await readChunk(object, body.rows);
     const dbs = databasesFromEnv(env as unknown as Record<string, unknown>);
+    // A sandbox cannot read what is stored, so its chunk may repeat rows D1 already holds (a re-sent archive's
+    // ADP rows, a record's unchanged package ranges). Dropped here, before they are written or metered.
+    const { rows, dropped } = await dropNoOpRows(dbs, sent);
     // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
     const fixKeys = await fixKeysTouched(dbs, rows);
     const result = await writeRows(dbs, rows, { priority, now, firstLoadCap });
@@ -105,6 +109,7 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: num
       jobId,
       chunkKey,
       rows: rows.length,
+      ...(rows.length < sent.length ? { sent: sent.length, unchanged: dropped } : {}),
       written: result.written,
       statements: result.statements,
       ...(fixes

@@ -178,6 +178,73 @@ describe('loading', () => {
   });
 });
 
+describe('rows D1 already holds', () => {
+  // A re-sent archive repeats every ADP row; a republished record repeats its unchanged ranges (18 Dec 2026).
+  const adp = (key: string, modified: string) => ({
+    table: 'vulnrichment',
+    op: 'upsert',
+    row: { key, cwe: '[]', modified, fetched_at: '2026-12-18T06:05:00.000Z' },
+  });
+  const range = (name: string, fixed: string | null) => ({
+    table: 'affected',
+    op: 'upsert',
+    row: {
+      ecosystem: 'Ubuntu:22.04:LTS',
+      name,
+      source: 'ubuntu',
+      source_id: 'UBUNTU-CVE-2023-51714',
+      range_no: 0,
+      vuln_key: 'CVE-2023-51714',
+      range_type: 'ECOSYSTEM',
+      introduced: '0',
+      fixed,
+    },
+  });
+  const chunk = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join('\n')}\n`;
+  beforeEach(async () => {
+    await env.DB_VULNS.prepare('DELETE FROM vulnrichment').run();
+    await env.DB_ADVISORIES.prepare('DELETE FROM affected').run();
+  });
+
+  it('a second copy of the same chunk writes and meters nothing, and logs what it dropped', async () => {
+    const rows = [
+      adp('CVE-2024-1', '2026-01-01T00:00:00Z'),
+      adp('CVE-2024-2', '2026-01-01T00:00:00Z'),
+      range('qtbase', null),
+    ];
+    await put(KEY, await gz(chunk(rows)));
+    expect((await run(body({ rows: 3 }))).m.ack).toHaveBeenCalledOnce();
+    const first = await meter();
+    expect(first).toBeGreaterThan(0);
+
+    logs.length = 0;
+    await put(KEY, await gz(chunk(rows)));
+    const again = await run(body({ rows: 3 }));
+    expect(again.m.ack).toHaveBeenCalledOnce();
+    expect(await meter()).toBe(first);
+    const ok = events().find((e) => e.event === 'load_ok') as unknown as Record<string, unknown>;
+    expect(ok).toMatchObject({ rows: 0, sent: 3, unchanged: { vulnrichment: 2, affected: 1 }, written: 0 });
+  });
+
+  it('a newer ADP row and a changed range still load', async () => {
+    await put(KEY, await gz(chunk([adp('CVE-2024-1', '2026-01-01T00:00:00Z'), range('qt6-base', null)])));
+    await run(body({ rows: 2 }));
+    await put(
+      KEY,
+      await gz(chunk([adp('CVE-2024-1', '2026-02-01T00:00:00Z'), range('qt6-base', '6.2.4+esm3')])),
+    );
+    expect((await run(body({ rows: 2 }))).m.ack).toHaveBeenCalledOnce();
+    expect(
+      await env.DB_VULNS.prepare("SELECT modified FROM vulnrichment WHERE key = 'CVE-2024-1'").first(
+        'modified',
+      ),
+    ).toBe('2026-02-01T00:00:00Z');
+    expect(
+      await env.DB_ADVISORIES.prepare("SELECT fixed FROM affected WHERE name = 'qt6-base'").first('fixed'),
+    ).toBe('6.2.4+esm3');
+  });
+});
+
 describe('deferral', () => {
   it('a first-load chunk over the cap is re-sent with a delay, kept, and acked', async () => {
     await env.DB_CONTROL.prepare('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)')

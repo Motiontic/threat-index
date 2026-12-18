@@ -155,19 +155,53 @@ describe('packageWrites', () => {
     const s = stored(first());
     const next = rec([e('npm', 'a')], { modified: '2026-03-01T00:00:00.000Z' });
     const rows = packageWrites(next, affectedRows(next), s);
-    expect(rows.map((x) => `${x.table}:${x.op}`)).toEqual([
-      'affected:upsert',
-      'affected:delete',
-      'package_advisories:upsert',
-    ]);
-    expect(rows[1]?.row).toEqual({
+    // `a` is stored with the same values, so only the delete and the advisory row go out.
+    expect(rows.map((x) => `${x.table}:${x.op}`)).toEqual(['affected:delete', 'package_advisories:upsert']);
+    expect(rows[0]?.row).toEqual({
       ecosystem: 'npm',
       name: 'b',
       source: 'github-advisory-db',
       source_id: 'GHSA-aaaa-bbbb-cccc',
       range_no: 0,
     });
-    expect(packageCost(rows)).toBe(4 + 4 + 2);
+    expect(packageCost(rows)).toBe(4 + 2);
+  });
+
+  it('a newer version re-sends only the ranges whose values changed', () => {
+    const s = stored(first());
+    const next = rec([e('npm', 'a'), e('npm', 'b', { fixed: '2.0' })], {
+      modified: '2026-03-01T00:00:00.000Z',
+    });
+    const rows = packageWrites(next, affectedRows(next), s);
+    expect(rows.map((x) => `${x.table}:${x.op}`)).toEqual(['affected:upsert', 'package_advisories:upsert']);
+    expect(rows[0]?.row).toMatchObject({ name: 'b', fixed: '2.0' });
+  });
+
+  it('a stored row read back from D1 (NULLs, every column) still counts as unchanged', () => {
+    const s = stored(first());
+    const fromD1 = { ...s, ranges: s.ranges.map((r) => ({ ...r, last_affected: null, versions: null })) };
+    const next = rec(r1.affected ?? [], { modified: '2026-03-01T00:00:00.000Z' });
+    expect(packageWrites(next, affectedRows(next), fromD1).map((x) => x.table)).toEqual([
+      'package_advisories',
+    ]);
+  });
+
+  it('a stored row with only its key columns is rewritten, as before', () => {
+    const s = stored(first());
+    const keysOnly = {
+      ...s,
+      ranges: s.ranges.map((r) => ({
+        ecosystem: r.ecosystem,
+        name: r.name,
+        source: r.source,
+        source_id: r.source_id,
+        range_no: r.range_no,
+      })),
+    };
+    const next = rec(r1.affected ?? [], { modified: '2026-03-01T00:00:00.000Z' });
+    expect(
+      packageWrites(next, affectedRows(next), keysOnly).filter((x) => x.table === 'affected'),
+    ).toHaveLength(2);
   });
 
   it('a withdrawn version deletes every stored range and writes the status', () => {
@@ -208,5 +242,45 @@ describe('the malicious flag', () => {
     const newer = { ...affectedRows(r).advisory, modified: '2027-01-01T00:00:00.000Z' };
     const flagged = { ...r, malicious: true };
     expect(packageWrites(flagged, affectedRows(flagged), { advisory: newer, ranges: [] })).toEqual([]);
+  });
+});
+
+describe('Ubuntu republish of 18 Dec 2026 (real records)', () => {
+  // UBUNTU-CVE-2023-51714 before and after Ubuntu republished it: seven ranges, one changed (fixtures/ubuntu/SOURCE.md).
+  const load = async (file: string) => {
+    const out = (await loadParser('osv-ubuntu')).parse(fixture('ubuntu', file)) as ParseResult<ParsedRecord>;
+    return out.records.find((r) => 'sourceId' in r) as AdvisoryRecord;
+  };
+
+  it('writes the one changed range, not all seven', async () => {
+    const before = await load('UBUNTU-CVE-2023-51714.before.json');
+    const after = await load('UBUNTU-CVE-2023-51714.json');
+    const seeded = packageWrites(before, affectedRows(before), { ranges: [] });
+    const s = {
+      advisory: seeded.find((x) => x.table === 'package_advisories')?.row,
+      ranges: seeded.filter((x) => x.table === 'affected').map((x) => x.row),
+    };
+    expect(s.ranges).toHaveLength(7);
+    const rows = packageWrites(after, affectedRows(after), s);
+    const upserts = rows.filter((x) => x.table === 'affected');
+    // Before this fix all seven were re-sent (7 × 4 + 2 = 30 meter units); now 1 × 4 + 2.
+    expect(upserts).toHaveLength(1);
+    expect(upserts[0]?.row).toMatchObject({
+      ecosystem: 'Ubuntu:Pro:22.04:LTS',
+      name: 'qt6-base',
+      fixed: '6.2.4+dfsg-2ubuntu1.1+esm3',
+    });
+    expect(packageCost(rows)).toBe(4 + 2);
+  });
+
+  it('a re-read of the same record with a newer `modified` sends only the advisory row', async () => {
+    const after = await load('UBUNTU-CVE-2023-51714.json');
+    const seeded = packageWrites(after, affectedRows(after), { ranges: [] });
+    const s = {
+      advisory: seeded.find((x) => x.table === 'package_advisories')?.row,
+      ranges: seeded.filter((x) => x.table === 'affected').map((x) => x.row),
+    };
+    const again = { ...after, modified: '2027-01-01T00:00:00Z' };
+    expect(packageWrites(again, affectedRows(again), s).map((x) => x.table)).toEqual(['package_advisories']);
   });
 });
