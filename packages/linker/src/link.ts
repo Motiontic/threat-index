@@ -17,7 +17,7 @@ import { ALERT_WINDOW_DAYS, ageQuiet, DAY_MS } from './age';
 import { linkNotices, noticeOut } from './breach';
 import { noticeChange, vulnChanges } from './changes';
 import { differs, isoDate, text, vulnId } from './clean';
-import { isHot } from './detect';
+import { HOT_ADVISORY_SOURCES, isHot } from './detect';
 import { attach, baseFromStored, baseFromSummary, emptyVulnRow, mergeVulnRows, newDraft } from './draft';
 import { FIX_SOURCES, fixRefRows, fixRefWrites } from './fixes';
 import { candidateIds, type HubRecord, resolveHubs } from './hubs';
@@ -88,6 +88,47 @@ interface HubItem {
 }
 
 const unique = <T>(xs: Iterable<T>): T[] => [...new Set(xs)];
+
+/**
+ * The earliest `published` (an ISO date) among `items`' advisories from HOT_ADVISORY_SOURCES, or null. It counts
+ * for the hot-set rule: a GitHub advisory of 2024 or later is hot by its own date. `withdrawn` ones count only when
+ * `withdrawn` is true (a GHSA-keyed hub, whose own advisory it is): a withdrawn GHSA never heats the CVE it names.
+ */
+export function hotAdvisoryPublished(
+  items: readonly { kind: string; r: unknown }[],
+  withdrawn = true,
+): string | null {
+  let out: string | null = null;
+  for (const it of items) {
+    if (it.kind !== 'advisory') continue;
+    const a = it.r as AdvisoryRecord;
+    if (!HOT_ADVISORY_SOURCES.has(a.source)) continue;
+    if (!withdrawn && a.status === 'withdrawn') continue;
+    const p = isoDate(a.published);
+    if (p && (out === null || p < out)) out = p;
+  }
+  return out;
+}
+
+/** The title cve-json5 gives a CVE List REJECTED record (`CVE-… (rejected)`); a cold summary keeps it. */
+const REJECTED_TITLE = / \(rejected\)$/;
+
+/**
+ * Whether CVE List's record of a cold hub is in view and rejected: its `cve-list` advisory in this batch says
+ * `rejected`, or its cold summary carries the rejected title. (A hub with a D1 row is not made hot by an advisory.)
+ */
+function rejectedInView(
+  items: readonly { kind: string; r: unknown }[],
+  summary: Record<string, unknown> | null,
+): boolean {
+  for (const it of items) {
+    if (it.kind !== 'advisory') continue;
+    const a = it.r as AdvisoryRecord;
+    if (a.source === 'cve-list' && a.status === 'rejected') return true;
+  }
+  return typeof summary?.title === 'string' && REJECTED_TITLE.test(summary.title);
+}
+
 const isPromoting = (r: HubRecord, kind: HubItem['kind']): boolean =>
   kind === 'signal' &&
   (((r as SignalRecord).kind === 'exploited_wild' && r.source === KEV_SOURCE) ||
@@ -275,10 +316,22 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
       for (const id of merging) base = mergeVulnRows(base, baseFromStored(id, vulnStored(id) as Row));
     }
     const promoted = !fromD1 && items.some((it) => isPromoting(it.r, it.kind));
-    if (promoted) {
-      const summary = await deps.lookupCold(hub);
-      base = summary ? baseFromSummary(hub, summary) : null;
+    // A GitHub advisory of 2024 or later makes its hub hot by the advisory's date, as a first insert (no `before`,
+    // no alerts), with these limits:
+    // - a GHSA-keyed hub (no CVE) is its own record, withdrawn or not;
+    // - a CVE-keyed hub needs CVE List's (or another) record of that CVE in view: a vuln record in this batch or
+    //   its cold summary. With none, MTI cannot tell a real CVE from a reserved or rejected id, so it stays cold;
+    // - a CVE that CVE List rejected is never made hot by an advisory, and a withdrawn GHSA never heats a CVE.
+    const cveHub = isCve(hub);
+    const advisoryPublished = hotAdvisoryPublished(items, !cveHub);
+    let advisoryHot = false;
+    let summary: Record<string, unknown> | null = null;
+    if (promoted || (!fromD1 && isHot({ advisoryPublished }))) summary = await deps.lookupCold(hub);
+    if (!fromD1 && !promoted && isHot({ advisoryPublished })) {
+      const recordInView = summary !== null || items.some((it) => it.kind === 'vuln');
+      advisoryHot = !cveHub || (recordInView && !rejectedInView(items, summary));
     }
+    if (promoted || advisoryHot) base = summary ? baseFromSummary(hub, summary) : null;
     const d = newDraft(hub, base);
     d.fromD1 = fromD1;
     d.promoted = promoted;
@@ -323,6 +376,7 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
     const hot =
       fromD1 ||
       promoted ||
+      advisoryHot ||
       isHot({
         published: d.row.published as string | null,
         kevAdded: d.row.kev_added as string | null,

@@ -22,6 +22,12 @@ export interface OsvProfile {
   keep(id: string, ecosystems: readonly string[]): boolean;
   /** Whether records keep the fix commits they name (`AdvisoryRecord.fixes`). Off unless the licence allows. */
   fixes?: boolean;
+  /**
+   * Whether a withdrawn record with no CVE still gets its own vuln record (title, summary, date), so its id
+   * resolves to an entry that lists the advisory as withdrawn. Without one the entry was never hot: 884 of
+   * GitHub's 2024-2026 reviewed advisories were missing from D1 until 18 Dec 2026.
+   */
+  withdrawnEntries?: boolean;
 }
 
 export const MAX_AFFECTED = 200;
@@ -397,7 +403,7 @@ export function parseOsv(input: unknown, profile: OsvProfile): ParseResult<VulnR
   }
 
   const records: (VulnRecord | AdvisoryRecord)[] = [];
-  if (vulnKey === null && !withdrawn) {
+  if (vulnKey === null && (!withdrawn || profile.withdrawnEntries === true)) {
     const summary = str(osv.summary)?.trim();
     const details = str(osv.details);
     const firstLine = details

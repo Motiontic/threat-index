@@ -6,9 +6,18 @@ import type { ChangeKind } from '@ti/core/changes';
 
 export const HOT_SINCE = '2024-01-01';
 export const EPSS_HOT = 0.1;
+/**
+ * Advisory sources whose own `published` date counts for the hot-set rule: a GitHub advisory published on or after
+ * HOT_SINCE makes its entry hot. The linker limits this (link.ts): a GHSA-keyed entry always; a CVE-keyed entry only
+ * when a record of that CVE is in view and CVE List has not rejected it, and never through a withdrawn GHSA. The
+ * advisory's date never becomes the entry's `published` (docs/evidence/ghsa-2024-gap-2026-12-18.md).
+ */
+export const HOT_ADVISORY_SOURCES: ReadonlySet<string> = new Set(['github-advisory-db']);
 
 export interface HotInput {
   published?: string | null;
+  /** The earliest `published` among the hub's advisories from HOT_ADVISORY_SOURCES (hotAdvisoryPublished). */
+  advisoryPublished?: string | null;
   kevAdded?: string | null;
   exploitPublic?: boolean;
   epss?: number | null;
@@ -17,6 +26,7 @@ export interface HotInput {
 export function isHot(v: HotInput): boolean {
   return (
     (!!v.published && v.published >= HOT_SINCE) ||
+    (!!v.advisoryPublished && v.advisoryPublished >= HOT_SINCE) ||
     !!v.kevAdded ||
     !!v.exploitPublic ||
     (v.epss ?? 0) >= EPSS_HOT

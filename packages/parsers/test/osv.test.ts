@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fixture } from '../../../test/fixtures';
 import { loadParser } from '../src/load';
 import { LANGUAGE_ECOSYSTEMS, MAX_AFFECTED, parse, parseOsv, reviewedFix } from '../src/osv';
+import { GHSA_PROFILE } from '../src/osv-ghsa';
 
 const go = fixture('osv', 'GO-2026-5006.json');
 const mal = fixture('osv', 'MAL-2026-12900.json');
@@ -343,6 +344,32 @@ describe('osv parser: package data', () => {
     );
     expect(a.status).toBe('withdrawn');
     expect(a.affected).toHaveLength(1);
+  });
+
+  // protects=884 withdrawn GHSA-only advisories of 2024-2026 that never reached D1 (staging, 18 Dec 2026);
+  // fails_when=a withdrawn GitHub advisory with no CVE gets no vuln record again, or other sources start getting one.
+  it('a withdrawn GHSA with no CVE gets its own vuln record; a withdrawn OSV record does not', () => {
+    const ghsa = {
+      id: 'GHSA-hp88-hfjw-2hg4',
+      modified: '2025-04-01T00:00:00Z',
+      published: '2025-03-28T15:31:56Z',
+      withdrawn: '2025-03-29T00:00:00Z',
+      summary: 'Duplicate Advisory: x',
+      affected: [PKG],
+    };
+    const g = parseOsv(ghsa, GHSA_PROFILE);
+    expect(vuln(g)).toMatchObject({
+      key: 'GHSA-hp88-hfjw-2hg4',
+      kind: 'ghsa',
+      title: 'Duplicate Advisory: x',
+      published: '2025-03-28T15:31:56.000Z',
+    });
+    expect(advisory(g)).toMatchObject({ status: 'withdrawn', vulnKey: null });
+    const withCve = parseOsv({ ...ghsa, aliases: ['CVE-2025-0001'] }, GHSA_PROFILE);
+    expect(withCve.records).toHaveLength(1);
+    const o = parse({ ...ghsa, id: 'PYSEC-2025-1' });
+    expect(o.records).toHaveLength(1);
+    expect(advisory(o).status).toBe('withdrawn');
   });
 
   it('summary and severity', () => {
