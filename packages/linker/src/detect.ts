@@ -7,10 +7,10 @@ import type { ChangeKind } from '@ti/core/changes';
 export const HOT_SINCE = '2024-01-01';
 export const EPSS_HOT = 0.1;
 /**
- * Advisory sources whose own `published` date counts for the hot-set rule. A reviewed GitHub advisory published
- * on or after HOT_SINCE is hot even when the CVE it names is older, cold, rejected or not published at all: until
- * 18 Dec 2026 its entry took `published` only from a CVE record, so 195 of GitHub's 2024-2026 reviewed advisories
- * (a CVE MTI holds no row for) never reached D1 (docs/evidence/ghsa-2024-gap-2026-12-18.md).
+ * Advisory sources whose own `published` date counts for the hot-set rule: a GitHub advisory published on or after
+ * HOT_SINCE makes its entry hot. The linker limits this (link.ts): a GHSA-keyed entry always; a CVE-keyed entry only
+ * when a record of that CVE is in view and CVE List has not rejected it, and never through a withdrawn GHSA. The
+ * advisory's date never becomes the entry's `published` (docs/evidence/ghsa-2024-gap-2026-12-18.md).
  */
 export const HOT_ADVISORY_SOURCES: ReadonlySet<string> = new Set(['github-advisory-db']);
 

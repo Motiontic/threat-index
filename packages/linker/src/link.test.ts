@@ -151,40 +151,27 @@ it('(d) a 2019 vuln record and a poc on a cold CVE are skipped, with no lookupCo
   expect(f.coldCalls).toEqual([]);
 });
 
-describe('(hot-advisory) a reviewed GitHub advisory of 2024 or later is hot by its own date', () => {
-  // protects=the 2024-2026 GHSA gap (195 advisories naming a CVE MTI holds no row for, staging 18 Dec 2026);
-  // fails_when=the hot-set rule reads only the entry's (CVE record's) published date again.
+describe('(hot-advisory) a GitHub advisory of 2024 or later is hot by its own date, never against the CVE record', () => {
+  // protects=the 2024-2026 GHSA gap (withdrawn GHSA-only advisories, staging 18 Dec 2026) without inventing CVE
+  // state; fails_when=an advisory gives a CVE its date, heats a CVE no record shows (reserved or rejected ids), or a
+  // withdrawn GHSA heats a cold CVE.
   const OLD_CVE = 'CVE-2019-0001';
+  const REJ = 'CVE-2026-25630';
+  const entry = (out: Awaited<ReturnType<typeof link>>) =>
+    out.rows.find((r) => r.table === 'vulns')?.row as Record<string, unknown> | undefined;
 
-  it('a 2025 GHSA naming a CVE with no row and no CVE record: entry keyed by the CVE, dated by the advisory', async () => {
+  it('a 2025 GHSA naming a CVE no record shows (reserved, rejected or cold with no summary) stays cold', async () => {
     const f = makeFake();
     const out = await link(
       [advisory(GHSA, { vulnKey: 'CVE-2025-30083', published: '2025-03-19T01:37:06Z' })],
       f.deps,
     );
     expect(f.coldCalls).toEqual(['CVE-2025-30083']);
-    const v = out.rows.find((r) => r.table === 'vulns')?.row as Record<string, unknown>;
-    expect(v).toMatchObject({
-      key: 'CVE-2025-30083',
-      kind: 'cve',
-      published: '2025-03-19T01:37:06Z',
-      hot: 1,
-    });
-    const advs = out.rows.filter((r) => r.table === 'advisories').map((r) => r.row);
-    expect(advs).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          source: 'github-advisory-db',
-          source_id: GHSA,
-          vuln_key: 'CVE-2025-30083',
-        }),
-        expect.objectContaining({ source: 'alias', source_id: GHSA, vuln_key: 'CVE-2025-30083' }),
-      ]),
-    );
-    expect(out.skipped).toBe(0);
+    expect(out.rows).toEqual([]);
+    expect(out.skipped).toBe(1);
   });
 
-  it('a 2026 GHSA naming a cold 2019 CVE takes the cold summary but writes no alert', async () => {
+  it('a 2026 GHSA naming a cold 2019 CVE takes the cold summary, keeps its 2019 date and writes no alert', async () => {
     const f = makeFake();
     f.cold.set(OLD_CVE, {
       kind: 'cve',
@@ -196,10 +183,74 @@ describe('(hot-advisory) a reviewed GitHub advisory of 2024 or later is hot by i
       sources: '["cve-list"]',
     });
     const out = await link([advisory(GHSA, { vulnKey: OLD_CVE, published: '2026-02-01T00:00:00Z' })], f.deps);
-    const v = out.rows.find((r) => r.table === 'vulns')?.row as Record<string, unknown>;
-    // The CVE's own date stays: the advisory's fills only a missing one.
-    expect(v).toMatchObject({ key: OLD_CVE, title: 'Old flaw', published: '2019-01-01', cvss: 7.5, hot: 1 });
+    expect(entry(out)).toMatchObject({
+      key: OLD_CVE,
+      title: 'Old flaw',
+      published: '2019-01-01',
+      cvss: 7.5,
+      hot: 1,
+    });
     expect(changes(out.rows).filter((c) => c.kind !== 'new_advisory')).toEqual([]);
+  });
+
+  it("with the CVE record in the same batch, the entry keeps the record's date, not the advisory's", async () => {
+    const f = makeFake();
+    const out = await link(
+      [
+        vuln(OLD_CVE, { published: '2019-01-01' }),
+        advisory(GHSA, { vulnKey: OLD_CVE, published: '2025-06-01T00:00:00Z' }),
+      ],
+      f.deps,
+    );
+    expect(entry(out)).toMatchObject({ key: OLD_CVE, published: '2019-01-01', hot: 1 });
+  });
+
+  it('a CVE List rejected CVE is not made hot by a GHSA, whether its record is in the batch or the cold summary', async () => {
+    const f = makeFake();
+    const batch = await link(
+      [
+        vuln(REJ, { title: `${REJ} (rejected)`, published: undefined }),
+        advisory(REJ, { source: 'cve-list', vulnKey: REJ, status: 'rejected' }),
+        advisory(GHSA, { vulnKey: REJ, published: '2026-02-01T00:00:00Z' }),
+      ],
+      f.deps,
+    );
+    expect(batch.rows).toEqual([]);
+    const f2 = makeFake();
+    f2.cold.set(REJ, { kind: 'cve', title: `${REJ} (rejected)`, sources: '["cve-list"]' });
+    const cold = await link([advisory(GHSA, { vulnKey: REJ, published: '2026-02-01T00:00:00Z' })], f2.deps);
+    expect(cold.rows).toEqual([]);
+  });
+
+  it('a rejected CVE already in D1 stays rejected and undated when a GHSA names it', async () => {
+    const f = makeFake();
+    f.put('vulns', vulnRow(REJ, { title: `${REJ} (rejected)`, published: null }));
+    f.put('advisories', {
+      source: 'cve-list',
+      source_id: REJ,
+      vuln_key: REJ,
+      status: 'rejected',
+      published: null,
+      modified: '2026-01-01T00:00:00Z',
+      url: `https://www.cve.org/CVERecord?id=${REJ}`,
+      licence: null,
+    });
+    const out = await link([advisory(GHSA, { vulnKey: REJ, published: '2026-02-01T00:00:00Z' })], f.deps);
+    const v = entry(out);
+    expect(v).toMatchObject({ key: REJ, title: `${REJ} (rejected)`, published: null });
+    expect(out.rows.filter((r) => r.table === 'advisories' && r.row.source === 'cve-list')).toEqual([]);
+    expect(out.rows.some((r) => r.table === 'advisories' && r.row.source_id === GHSA)).toBe(true);
+  });
+
+  it('a withdrawn 2025 GHSA does not heat a cold CVE, even one with a cold summary', async () => {
+    const f = makeFake();
+    f.cold.set(OLD_CVE, { kind: 'cve', title: 'Old flaw', published: '2019-01-01', sources: '["cve-list"]' });
+    const out = await link(
+      [advisory(GHSA, { vulnKey: OLD_CVE, status: 'withdrawn', published: '2025-06-01T00:00:00Z' })],
+      f.deps,
+    );
+    expect(out.rows).toEqual([]);
+    expect(f.coldCalls).toEqual([]);
   });
 
   it('a 2023 GHSA, or a 2025 advisory from another source, on a cold CVE stays cold', async () => {
@@ -224,7 +275,7 @@ describe('(hot-advisory) a reviewed GitHub advisory of 2024 or later is hot by i
       ],
       f.deps,
     );
-    expect(out.rows.find((r) => r.table === 'vulns')?.row).toMatchObject({ key: GHSA, kind: 'ghsa' });
+    expect(entry(out)).toMatchObject({ key: GHSA, kind: 'ghsa' });
     expect(out.rows.find((r) => r.table === 'advisories')?.row).toMatchObject({
       source_id: GHSA,
       status: 'withdrawn',

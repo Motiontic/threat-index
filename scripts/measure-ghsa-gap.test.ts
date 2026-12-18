@@ -14,7 +14,7 @@
  * only changes the date a pre-2024 CVE's entry shows, not whether it is hot. Prints JSON to stderr: reviewed
  * advisories per published year, how many are in staging, and how many are in D1 after a reload with this code.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import type { InboxRow } from '../packages/core/src/inbox.ts';
@@ -25,6 +25,8 @@ import { parse } from '../packages/parsers/src/osv-ghsa.ts';
 
 const dir = process.env.GHAD_DIR;
 const staging = process.env.GHAD_STAGING;
+/** Optional: a file to write each 2024+ advisory that stays out, with the CVE it names, one JSON line each. */
+const outFile = process.env.GHAD_OUT;
 const BATCH = 5000;
 const SINCE = '2024';
 
@@ -71,6 +73,7 @@ it.skipIf(!dir || !staging)('measures the reviewed advisories D1 holds', { timeo
 
   const year = new Map<string, string>();
   const withdrawn = new Set<string>();
+  const named = new Map<string, string[]>();
   const loaded = new Set<string>();
   const newRows: Record<string, number> = {};
   let failed = 0;
@@ -93,8 +96,17 @@ it.skipIf(!dir || !staging)('measures the reviewed advisories D1 holds', { timeo
   };
   for (const f of files(join(dir as string, 'advisories', 'github-reviewed'))) {
     const text = readFileSync(f, 'utf8');
-    const osv = JSON.parse(text) as { id: string; published?: string; withdrawn?: string };
+    const osv = JSON.parse(text) as {
+      id: string;
+      published?: string;
+      withdrawn?: string;
+      aliases?: string[];
+    };
     year.set(osv.id, (osv.published ?? '').slice(0, 4));
+    named.set(
+      osv.id,
+      (osv.aliases ?? []).filter((a) => a.startsWith('CVE-')),
+    );
     if (osv.withdrawn) withdrawn.add(osv.id);
     try {
       batch.push(...(parse({ path: f, status: 'added', text }).records as ParsedRecord[]));
@@ -107,6 +119,9 @@ it.skipIf(!dir || !staging)('measures the reviewed advisories D1 holds', { timeo
 
   const byYear: Record<string, { repo: number; staging: number; after: number; withdrawn: number }> = {};
   const recent = { repo: 0, staging: 0, after: 0, missingAfter: [] as string[] };
+  // The 2024+ advisories that stay out, by the CVE they name: its id year (pre-2024 or not), and withdrawn or not.
+  const remainder: Record<string, number> = {};
+  const outLines: string[] = [];
   for (const [id, y] of year) {
     byYear[y] ??= { repo: 0, staging: 0, after: 0, withdrawn: 0 };
     const b = byYear[y];
@@ -119,9 +134,17 @@ it.skipIf(!dir || !staging)('measures the reviewed advisories D1 holds', { timeo
       recent.repo++;
       if (inStaging.has(id)) recent.staging++;
       if (after) recent.after++;
-      else if (recent.missingAfter.length < 50) recent.missingAfter.push(id);
+      else {
+        if (recent.missingAfter.length < 50) recent.missingAfter.push(id);
+        const cves = named.get(id) ?? [];
+        const cveYear = cves[0]?.slice(4, 8) ?? '';
+        const k = `${withdrawn.has(id) ? 'withdrawn' : 'active'} ${cves.length === 0 ? 'no-cve' : cveYear < SINCE ? 'cve-pre-2024' : 'cve-2024+'}`;
+        remainder[k] = (remainder[k] ?? 0) + 1;
+        outLines.push(JSON.stringify({ ghsa: id, published: y, withdrawn: withdrawn.has(id), cves }));
+      }
     }
   }
+  if (outFile) writeFileSync(outFile, `${outLines.join('\n')}\n`);
   process.stderr.write(
     `\n${JSON.stringify(
       {
@@ -135,6 +158,7 @@ it.skipIf(!dir || !staging)('measures the reviewed advisories D1 holds', { timeo
           after: recent.after,
           afterGapPct: +((100 * (recent.repo - recent.after)) / recent.repo).toFixed(2),
           missingAfter: recent.missingAfter,
+          remainder,
         },
         newRows,
       },
