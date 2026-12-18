@@ -23,7 +23,7 @@ time, and a step-0 GitHub pacing stop ends `deferred`.
 
 ## Testing
 
-- `pnpm build` is clean: Biome, `tsc`, and 2,410 unit tests passed, 5 skipped.
+- `pnpm build` is clean: Biome, `tsc`, and 2,417 unit tests passed, 5 skipped.
 - **New Workers tests** (`apps/collector/test/planner.workers.test.ts`, run by Witness `make ci`; Workers tests do not
   run on a laptop). On the old planner, the source is not a continue candidate, so the two `toContain` checks fail.
   - A deferred first pass of `github-repo-advisories` with a cursor is planned on the continue tick, from that
