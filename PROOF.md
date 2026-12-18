@@ -77,16 +77,20 @@ node scripts/fix-commits-derive.mjs --env staging --exclude-source github-repo-a
 node scripts/fix-commits-derive.mjs --env staging --exclude-source github-repo-advisories --apply
 ```
 
-Its dry run (18 Dec 2026): 449 of 63,433 keys left out (every key a github-repo-advisories row names); 741 keys to
-derive, 1,996 upserts (1,976 new), 0 deletes; gold +1,385, silver +438. Leaving those keys out costs the other
-sources nothing: every row of theirs that needs deriving is still covered.
+Its dry run on head `153099d` (after review: gold is kernel `cna_git` only, so 6 non-kernel CNA rows that the
+first dry run counted as gold are silver): 449 of 63,443 keys left out (every key a github-repo-advisories row
+names); 751 keys to derive, 2,009 upserts (1,989 new), 0 deletes; gold +1,379, silver +457, none lowered. Leaving
+those keys out costs the other sources nothing: every row of theirs that needs deriving is still covered.
 
 | source             | keys | fix_refs derived | upserts | new rows | gold + | silver + |
 | ------------------ | ---: | ---------------: | ------: | -------: | -----: | -------: |
-| cve-list           |  717 |            1,925 |   1,941 |    1,925 |  1,385 |      433 |
+| cve-list           |  727 |            1,938 |   1,954 |    1,938 |  1,379 |      452 |
 | github-advisory-db |   15 |               39 |      42 |       39 |      0 |        0 |
 | nvd                |    7 |                9 |      12 |        9 |      0 |        5 |
 | osv                |   15 |                6 |      25 |        6 |      0 |        0 |
+
+cve-list grew from 1,925 to 1,938 underived rows between the two dry runs (new rows keep arriving until this is
+deployed). `--apply` refuses a plan with any delete or lowered grade, and re-plans each 20-key batch before it writes.
 
 `--apply` prints the plan left after it (expect 0) and the rough check again; the after counts go in the evidence
 of the apply. Note: once this is deployed, a collector run that writes github-repo-advisories `fix_refs` derives
