@@ -1,0 +1,790 @@
+{
+ "seeds": {
+  "kept_draw": 2026121903,
+  "shuffle": 2026121904
+ },
+ "kept_population": 106,
+ "dropped_population": 26,
+ "rows": [
+  {
+   "row": "h0",
+   "group": "holdout-dropped",
+   "advisory": "omnigent-ai/omnigent GHSA-598r-29w2-g93q",
+   "vuln_key": "GHSA-598r-29w2-g93q",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "sha": "4a406d5b3b3f3a7c3401eab659ab04e728923b94",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h1",
+   "group": "holdout-dropped",
+   "advisory": "djust-org/djust GHSA-29x7-gvrx-fm47",
+   "vuln_key": "GHSA-29x7-gvrx-fm47",
+   "repo": "https://github.com/djust-org/djust",
+   "sha": "feb3dbe20f335473e9d3b110d11d26399659b144",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h2",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-84m2-j8c5-mhm8",
+   "vuln_key": "CVE-2026-154697",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "a973e77cfaa21f68a92b9ccb474a7b3cb08fab25",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h3",
+   "group": "holdout-dropped",
+   "advisory": "Chainlit/chainlit GHSA-hvfh-5mj3-5f3j",
+   "vuln_key": "CVE-2026-45019",
+   "repo": "https://github.com/chainlit/chainlit",
+   "sha": "dc13fc0c858ce65814b685ee39dc112a3bd38c87",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h4",
+   "group": "holdout-dropped",
+   "advisory": "memtomem/memtomem-stm GHSA-37r7-mcmj-h6c2",
+   "vuln_key": "GHSA-37r7-mcmj-h6c2",
+   "repo": "https://github.com/memtomem/memtomem-stm",
+   "sha": "1ca5890e03f7e5d6330859ee3de0d2981e13927b",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h5",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-gww9-mhgj-pfqh",
+   "vuln_key": "CVE-2026-109298",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "97e013a66169c4fcd7f26ab9e41a4ff260ffd4da",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h6",
+   "group": "holdout-dropped",
+   "advisory": "IBM/mcp-context-forge GHSA-m8rv-5m6m-32ff",
+   "vuln_key": "CVE-2026-53709",
+   "repo": "https://github.com/ibm/mcp-context-forge",
+   "sha": "88f13770ce193ede03dd7bbd2f5e9de6812b9734",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h7",
+   "group": "holdout-kept",
+   "advisory": "FlowiseAI/Flowise GHSA-wxrr-jp8m-qq7f",
+   "vuln_key": "CVE-2026-46480",
+   "repo": "https://github.com/flowiseai/flowise",
+   "sha": "dc07f4062b852033554543a3cff3daf3433b0dac",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h8",
+   "group": "holdout-kept",
+   "advisory": "cnighswonger/claude-code-cache-fix GHSA-g3xq-3gmv-qq8g",
+   "vuln_key": "CVE-2026-45136",
+   "repo": "https://github.com/cnighswonger/claude-code-cache-fix",
+   "sha": "613e4df30547f3e6baf32d161eddc828f171da17",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h9",
+   "group": "holdout-dropped",
+   "advisory": "Chainlit/chainlit GHSA-hvfh-5mj3-5f3j",
+   "vuln_key": "CVE-2026-45019",
+   "repo": "https://github.com/chainlit/chainlit",
+   "sha": "df3d4ff8519fdda2a645081d91687a66358b376f",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h10",
+   "group": "holdout-dropped",
+   "advisory": "MervinPraison/PraisonAI GHSA-xpx6-x8c2-mw5w",
+   "vuln_key": "GHSA-xpx6-x8c2-mw5w",
+   "repo": "https://github.com/mervinpraison/praisonai",
+   "sha": "3aa9cbc2bd49c23a32be0a89a5e620d13d843eab",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h11",
+   "group": "holdout-kept",
+   "advisory": "agentfront/frontmcp GHSA-9g2j-vjjw-539h",
+   "vuln_key": "GHSA-9g2j-vjjw-539h",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "sha": "a8917c3d76ebce457b7ce5d3ca5a9d1f5a8bd8bc",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h12",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-v39v-59xw-j98g",
+   "vuln_key": "CVE-2026-87012",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "abc69000b33b4894fbd97fc2c962139cf9a8d784",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h13",
+   "group": "holdout-dropped",
+   "advisory": "openclaw/openclaw GHSA-943q-mwmv-hhvh",
+   "vuln_key": "GHSA-943q-mwmv-hhvh",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "ee31cd47b49f4b2f128a69a2a3745ca9db68b3be",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h14",
+   "group": "holdout-dropped",
+   "advisory": "open-webui/open-webui GHSA-4g37-7p2c-38r9",
+   "vuln_key": "CVE-2026-45398",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "2054ee0b73f56e471cc2cc3d79a9d2c0e95bb87c",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h15",
+   "group": "holdout-kept",
+   "advisory": "doobidoo/mcp-memory-service GHSA-6q59-m6vq-x65x",
+   "vuln_key": "GHSA-6q59-m6vq-x65x",
+   "repo": "https://github.com/doobidoo/mcp-memory-service",
+   "sha": "c5796d8907ceeb1040e5506ec96e43c211069908",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h16",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-7xv9-hpg8-g78x",
+   "vuln_key": "GHSA-7xv9-hpg8-g78x",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "0888911d7b06a48232c69a6b410873c3dceba961",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h17",
+   "group": "holdout-dropped",
+   "advisory": "FlowiseAI/Flowise GHSA-rqh4-rxw3-93rp",
+   "vuln_key": "CVE-2026-73602",
+   "repo": "https://github.com/moment/moment",
+   "sha": "4211bfc8f15746be4019bba557e29a7ba83d54c5",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h18",
+   "group": "holdout-dropped",
+   "advisory": "modelcontextprotocol/servers GHSA-3whj-m8jj-x97q",
+   "vuln_key": "GHSA-3whj-m8jj-x97q",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "sha": "77d1bf3fead66701101664a928615fb61a8188c9",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h19",
+   "group": "holdout-dropped",
+   "advisory": "modelcontextprotocol/python-sdk GHSA-j975-95f5-7wqh",
+   "vuln_key": "CVE-2025-53365",
+   "repo": "https://github.com/modelcontextprotocol/python-sdk",
+   "sha": "7b420656de48cfdb90b39eb582e60b6d55c2f891",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h20",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-gqfh-jxvw-74rp",
+   "vuln_key": "CVE-2026-109292",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "3cda47cdb449aac970426f0929c9e5f8bb8bd807",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h21",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-whgc-vpjx-m3qh",
+   "vuln_key": "CVE-2026-109297",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "438d9db8dbee975a18e2d33aa0df42c9f6ad21b2",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h22",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-3xpf-xq7r-v8c5",
+   "vuln_key": "CVE-2026-70486",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "65a5fad7b97db99d490d81f4e0860282c3a4543c",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h23",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-mj5r-jf49-m3w7",
+   "vuln_key": "CVE-2026-70481",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "c609ec41154fa092fa0af80d9d365de06b666286",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h24",
+   "group": "holdout-kept",
+   "advisory": "icip-cas/PPTAgent GHSA-89g2-xw5c-v95p",
+   "vuln_key": "CVE-2026-42079",
+   "repo": "https://github.com/icip-cas/pptagent",
+   "sha": "418491a9a1c02d9d93194b5973bb58df35cf9d00",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h25",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-8pg6-28mw-q5h7",
+   "vuln_key": "CVE-2026-154700",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "52533c567586c363a1baa48e8a5b3c4e20aea115",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h26",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-gfjp-5hc9-852r",
+   "vuln_key": "CVE-2026-109295",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "82f11b14c9e8f57b5d646ee4de4ea92c98ac15c3",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h27",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-c4qm-58hj-j6pj",
+   "vuln_key": "GHSA-c4qm-58hj-j6pj",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "b75ad800a59009fc47eaa3471410f69046150e59",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h28",
+   "group": "holdout-kept",
+   "advisory": "omnigent-ai/omnigent GHSA-h6vq-3549-mppq",
+   "vuln_key": "GHSA-h6vq-3549-mppq",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h29",
+   "group": "sample-added",
+   "advisory": "langflow-ai/langflow GHSA-j8f7-x8jm-wmm4",
+   "vuln_key": "GHSA-j8f7-x8jm-wmm4",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "sha": "94859df33acd70b2a1f816e26d68f5e89a7e5639",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h30",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-cvh9-vvj6-7pf6",
+   "vuln_key": "GHSA-cvh9-vvj6-7pf6",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "8b47cb34053bc5f83197bab7d7f2397ebe6ded5b",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h31",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-6gh9-rqmj-453h",
+   "vuln_key": "GHSA-6gh9-rqmj-453h",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "61decd696ae441650528bc307f5168504017bc86",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h32",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-26g9-27vm-x3q8",
+   "vuln_key": "CVE-2026-45671",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "2e52ad8ff2f8d9ed9f38f76e9bc19c8f92d91fc3",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h33",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-536q-mj95-h29h",
+   "vuln_key": "GHSA-536q-mj95-h29h",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "5f5b3d733bdd791cb457f838514179e1288b10b3",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h34",
+   "group": "holdout-dropped",
+   "advisory": "dbt-labs/dbt-mcp GHSA-qgp5-9hvj-2pr7",
+   "vuln_key": "GHSA-qgp5-9hvj-2pr7",
+   "repo": "https://github.com/dbt-labs/dbt-mcp",
+   "sha": "296cd48738a9ea82257d56f103ea4730c137865e",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h35",
+   "group": "holdout-dropped",
+   "advisory": "open-webui/open-webui GHSA-x2ff-v5v8-m75m",
+   "vuln_key": "CVE-2026-59714",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "33e4e0dcc43afcca80f9c635d762cdc76c768ba9",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h36",
+   "group": "holdout-kept",
+   "advisory": "oaslananka/kicad-mcp-pro GHSA-w265-gpx3-297m",
+   "vuln_key": "GHSA-w265-gpx3-297m",
+   "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+   "sha": "b10972d9a667b1d7847a3814ae7772dabc8cfc22",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h37",
+   "group": "holdout-kept",
+   "advisory": "damianvtran/local-operator GHSA-cjv2-5fqm-h4gm",
+   "vuln_key": "GHSA-cjv2-5fqm-h4gm",
+   "repo": "https://github.com/damianvtran/local-operator",
+   "sha": "1d7e456afbb93d14e855884a4eb988cbbe5f7553",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h38",
+   "group": "holdout-dropped",
+   "advisory": "doobidoo/mcp-memory-service GHSA-9x7v-2vjj-xghg",
+   "vuln_key": "GHSA-9x7v-2vjj-xghg",
+   "repo": "https://github.com/doobidoo/mcp-memory-service",
+   "sha": "7334d74bacde00c418ede148fcd0ce860b225eb7",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h39",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-mqmp-w2jp-4c52",
+   "vuln_key": "CVE-2026-154783",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "4adf3083f3152ab7b92250ff5dadce5fc4c8ffc8",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h40",
+   "group": "holdout-dropped",
+   "advisory": "djust-org/djust GHSA-hc2m-gvfj-x6r3",
+   "vuln_key": "GHSA-hc2m-gvfj-x6r3",
+   "repo": "https://github.com/djust-org/djust",
+   "sha": "b7ed32155dc6fdcb1605ae7b37a345e9c5c56f66",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h41",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-jf25-7968-h2h5",
+   "vuln_key": "GHSA-jf25-7968-h2h5",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "635bb35b68d8faa5bfa2fda35feadd315122748a",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h42",
+   "group": "holdout-dropped",
+   "advisory": "langflow-ai/langflow GHSA-9c59-2mvc-vfr8",
+   "vuln_key": "CVE-2026-33760",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "sha": "77e84af7d60166aeaa367f7d5e662c005f52d588",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h43",
+   "group": "holdout-kept",
+   "advisory": "langchain-ai/langgraph GHSA-mhr3-j7m5-c7c9",
+   "vuln_key": "CVE-2026-27794",
+   "repo": "https://github.com/langchain-ai/langgraph",
+   "sha": "f91d79d0c86932ded6e3b9f195d5a0bbd5aef99c",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h44",
+   "group": "holdout-kept",
+   "advisory": "FlowiseAI/Flowise GHSA-728h-4mwj-f2p4",
+   "vuln_key": "CVE-2026-46476",
+   "repo": "https://github.com/flowiseai/flowise",
+   "sha": "f64047bdcf4cbd6a30ec348b9e3f2899ff514e89",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h45",
+   "group": "sample-added",
+   "advisory": "openclaw/clawhub GHSA-48gp-hx8w-wjvm",
+   "vuln_key": "GHSA-48gp-hx8w-wjvm",
+   "repo": "https://github.com/openclaw/clawhub",
+   "sha": "4a1e4107025fd3b76941f1c5a6afd83d6b765c14",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h46",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-h9jx-3mpr-8rpf",
+   "vuln_key": "CVE-2026-154779",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "14c5b6570496f964dc13eb1d43f06d40a7d90f78",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h47",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-jxc9-xmc4-gr23",
+   "vuln_key": "CVE-2026-70488",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "707efeaed7992dd9896d5928559458f228b9a539",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h48",
+   "group": "holdout-kept",
+   "advisory": "nousresearch/hermes-agent GHSA-jhq9-2fj9-wjvq",
+   "vuln_key": "CVE-2026-153026",
+   "repo": "https://github.com/nousresearch/hermes-agent",
+   "sha": "8ed024908018692c165a698537e1048dea139788",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h49",
+   "group": "holdout-dropped",
+   "advisory": "doobidoo/mcp-memory-service GHSA-73hc-m4hx-79pj",
+   "vuln_key": "CVE-2026-29787",
+   "repo": "https://github.com/doobidoo/mcp-memory-service",
+   "sha": "0f6d8da2b3bb50ca1560a31836765fa748a40366",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h50",
+   "group": "holdout-dropped",
+   "advisory": "modelcontextprotocol/servers GHSA-48j5-hj63-c82c",
+   "vuln_key": "GHSA-48j5-hj63-c82c",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "sha": "15563b3474736bbea0c3a784fbbfc1d22583b376",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h51",
+   "group": "holdout-dropped",
+   "advisory": "modelcontextprotocol/registry GHSA-r48c-v28r-pf6v",
+   "vuln_key": "CVE-2026-44430",
+   "repo": "https://github.com/modelcontextprotocol/registry",
+   "sha": "1201cbd82b2cf6d4b56edfc05c763059a12f9fdb",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h52",
+   "group": "holdout-dropped",
+   "advisory": "coder/agentapi GHSA-w64r-2g3w-w8w4",
+   "vuln_key": "CVE-2025-59956",
+   "repo": "https://github.com/coder/agentapi",
+   "sha": "5c425c62447b8a9eac19e9fc5a2eae7f0803f149",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h53",
+   "group": "holdout-dropped",
+   "advisory": "anomalyco/opencode GHSA-632h-h47v-g4x4",
+   "vuln_key": "GHSA-632h-h47v-g4x4",
+   "repo": "https://github.com/anomalyco/opencode",
+   "sha": "6015084fa2502bf4dc941ae39c538f089a0d89b4",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h54",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-2cq5-mf3v-mx44",
+   "vuln_key": "GHSA-2cq5-mf3v-mx44",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "666f48d9b882a8a1415ca53f9567c72499d850c9",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h55",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-6fjc-5cg3-mgvh",
+   "vuln_key": "CVE-2026-109284",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "48fb2b84bace0b28c75d9c99d86501ceba22229e",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h56",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-pwxh-7358-jq2x",
+   "vuln_key": "CVE-2026-70492",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "bc600d3f085802c45aa8f38c30e6e8c986bde6cc",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h57",
+   "group": "holdout-kept",
+   "advisory": "omnigent-ai/omnigent GHSA-x6v6-fg8x-997h",
+   "vuln_key": "GHSA-x6v6-fg8x-997h",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "sha": "823ee72d76bcbeeff4a30cbb5a9a04ae63fc0359",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h58",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-c5f5-r5g6-7g35",
+   "vuln_key": "GHSA-c5f5-r5g6-7g35",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "7558d383513b958b615f9c8573159764cfb21e43",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h59",
+   "group": "holdout-kept",
+   "advisory": "FlowiseAI/Flowise GHSA-78pr-c5x5-jggc",
+   "vuln_key": "CVE-2026-46475",
+   "repo": "https://github.com/flowiseai/flowise",
+   "sha": "1cf247eab35c7c3d4db381d23e4dca682fba527b",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h60",
+   "group": "holdout-dropped",
+   "advisory": "eclipse-theia/theia GHSA-qmm6-p8q4-2g48",
+   "vuln_key": "CVE-2026-12609",
+   "repo": "https://github.com/eclipse-theia/theia",
+   "sha": "62fe752218b0ad2b334454286313cb47d737c61f",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h61",
+   "group": "holdout-kept",
+   "advisory": "modelcontextprotocol/servers GHSA-vjqx-cfc4-9h6v",
+   "vuln_key": "CVE-2026-27735",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "sha": "862e717ff714987bd5577318df09858e14883863",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h62",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-536q-mj95-h29h",
+   "vuln_key": "GHSA-536q-mj95-h29h",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "049acf23cb03e1b92f5c71cd99c6ec5f35cc56fe",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h63",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-63pr-7fpf-v477",
+   "vuln_key": "GHSA-63pr-7fpf-v477",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "dad8b32eb93f08191a791688510b151427ed95c7",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h64",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-gqfh-jxvw-74rp",
+   "vuln_key": "CVE-2026-109292",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "f9f815c86220f809fad5ee1300c44f55dea74c79",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h65",
+   "group": "holdout-dropped",
+   "advisory": "NousResearch/hermes-agent GHSA-p22p-9ph6-gmrh",
+   "vuln_key": "CVE-2026-130164",
+   "repo": "https://github.com/nousresearch/hermes-agent",
+   "sha": "399d9569036d6e85420635c2f54e0177fb8b8d45",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h66",
+   "group": "holdout-dropped",
+   "advisory": "memtomem/memtomem-stm GHSA-37r7-mcmj-h6c2",
+   "vuln_key": "GHSA-37r7-mcmj-h6c2",
+   "repo": "https://github.com/memtomem/memtomem-stm",
+   "sha": "33a7f83b9da5a3a095e72513f16eb1e27aa4915e",
+   "new_confidence": null,
+   "fetch_error": false
+  },
+  {
+   "row": "h67",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-g4p6-pq2v-7mpw",
+   "vuln_key": "CVE-2026-154716",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "550da22e63aa48cfe90398dda7159d202af27b53",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h68",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-4v28-j6q3-5m4r",
+   "vuln_key": "CVE-2026-87996",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "27402ff210bfa253445720920dfb86b15a00327b",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h69",
+   "group": "holdout-kept",
+   "advisory": "PrefectHQ/fastmcp GHSA-g3qv-ccc3-7v63",
+   "vuln_key": "GHSA-g3qv-ccc3-7v63",
+   "repo": "https://github.com/prefecthq/fastmcp",
+   "sha": "c111051d41ce9da1af797d8542237c49e965e187",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h70",
+   "group": "holdout-kept",
+   "advisory": "ArcadeAI/arcade-mcp GHSA-g2jx-37x6-6438",
+   "vuln_key": "CVE-2025-66454",
+   "repo": "https://github.com/arcadeai/arcade-mcp",
+   "sha": "44660d18ceb220600401303df860a31ca766c817",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h71",
+   "group": "holdout-dropped",
+   "advisory": "modelcontextprotocol/inspector GHSA-6977-jcvm-w66h",
+   "vuln_key": "GHSA-6977-jcvm-w66h",
+   "repo": "https://github.com/modelcontextprotocol/inspector",
+   "sha": "616d9face4d5a4b8b50ac4f1c22725411f3ff9f8",
+   "new_confidence": "low",
+   "fetch_error": false
+  },
+  {
+   "row": "h72",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-92jp-89mq-4374",
+   "vuln_key": "GHSA-92jp-89mq-4374",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "8dfbf3268bd224b7377d1ecca77a445100746085",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h73",
+   "group": "holdout-kept",
+   "advisory": "0xJacky/nginx-ui GHSA-x2x3-p8j2-63mx",
+   "vuln_key": "GHSA-x2x3-p8j2-63mx",
+   "repo": "https://github.com/0xjacky/nginx-ui",
+   "sha": "66471391c0b86f1fe31e9a28402aeb71d4d1bc2d",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h74",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-736r-jwj6-4w23",
+   "vuln_key": "GHSA-736r-jwj6-4w23",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "dffad08529202edbf34e4808788e1182fe10f6a9",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h75",
+   "group": "holdout-kept",
+   "advisory": "open-webui/open-webui GHSA-v6qf-75pr-p96m",
+   "vuln_key": "CVE-2026-45365",
+   "repo": "https://github.com/open-webui/open-webui",
+   "sha": "c0385f60ba049da48d2d5452068586d375303c37",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h76",
+   "group": "holdout-kept",
+   "advisory": "openclaw/openclaw GHSA-r8g4-86fx-92mq",
+   "vuln_key": "CVE-2026-25475",
+   "repo": "https://github.com/openclaw/openclaw",
+   "sha": "34e2425b4d92e8aa8c3fdf11d5dc6b49d5849abb",
+   "new_confidence": "medium",
+   "fetch_error": false
+  },
+  {
+   "row": "h77",
+   "group": "holdout-kept",
+   "advisory": "langchain4j/langchain4j GHSA-6wgf-c23j-fj2v",
+   "vuln_key": "CVE-2026-145153",
+   "repo": "https://github.com/langchain4j/langchain4j",
+   "sha": "055468af94754c981958bbadad45eb282d86efce",
+   "new_confidence": "medium",
+   "fetch_error": false
+  }
+ ]
+}

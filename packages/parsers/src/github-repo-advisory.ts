@@ -1,4 +1,4 @@
-import { isOwnerRepo, ownRepoPrs, textUrls } from '@ti/core/advisory-text';
+import { isOwnerRepo, type LinkRole, linkMentions } from '@ti/core/advisory-text';
 import { normaliseRepo } from '@ti/core/fix-commits';
 import { isCve, normaliseId } from '@ti/core/ids';
 import type { AdvisoryRecord, Affected, FixRef, ParseResult, VulnRecord } from '@ti/core/types';
@@ -10,10 +10,10 @@ import { MAX_FIXES, matchFixUrl } from './fixes';
  * `github-repo-advisories` keyed by its GHSA id, and, when it names no CVE, a vuln record of the same id so the
  * entry has a title and a date (the alias joins it to the CVE if one is assigned later).
  *
- * Fixes come from the advisory's text, since a repository advisory has no `references`:
- * - commit links (GitHub, GitLab, Bitbucket) as `ref_web`, PR and merge-request links as `pr`;
- * - own-repo PRs named as `owner/repo#N` or `#N`, only when the pattern read them as merged (`prMerges`): the PR
- *   as `pr` and its merge commit as `ref_other`.
+ * Fixes come from the advisory's text, since a repository advisory has no `references`: commit links (GitHub,
+ * GitLab, Bitbucket), PR and merge-request links, and own-repo PRs the pattern read as merged (`prMerges`). Each
+ * takes the role its sentence gives it (see fixesOfRepoAdvisory): only a link the text names as the fix can reach
+ * medium confidence.
  * Affected packages are kept for display only (no `rangeType`): GitHub's range text is not matched against
  * versions until reviewed.
  */
@@ -115,33 +115,59 @@ function affectedOf(a: Obj): Affected[] {
   return out;
 }
 
-/** Fixes named by the advisory's text and its PRs' merge commits, strongest first, at most MAX_FIXES. */
-export function fixesOfRepoAdvisory(repo: string, text: string, prMerges: unknown): FixRef[] {
+/** A merged PR older than this before the advisory's publication is not taken as its fix without a second look. */
+export const MAX_FIX_AGE_DAYS = 365;
+const DAY = 86_400_000;
+
+/**
+ * Fixes named by the advisory's text and its PRs' merge commits, strongest first, at most MAX_FIXES. Each link takes
+ * the role its sentence gives it (`linkMentions`):
+ * - fix: a commit as `ref_fix`, a PR's merge commit as `ref_fix` (the only kinds the derive makes medium for this
+ *   source), the PR itself as `pr`;
+ * - ambiguous: a commit as `ref_web`, a PR's merge commit as `ref_other` (both low), the PR as `pr`;
+ * - context (the change that introduced the bug, an earlier or another advisory's fix): nothing.
+ * A PR merged more than MAX_FIX_AGE_DAYS before `published` is ambiguous even when named as the fix.
+ */
+export function fixesOfRepoAdvisory(
+  repo: string,
+  text: string,
+  prMerges: unknown,
+  opts: { selfIds?: ReadonlySet<string>; published?: string } = {},
+): FixRef[] {
   const own = normaliseRepo(`https://github.com/${repo}`);
   const found = new Map<string, FixRef>();
   const add = (f: FixRef) => {
     const k = f.sha !== undefined ? `${f.repo} ${f.sha}` : `${f.repo} pr:${f.pr}`;
-    if (!found.has(k)) found.set(k, f);
+    const prev = found.get(k);
+    if (!prev || RANK[f.kind] > RANK[prev.kind]) found.set(k, f);
   };
-  const merged: number[] = [];
+  const mentions = linkMentions(text, repo, opts.selfIds);
+  const prRole = new Map<number, LinkRole>();
+  for (const m of mentions) if (m.pr !== undefined) prRole.set(m.pr, m.role);
+  const published = opts.published ? Date.parse(opts.published) : Number.NaN;
   for (const m of Array.isArray(prMerges) ? prMerges : []) {
     if (!own || !isObj(m) || typeof m.sha !== 'string' || !FULL_SHA.test(m.sha)) continue;
-    add({ repo: own, sha: m.sha, kind: 'ref_other' });
-    if (typeof m.pr === 'number' && Number.isSafeInteger(m.pr) && m.pr > 0) merged.push(m.pr);
+    if (typeof m.pr !== 'number' || !Number.isSafeInteger(m.pr) || m.pr <= 0) continue;
+    let role = prRole.get(m.pr);
+    // Read by an earlier pattern for a `#N` the text does not name as a PR now, or named as context: not a fix.
+    if (role === undefined || role === 'context') continue;
+    const merged = typeof m.merged_at === 'string' ? Date.parse(m.merged_at) : Number.NaN;
+    if (role === 'fix' && merged < published - MAX_FIX_AGE_DAYS * DAY) role = 'ambiguous';
+    add({ repo: own, sha: m.sha, kind: role === 'fix' ? 'ref_fix' : 'ref_other' });
+    add({ repo: own, pr: m.pr, kind: 'pr' });
   }
-  for (const url of textUrls(text)) {
+  for (const { url, role } of mentions) {
+    if (url === undefined || role === 'context') continue;
     const m = matchFixUrl(url);
     if (!m) continue;
     // Only full SHAs are stored; a short link is dropped, as in fixesOf.
-    if (m.sha !== undefined && FULL_SHA.test(m.sha)) add({ repo: m.repo, sha: m.sha, kind: 'ref_web' });
+    if (m.sha !== undefined && FULL_SHA.test(m.sha))
+      add({ repo: m.repo, sha: m.sha, kind: role === 'fix' ? 'ref_fix' : 'ref_web' });
     else if (m.pr !== undefined) add({ repo: m.repo, pr: m.pr, kind: 'pr' });
   }
-  // `#N` and `owner/repo#N` may name an issue: kept only when the pulls API gave the PR's merge commit.
-  if (own)
-    for (const pr of ownRepoPrs(text, repo)) if (merged.includes(pr)) add({ repo: own, pr, kind: 'pr' });
-  const rank = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 } as const;
-  return [...found.values()].sort((x, y) => rank[y.kind] - rank[x.kind]).slice(0, MAX_FIXES);
+  return [...found.values()].sort((x, y) => RANK[y.kind] - RANK[x.kind]).slice(0, MAX_FIXES);
 }
+const RANK = { git_range: 4, ref_fix: 3, ref_web: 2, ref_other: 1, pr: 0 } as const;
 
 export function parseRepoAdvisory(input: unknown): ParseResult<VulnRecord | AdvisoryRecord> {
   if (!isObj(input) || !isObj(input.advisory)) throw new Error('github-repo-advisory: no advisory');
@@ -181,7 +207,8 @@ export function parseRepoAdvisory(input: unknown): ParseResult<VulnRecord | Advi
   const severity = str(a.severity)?.trim();
   if (severity && /^[a-z]{1,16}$/i.test(severity)) advisory.severity = severity.toUpperCase();
   if (!withdrawn) {
-    const fixes = fixesOfRepoAdvisory(repo, description, input.prMerges);
+    const selfIds = new Set([id.toUpperCase(), ...(vulnKey ? [vulnKey.toUpperCase()] : [])]);
+    const fixes = fixesOfRepoAdvisory(repo, description, input.prMerges, { selfIds, published });
     if (fixes.length > 0) {
       advisory.fixes = fixes;
       advisory.cveCount = vulnKey ? 1 : 0;

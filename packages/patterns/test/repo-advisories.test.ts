@@ -7,6 +7,7 @@ import {
   PAGE,
   REPOS_PER_STEP,
   type RepoAdvisoryItem,
+  RULES_VERSION,
 } from '../src/repo-advisories';
 import { cursorOf, makeCtx, reply, route } from './helpers';
 
@@ -84,6 +85,7 @@ describe('repo-advisories', () => {
     expect(r.receipt?.body).toContain('security-advisories');
     const cursor = cursorOf(r);
     expect(JSON.parse(cursor.value)).toEqual({
+      v: RULES_VERSION,
       at: 0,
       r: { 'own/one': { c: '', m: `${a2.updated_at} ${a2.ghsa_id}` }, 'own/two': { c: '', m: '' } },
     });
@@ -183,7 +185,7 @@ describe('repo-advisories', () => {
     });
     const r = await fetch(h.ctx);
     const got = bodies(r.items);
-    expect(got[0]?.prMerges).toEqual([{ pr: 12, sha: SHA }]);
+    expect(got[0]?.prMerges).toEqual([{ pr: 12, sha: SHA, merged_at: '2026-11-02T00:00:00Z' }]);
     expect(got[1]?.prMerges).toBeUndefined();
     expect(h.requests.filter((q) => q.url.includes('/pulls/')).map((q) => q.url.split('/').pop())).toEqual([
       '12',
@@ -204,7 +206,7 @@ describe('repo-advisories', () => {
 
   it('stops before an advisory whose PR reads would pass MAX_PR_READS_PER_STEP, and resumes at it', async () => {
     const many = Array.from({ length: MAX_PR_READS_PER_STEP }, (_, i) =>
-      adv(i + 1, { description: `#${100 + i * 3} #${101 + i * 3} #${102 + i * 3}` }),
+      adv(i + 1, { description: `Fixed in #${100 + i * 3}, #${101 + i * 3} and #${102 + i * 3}.` }),
     );
     const routes = [
       route(listRe('own/one'), pages(many)),
@@ -221,5 +223,72 @@ describe('repo-advisories', () => {
     const h2 = makeCtx({ source: sourceFor(['own/one']), credentials: creds, cursor: cursorOf(r), routes });
     const r2 = await fetch(h2.ctx);
     expect(bodies(r2.items)[0]?.advisory.ghsa_id).toBe(many[per]?.ghsa_id);
+  });
+
+  it("reads only PRs the text names as the fix or leaves open, never a bare #N, an origin or another advisory's fix", async () => {
+    const a = adv(7, {
+      description: [
+        'Introduced in PR #20. The fix for GHSA-2345-cfgh-9999 (#21) was incomplete.',
+        'Lookup #1 resolves to a public address; attack vector #2 needs a rebinding name.',
+        '## Fix',
+        'Fixed in #22.',
+        '## References',
+        '- https://github.com/own/one/pull/23',
+      ].join('\n'),
+    });
+    const h = makeCtx({
+      source: sourceFor(['own/one']),
+      credentials: creds,
+      routes: [
+        route(listRe('own/one'), pages([a])),
+        route(/\/pulls\/\d+$/, reply('{"message":"Not Found"}', 404)),
+      ],
+    });
+    await fetch(h.ctx);
+    // #22 (the fix) first, then #23 (a reference); never #1, #2, #20 or #21.
+    expect(h.requests.filter((q) => q.url.includes('/pulls/')).map((q) => q.url.split('/').pop())).toEqual([
+      '22',
+      '23',
+    ]);
+  });
+
+  it('a cursor of earlier link rules keeps its place in the pass but reads every repo again from its first page', async () => {
+    const a1 = adv(1, { description: 'Fixed in #12.' });
+    const old = {
+      kind: 'version' as const,
+      value: JSON.stringify({
+        at: 1,
+        r: { 'own/one': { c: '', m: `${a1.updated_at} ${a1.ghsa_id}` }, 'own/two': { c: 'p30', m: 'x' } },
+      }),
+    };
+    const h = makeCtx({
+      source: sourceFor(['own/one', 'own/two']),
+      credentials: creds,
+      cursor: old,
+      routes: [
+        route(listRe('own/one'), pages([a1])),
+        route(listRe('own/two'), reply('[]')),
+        route(/\/pulls\/\d+$/, reply('{"message":"Not Found"}', 404)),
+      ],
+    });
+    const r = await fetch(h.ctx);
+    // own/two, where the pass was, is listed from its first page; the pass then ends.
+    expect(h.requests.map((q) => q.url)).toHaveLength(1);
+    expect(h.requests[0]?.url).toMatch(listRe('own/two'));
+    expect(h.requests[0]?.url).not.toContain('after=');
+    // The next pass hands on own/one's advisory again, under the current rules.
+    const h2 = makeCtx({
+      source: sourceFor(['own/one', 'own/two']),
+      credentials: creds,
+      cursor: cursorOf(r),
+      routes: [
+        route(listRe('own/one'), pages([a1])),
+        route(listRe('own/two'), reply('[]')),
+        route(/\/pulls\/\d+$/, reply('{"message":"Not Found"}', 404)),
+      ],
+    });
+    const r2 = await fetch(h2.ctx);
+    expect(bodies(r2.items).map((b) => b.advisory.ghsa_id)).toEqual([a1.ghsa_id]);
+    expect(JSON.parse(cursorOf(r).value).v).toBe(RULES_VERSION);
   });
 });

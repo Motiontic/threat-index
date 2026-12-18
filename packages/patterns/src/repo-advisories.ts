@@ -1,4 +1,4 @@
-import { isOwnerRepo, namesOwnCommit, ownRepoPrs, textUrls } from '@ti/core/advisory-text';
+import { isOwnerRepo, linkMentions, namesOwnCommit, ownRepoPrs } from '@ti/core/advisory-text';
 import type { Cursor } from '@ti/core/types';
 import { PatternError } from './errors';
 import { type HttpResult, request } from './http';
@@ -51,7 +51,7 @@ export interface RepoAdvisory {
 export interface RepoAdvisoryItem {
   repo: string;
   advisory: RepoAdvisory;
-  prMerges?: Array<{ pr: number; sha: string }>;
+  prMerges?: Array<{ pr: number; sha: string; merged_at?: string }>;
 }
 
 interface RepoState {
@@ -60,6 +60,13 @@ interface RepoState {
   /** `<updated_at> <ghsa_id>` of the newest advisory handed on. */
   m: string;
 }
+
+/**
+ * The version of the link rules. A cursor written under another version keeps its place in the pass (`at`) but
+ * forgets every repo's marks, so each repo is listed again from its first page and every advisory is handed on
+ * again with its PRs read under the current rules. Version 2 (19 Dec 2026): PRs named as the fix only.
+ */
+export const RULES_VERSION = 2;
 
 interface State {
   /** Index into `repos` of the repo the current pass is at. */
@@ -74,7 +81,7 @@ function readState(cursor: Cursor | null): State {
   const o = cursor ? tryJsonObject(cursor.value) : null;
   if (!o || Array.isArray(o)) return { at: 0, r: {} };
   const r: Record<string, RepoState> = {};
-  if (typeof o.r === 'object' && o.r !== null && !Array.isArray(o.r))
+  if (o.v === RULES_VERSION && typeof o.r === 'object' && o.r !== null && !Array.isArray(o.r))
     for (const [k, v] of Object.entries(o.r)) {
       if (typeof v !== 'object' || v === null) continue;
       const { c, m } = v as Record<string, unknown>;
@@ -147,19 +154,32 @@ async function readPage(
   return { list: list.filter(validAdvisory), next: nextAfter(res.headers.get('link')) };
 }
 
-/** Own-repo PRs to read for an advisory: none when its text already names a commit in its own repo. */
-function prsToRead(repo: string, a: RepoAdvisory): number[] {
-  const text = typeof a.description === 'string' ? a.description : '';
-  if (namesOwnCommit(textUrls(text), repo)) return [];
-  return ownRepoPrs(text, repo).slice(0, PRS_PER_ADVISORY);
+/** The advisory's own ids, upper case: a sentence naming any other advisory is context, not this one's fix. */
+export function selfIdsOf(a: RepoAdvisory): Set<string> {
+  const ids = new Set([a.ghsa_id.toUpperCase()]);
+  if (typeof a.cve_id === 'string' && a.cve_id !== '') ids.add(a.cve_id.toUpperCase());
+  return ids;
 }
 
+/**
+ * Own-repo PRs to read for an advisory, those the text names as the fix first, never one it names as the origin or
+ * context of the bug (`ownRepoPrs`). None when the text already names a commit in its own repo as the fix.
+ */
+export function prsToRead(repo: string, a: RepoAdvisory): number[] {
+  const text = typeof a.description === 'string' ? a.description : '';
+  const ids = selfIdsOf(a);
+  const fixUrls = linkMentions(text, repo, ids).flatMap((m) => (m.url && m.role === 'fix' ? [m.url] : []));
+  if (namesOwnCommit(fixUrls, repo)) return [];
+  return ownRepoPrs(text, repo, ids).slice(0, PRS_PER_ADVISORY);
+}
+
+/** A merged PR of `repo`: its merge commit and when it merged. Null for an issue or a PR that is not merged. */
 async function mergeOf(
   ctx: PatternContext,
   repo: string,
   pr: number,
   parts: ReceiptPart[],
-): Promise<string | null> {
+): Promise<{ sha: string; merged_at: string } | null> {
   const url = `${API}/repos/${repo}/pulls/${pr}`;
   let res: HttpResult;
   try {
@@ -170,16 +190,21 @@ async function mergeOf(
     throw err;
   }
   const doc = tryJsonObject(res.text);
-  const merged = doc && typeof doc.merged_at === 'string' && doc.merged_at !== '';
+  const mergedAt = doc && typeof doc.merged_at === 'string' ? doc.merged_at : '';
   const sha = doc && typeof doc.merge_commit_sha === 'string' ? doc.merge_commit_sha.toLowerCase() : '';
   // Only the fields used are kept in the receipt: a PR answer carries its whole body and user objects.
   parts.push({
     url,
     status: res.status,
     contentType: 'application/json',
-    body: JSON.stringify({ number: pr, merged_at: doc?.merged_at ?? null, merge_commit_sha: sha || null }),
+    body: JSON.stringify({
+      number: pr,
+      merged_at: mergedAt || null,
+      merge_commit_sha: sha || null,
+    }),
   });
-  return merged && FULL_SHA.test(sha) ? sha : null;
+  // `/repos/{repo}/pulls/{n}` answers only a PR of that repo (or of its new name after a rename), never an issue.
+  return mergedAt !== '' && FULL_SHA.test(sha) ? { sha, merged_at: mergedAt } : null;
 }
 
 export async function fetch(ctx: PatternContext): Promise<PatternResult> {
@@ -214,11 +239,11 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
             stopped = true;
             break;
           }
-          const prMerges: Array<{ pr: number; sha: string }> = [];
+          const prMerges: Array<{ pr: number; sha: string; merged_at: string }> = [];
           for (const pr of prs) {
             prReads++;
-            const sha = await mergeOf(ctx, repo, pr, parts);
-            if (sha) prMerges.push({ pr, sha });
+            const merge = await mergeOf(ctx, repo, pr, parts);
+            if (merge) prMerges.push({ pr, ...merge });
           }
           const body: RepoAdvisoryItem = { repo, advisory: a, ...(prMerges.length ? { prMerges } : {}) };
           items.push({ id: a.ghsa_id, body });
@@ -234,6 +259,9 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
   }
 
   const passDone = at >= repos.length;
-  const nextCursor: Cursor = { kind: 'version', value: JSON.stringify({ at: passDone ? 0 : at, r }) };
+  const nextCursor: Cursor = {
+    kind: 'version',
+    value: JSON.stringify({ v: RULES_VERSION, at: passDone ? 0 : at, r }),
+  };
   return { items, receipt: buildReceipt(ctx, parts), nextCursor, more: !passDone };
 }

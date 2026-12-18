@@ -1,0 +1,78 @@
+h0	Y	Adds _reject_uploaded_escaping_cwd that validates os_env.cwd on every terminal and nested sub-agent on the upload path, exactly the terminal-cwd fix the advisory describes (PR #7457).
+h1	N	Reworks the safe-markup taint guard and its audit; the diff never touches render_modal or the modal_description marker that the advisory's fix changes.
+h2	Y	Checks folder file entries against the acting user on subfolder creation and checks newly added entries against the editor on folder update, as the advisory's fix describes.
+h3	N	This is the commit that first added MCP support and the SSE URL sink (PR #1977), so it introduced the SSRF rather than fixing it.
+h4	N	Docs-only README restructure, with no change to the HYBRID, SELECTIVE or TRUNCATE compression loops.
+h5	Y	Switches knowledge-search pattern compilation from regex to RE2 with a 1 MiB max_mem and caps pattern length, the fix the advisory names.
+h6	N	Initial open-source release commit that ships the weak default JWT secret; it introduced the issue and did not fix it.
+h7	Y	Strips protected fields from the body in EvaluatorDTO.toEntity and rebinds workspaceId on evaluator create and update, fixing the mass assignment (PR #6050).
+h8	Y	Replaces the triple-quoted python -c interpolation in quota-statusline.sh with a single-quoted heredoc plus a CC_INPUT env var, the exact fix for the injection.
+h9	N	Adds the streamable-http transport and header forwarding (PR #2292), which the advisory names as the change that amplified the SSRF, not a fix.
+h10	N	Unrelated CI workflow change to fork and merge-state detection, with nothing on custom command @path interpolation.
+h11	Y	Treats an empty or whitespace VAULT_SECRET or pepper as unset in LocalPrimaryAuth, SessionCredentialVault and createSecureStore, the fix in #1884.
+h12	Y	Ignores a non-numeric meta.alert_minutes in get_upcoming_events so the shared alert pass no longer raises, the fix in #28790.
+h13	Y	PR #15390: denies high-risk tools on HTTP /tools/invoke by default with allow/deny overrides and makes ACP permission resolution fail closed, the advisory's main remediation.
+h14	N	PR #22109 adds the prefix-only _validate_collection_access that the advisory says misses knowledge-base UUID collections; it is the incomplete predecessor, not this fix.
+h15	Y	Escapes tag, co-occurring tag and memory-type labels with escapeHtml in the dashboard management and analytics views (PR #1558), with renderer tests.
+h16	Y	Moves generate_ui evaluation from node:vm to QuickJS/WebAssembly with memory, stack and time limits, the fix in PR #7364.
+h17	N	Moment's 2022 locale path-traversal patch (CVE-2022-24785) in a different repository, which the advisory cites as bypassable; it is not a fix for the Flowise vm2 escape.
+h18	N	Fixes Windows junctions inside a Git directory (#5520), a different bug from the configured-root .git pointer self-acceptance in validate_opened_repo.
+h19	Y	Wraps the session receive loop to catch ClosedResourceError and other exceptions so a crashing client cannot take down the server, the fix in PR #967.
+h20	Y	One of the three named fix commits: tool-server and terminal-tool header builders stop forwarding the cookie jar in OAuth/session modes, so cookies are sent only behind the new forward_cookies setting, which is off by default.
+h21	Y	PR #29262 is named as the fix; it splits rule text on any whitespace, as the calendar library does, so whitespace-folded spellings are classified and bounded.
+h22	Y	Gates allow-same-origin on the serveUrl file-preview iframe behind the iframeSandboxAllowSameOrigin setting, exactly as the advisory describes.
+h23	Y	Adds the missing authorship check to the standard-channel branch of update_message_by_id and delete_message_by_id.
+h24	Y	Replaces eval's empty globals with {"__builtins__": {}} in execute_actions, the remediation the advisory describes.
+h25	Y	The update and delete calendar tools now check the calendar owner and the caller's current access instead of trusting the event creator.
+h26	Y	PR #29621 is named in the fix; it moves the grep_chat_files and grep_knowledge_files matching off the event loop with asyncio.to_thread.
+h27	Y	Adds SSRF policy checks to the snapshot, screenshot and tab routes after navigation, the named fix commit for PR #66040.
+h28	Y	PR #9844 is the referenced fix; it includes "account for Git global options" in the GitHub policy (github.py, the shell parser and test_git_options).
+h29	Y	PR #14071 is named as the fix that pins and validates Web Search result and RSS URLs (web_search.py, ssrf_protection.py), one commit of the multi-PR SSRF fix.
+h30	Y	Rejects slashes, encoded or not, in OpenAPI path parameter values in _encode_path_scalar, with an opt-in allow_path_slashes flag.
+h31	Y	Rejects object arguments for path, query, header or cookie parameters whose schema does not admit objects, which stops the exploded extra query and cookie parameters.
+h32	Y	The named fix commit: it moves shares into a shared_chat table with AccessGrants and changes access_control/files.py so the shared-chat branch is user- and permission-aware.
+h33	Y	One of the three named fix commits; it adds the interaction navigation guard machinery (post-action SSRF re-checks) to navigation-capable browser interactions.
+h34	N	This is PR #717, which introduced /selected_projects (the commit the advisory names as introducing the bug), not the fix.
+h35	Y	PR #24725 gates the channel: branch on channel access and message scoping; it closes the single-model path, the first part of the consolidated fix.
+h36	Y	The ERC report and pcb_sync.net netlist writes now go through a staged temporary file and link-safe publishing, which closes the symlink overwrite.
+h37	P	PR #4237 is the companion standalone-origin hardening the advisory mentions as additional; the filename containment fix itself is PR #4235.
+h38	N	This is PR #1004, the earlier shim-only fix for GHSA-2r68 whose incompleteness this advisory reports; it does not touch SSE, Streamable HTTP or prompts/get.
+h39	Y	The archive size guard now detects zip files by content (zipfile.is_zipfile) instead of by extension, so a renamed .xls is checked.
+h40	N	A Playwright-test merge touching client.js loading/cache code, not the LiveComponent render() mark_safe escaping the advisory describes.
+h41	Y	Wraps the nodes tool with the workspace-root guard on outPath when workspaceOnly is set, exactly the advisory fix (PR #63551).
+h42	N	Adds a frontend MemoryNode UI component, unrelated to ownership checks on the monitor API endpoints.
+h43	Y	Flips BaseCache default serializer to JsonPlusSerializer(pickle_fallback=False), the fix named in the advisory (PR #6677).
+h44	Y	Strips protected fields before Object.assign in saveCustomTemplate and sets workspaceId from the server, the mass-assignment fix (PR #6129).
+h45	Y	Routes profile image fetches through a lookup that validates and pins resolved DNS addresses against private ranges, the fix from PR #3683.
+h46	Y	Tightens the details/image cleanup regexes in background_tasks_handler to stop at the next tag/bracket, removing the catastrophic backtracking (#30394).
+h47	Y	Scopes sync_knowledge_cleanup file and directory deletions to the URL knowledge base via has_file and knowledge_id checks, as the advisory describes.
+h48	Y	Rejects dash-prefixed revisions, adds --end-of-options to git review/worktree calls, and refuses cross-site cookie GETs, the fix merge for PR #167087.
+h49	N	Only adds a badge to README, unrelated to the health endpoint information disclosure.
+h50	N	This commit adds the path-based writeFile-with-mode then chmod(tempFilePath) then rename sequence that the advisory identifies as the racy sink, so it introduces rather than fixes the bug.
+h51	N	Introduces the original safeDialContext/isBlockedIP blocklist the advisory says is incomplete; it does not add the 6to4/NAT64/site-local IPv6 blocking.
+h52	Y	Adds Host and Origin allowlist middleware with localhost-only defaults, the DNS-rebinding fix from PR #49 named in the advisory.
+h53	N	This is commit 6015084, which the advisory names as introducing the raw text/plain JSON handler, not the PR #44686 fix.
+h54	Y	Treats busybox/toybox as opaque mutable script runners and fails closed on approval binding, the fix commit named in the advisory (PR #65713).
+h55	Y	Fork handler now keeps the source folder only if the caller still has folder write access, exactly the fix from PR #30069.
+h56	Y	HTML-escapes the KaTeX render-error fallback content before it reaches {@html}, the fix commit bc600d3f0 named in the advisory.
+h57	Y	Auto-enables accounts auth mode for non-loopback binds so exposed servers no longer trust X-Forwarded-Email by default, the fix from PR #3107.
+h58	Y	Adds the issuer option so pre-registered clientId/clientSecret are only sent to the pinned authorization server, with a warning otherwise (PR #7366).
+h59	Y	Strips protected fields before Object.assign in createAssistant and sets workspaceId server-side, the mass-assignment fix from PR #6128.
+h60	N	This is the 2019 escape-html and sendFile-root fix for Theia 0.9 that the advisory cites as a related prior fix; the 2026 traversal in 1.72.3 still exists after it.
+h61	Y	It replaces repo.index.add with repo.git.add("--", ...) in git_add, the switch to the Git CLI that PR #3164 makes for the path traversal.
+h62	Y	One of the listed fix commits: it adds post-action SSRF navigation guards to pressKey, type submit and click interactions.
+h63	Y	PR #5425 itself: it wraps the component manager enable/disable routes in the server's auth provider, so they are no longer unauthenticated when required_scopes is unset.
+h64	Y	A listed fix commit (OpenAI-compatible connections): it stops copying request.cookies in the session and system_oauth branches and adds a forward_cookies setting that is off by default.
+h65	N	This is #121169, the feature commit that added sandbox_host.py and introduced the env-file reader, not the v0.23.2 fix.
+h66	N	A README-only doc cleanup with nothing to do with the quadratic compression loops.
+h67	Y	It changes the notes tool gate so note chats also need notes.enable and the user's notes permission, which is the fix PR #34976 makes.
+h68	Y	The named fix commit 27402ff: it makes the Playwright interceptor fetch through the SSRF-safe pinned HTTP clients instead of route.fetch, closing the DNS rebinding gap.
+h69	Y	PR #7258: it adds a SHA-256 digest of the token to the principal for tokens without a subject, so per-user state is no longer shared.
+h70	Y	PR #691: it removes the hardcoded "dev" default worker secret and serves the worker routes only when ARCADE_WORKER_SECRET is set.
+h71	N	A Dockerfile and README change for the Docker container (PR #746), unrelated to AppBridge tool visibility enforcement.
+h72	Y	The named fix commit: it requires bridge auth on /sandbox/novnc before redeeming the token and removes the noVNC URL from the prompt.
+h73	Y	The named fix commit: it classifies MCP requests with a strict parse that rejects trailing data, concatenated values and batches, and fails closed.
+h74	Y	The named fix commit: it rejects per-call host=node overrides under host=auto while a sandbox is available and stops advertising node routing.
+h75	Y	It removes bypass_filter from the openai and ollama route signatures and reads it from request.state, so the query parameter bypass is gone.
+h76	Y	The named fix commit 34e2425: it restricts local inbound media staging to the media directory with assertSandboxPath.
+h77	Y	PR #6895: it binds pgvector and MariaDB filter values as parameters, limits Milvus value types and writes Mongo/Chroma equality with explicit $eq.

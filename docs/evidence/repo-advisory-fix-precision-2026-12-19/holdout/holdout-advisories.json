@@ -1,0 +1,487 @@
+{
+ "seed": 2026121902,
+ "frame": 355,
+ "n": 120,
+ "advisories": [
+  {
+   "ghsa": "GHSA-26g9-27vm-x3q8",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-29x7-gvrx-fm47",
+   "repo": "djust-org/djust"
+  },
+  {
+   "ghsa": "GHSA-2cq5-mf3v-mx44",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-34r3-9m95-vq73",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-37r7-mcmj-h6c2",
+   "repo": "memtomem/memtomem-stm"
+  },
+  {
+   "ghsa": "GHSA-39hv-x76v-j25m",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-3hvp-fmvj-6gwx",
+   "repo": "opena2a-org/agent-identity-management"
+  },
+  {
+   "ghsa": "GHSA-3whj-m8jj-x97q",
+   "repo": "modelcontextprotocol/servers"
+  },
+  {
+   "ghsa": "GHSA-3xpf-xq7r-v8c5",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-482j-2pq6-q5w4",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-48j5-hj63-c82c",
+   "repo": "modelcontextprotocol/servers"
+  },
+  {
+   "ghsa": "GHSA-4g37-7p2c-38r9",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-4hmc-cfm3-w43c",
+   "repo": "langflow-ai/langflow"
+  },
+  {
+   "ghsa": "GHSA-4v28-j6q3-5m4r",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-4wv4-fj64-gpmg",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-536q-mj95-h29h",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-598r-29w2-g93q",
+   "repo": "omnigent-ai/omnigent"
+  },
+  {
+   "ghsa": "GHSA-5jqq-p5jq-4ph6",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-632h-h47v-g4x4",
+   "repo": "anomalyco/opencode"
+  },
+  {
+   "ghsa": "GHSA-63pr-7fpf-v477",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-63qw-32rh-g9jv",
+   "repo": "modelcontextprotocol/registry"
+  },
+  {
+   "ghsa": "GHSA-6755-568w-5m9m",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-6868-q46w-rmjv",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-6977-jcvm-w66h",
+   "repo": "modelcontextprotocol/inspector"
+  },
+  {
+   "ghsa": "GHSA-6fjc-5cg3-mgvh",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-6gh9-rqmj-453h",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-6q59-m6vq-x65x",
+   "repo": "doobidoo/mcp-memory-service"
+  },
+  {
+   "ghsa": "GHSA-6wgf-c23j-fj2v",
+   "repo": "langchain4j/langchain4j"
+  },
+  {
+   "ghsa": "GHSA-728h-4mwj-f2p4",
+   "repo": "FlowiseAI/Flowise"
+  },
+  {
+   "ghsa": "GHSA-736r-jwj6-4w23",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-73hc-m4hx-79pj",
+   "repo": "doobidoo/mcp-memory-service"
+  },
+  {
+   "ghsa": "GHSA-73x5-h92w-xc2j",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-755w-xm7c-8fw8",
+   "repo": "agentfront/frontmcp"
+  },
+  {
+   "ghsa": "GHSA-78pr-c5x5-jggc",
+   "repo": "FlowiseAI/Flowise"
+  },
+  {
+   "ghsa": "GHSA-7f97-6wqf-6hqp",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-7h8w-hj9j-8rjw",
+   "repo": "OpenHands/OpenHands"
+  },
+  {
+   "ghsa": "GHSA-7xv9-hpg8-g78x",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-8372-7vhw-cm6q",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-84m2-j8c5-mhm8",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-89g2-xw5c-v95p",
+   "repo": "icip-cas/PPTAgent"
+  },
+  {
+   "ghsa": "GHSA-8hc2-52jw-wjqg",
+   "repo": "agentfront/enclave"
+  },
+  {
+   "ghsa": "GHSA-8jjp-r2w2-4v22",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-8pg6-28mw-q5h7",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-8qqw-wm58-45v7",
+   "repo": "penpot/penpot"
+  },
+  {
+   "ghsa": "GHSA-8r35-5x5r-hv74",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-92jp-89mq-4374",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-943q-mwmv-hhvh",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-9c59-2mvc-vfr8",
+   "repo": "langflow-ai/langflow"
+  },
+  {
+   "ghsa": "GHSA-9g2j-vjjw-539h",
+   "repo": "agentfront/frontmcp"
+  },
+  {
+   "ghsa": "GHSA-9pgh-j74g-qj6m",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-9x7v-2vjj-xghg",
+   "repo": "doobidoo/mcp-memory-service"
+  },
+  {
+   "ghsa": "GHSA-c4qm-58hj-j6pj",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-c5f5-r5g6-7g35",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-c9h3-5p7r-mrjh",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-cjv2-5fqm-h4gm",
+   "repo": "damianvtran/local-operator"
+  },
+  {
+   "ghsa": "GHSA-cqhx-jx4r-qwmj",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-cvh9-vvj6-7pf6",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-f7wf-v2vw-mpcx",
+   "repo": "mkreyman/mcp-memory-keeper"
+  },
+  {
+   "ghsa": "GHSA-g2hm-779g-vm32",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-g2jx-37x6-6438",
+   "repo": "ArcadeAI/arcade-mcp"
+  },
+  {
+   "ghsa": "GHSA-g3qv-ccc3-7v63",
+   "repo": "PrefectHQ/fastmcp"
+  },
+  {
+   "ghsa": "GHSA-g3xq-3gmv-qq8g",
+   "repo": "cnighswonger/claude-code-cache-fix"
+  },
+  {
+   "ghsa": "GHSA-g4p6-pq2v-7mpw",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-gc9r-867r-j85f",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-gfjp-5hc9-852r",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-gqfh-jxvw-74rp",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-gww9-mhgj-pfqh",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-h38h-pj5p-jhg6",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-h3ww-q6xx-w7x3",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-h6vq-3549-mppq",
+   "repo": "omnigent-ai/omnigent"
+  },
+  {
+   "ghsa": "GHSA-h934-j8xc-49cx",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-h9jx-3mpr-8rpf",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-hc2m-gvfj-x6r3",
+   "repo": "djust-org/djust"
+  },
+  {
+   "ghsa": "GHSA-hvfh-5mj3-5f3j",
+   "repo": "Chainlit/chainlit"
+  },
+  {
+   "ghsa": "GHSA-j664-v823-6p9f",
+   "repo": "doobidoo/mcp-memory-service"
+  },
+  {
+   "ghsa": "GHSA-j975-95f5-7wqh",
+   "repo": "modelcontextprotocol/python-sdk"
+  },
+  {
+   "ghsa": "GHSA-jf25-7968-h2h5",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-jhq9-2fj9-wjvq",
+   "repo": "nousresearch/hermes-agent"
+  },
+  {
+   "ghsa": "GHSA-jxc9-xmc4-gr23",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-m8rv-5m6m-32ff",
+   "repo": "IBM/mcp-context-forge"
+  },
+  {
+   "ghsa": "GHSA-m9x7-h9px-p447",
+   "repo": "CircleCI-Public/mcp-server-circleci"
+  },
+  {
+   "ghsa": "GHSA-mhr3-j7m5-c7c9",
+   "repo": "langchain-ai/langgraph"
+  },
+  {
+   "ghsa": "GHSA-mj5r-jf49-m3w7",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-mqmp-w2jp-4c52",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-mr2p-7qj4-wg92",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-p22p-9ph6-gmrh",
+   "repo": "NousResearch/hermes-agent"
+  },
+  {
+   "ghsa": "GHSA-prrg-fp57-vcx4",
+   "repo": "homeassistant-ai/ha-mcp"
+  },
+  {
+   "ghsa": "GHSA-pw95-88fg-3j6f",
+   "repo": "langroid/langroid"
+  },
+  {
+   "ghsa": "GHSA-pwxh-7358-jq2x",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-pxhg-7xr2-w7xg",
+   "repo": "icip-cas/PPTAgent"
+  },
+  {
+   "ghsa": "GHSA-pxvx-67rw-8352",
+   "repo": "flytohub/flyto-core"
+  },
+  {
+   "ghsa": "GHSA-qgp5-9hvj-2pr7",
+   "repo": "dbt-labs/dbt-mcp"
+  },
+  {
+   "ghsa": "GHSA-qmm6-p8q4-2g48",
+   "repo": "eclipse-theia/theia"
+  },
+  {
+   "ghsa": "GHSA-qpqv-xwg8-cqpj",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-r48c-v28r-pf6v",
+   "repo": "modelcontextprotocol/registry"
+  },
+  {
+   "ghsa": "GHSA-r6h2-5gqq-v5v6",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-r8g4-86fx-92mq",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-rjr6-rcgv-9m7m",
+   "repo": "modelcontextprotocol/ruby-sdk"
+  },
+  {
+   "ghsa": "GHSA-rqh4-rxw3-93rp",
+   "repo": "FlowiseAI/Flowise"
+  },
+  {
+   "ghsa": "GHSA-rxhc-fwc2-57jq",
+   "repo": "modelcontextprotocol/registry"
+  },
+  {
+   "ghsa": "GHSA-v39v-59xw-j98g",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-v3gx-9qjq-qw99",
+   "repo": "modelcontextprotocol/registry"
+  },
+  {
+   "ghsa": "GHSA-v6qf-75pr-p96m",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-vjqx-cfc4-9h6v",
+   "repo": "modelcontextprotocol/servers"
+  },
+  {
+   "ghsa": "GHSA-vw3h-q6xq-jjm5",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-w265-gpx3-297m",
+   "repo": "oaslananka/kicad-mcp-pro"
+  },
+  {
+   "ghsa": "GHSA-w64r-2g3w-w8w4",
+   "repo": "coder/agentapi"
+  },
+  {
+   "ghsa": "GHSA-wg86-r78f-74mp",
+   "repo": "FlowiseAI/Flowise"
+  },
+  {
+   "ghsa": "GHSA-whgc-vpjx-m3qh",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-wpmr-8h3q-fwj7",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-wxrr-jp8m-qq7f",
+   "repo": "FlowiseAI/Flowise"
+  },
+  {
+   "ghsa": "GHSA-wxx5-5j27-3rp8",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-x2ff-v5v8-m75m",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-x2x3-p8j2-63mx",
+   "repo": "0xJacky/nginx-ui"
+  },
+  {
+   "ghsa": "GHSA-x3qm-p8hr-3c3h",
+   "repo": "open-webui/open-webui"
+  },
+  {
+   "ghsa": "GHSA-x6v6-fg8x-997h",
+   "repo": "omnigent-ai/omnigent"
+  },
+  {
+   "ghsa": "GHSA-xpx6-x8c2-mw5w",
+   "repo": "MervinPraison/PraisonAI"
+  },
+  {
+   "ghsa": "GHSA-xq94-r468-qwgj",
+   "repo": "openclaw/openclaw"
+  },
+  {
+   "ghsa": "GHSA-xrj8-9g8p-mc7v",
+   "repo": "0xJacky/nginx-ui"
+  },
+  {
+   "ghsa": "GHSA-xv5j-cwgj-22r4",
+   "repo": "CircleCI-Public/mcp-server-circleci"
+  }
+ ]
+}

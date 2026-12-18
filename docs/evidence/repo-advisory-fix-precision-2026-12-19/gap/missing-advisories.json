@@ -1,0 +1,602 @@
+{
+"nousresearch/hermes-agent GHSA-rfch-f32v-386j": {
+"cve_id": "CVE-2026-153028",
+"ghsa_id": "GHSA-rfch-f32v-386j",
+"published_at": "2026-12-07T02:22:48Z",
+"state": "published",
+"updated_at": "2026-12-16T19:06:45Z",
+"withdrawn_at": null
+},
+"pinepaper/mcp-server GHSA-gjf9-fcgx-692v": {
+"cve_id": null,
+"ghsa_id": "GHSA-gjf9-fcgx-692v",
+"published_at": "2026-12-08T13:04:51Z",
+"state": "published",
+"updated_at": "2026-12-08T13:36:16Z",
+"withdrawn_at": null
+},
+"pinepaper/mcp-server GHSA-358q-9p38-qcfh": {
+"cve_id": null,
+"ghsa_id": "GHSA-358q-9p38-qcfh",
+"published_at": "2026-12-08T13:07:42Z",
+"state": "published",
+"updated_at": "2026-12-08T13:07:42Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-cx77-j6h8-3382": {
+"cve_id": null,
+"ghsa_id": "GHSA-cx77-j6h8-3382",
+"published_at": "2026-09-22T20:44:34Z",
+"state": "published",
+"updated_at": "2026-09-22T20:44:34Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-25fp-988j-w29f": {
+"cve_id": null,
+"ghsa_id": "GHSA-25fp-988j-w29f",
+"published_at": "2026-09-22T19:43:13Z",
+"state": "published",
+"updated_at": "2026-09-22T19:43:13Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-75j5-qp3x-mx37": {
+"cve_id": null,
+"ghsa_id": "GHSA-75j5-qp3x-mx37",
+"published_at": "2026-09-22T20:33:07Z",
+"state": "published",
+"updated_at": "2026-09-22T20:33:07Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-r3r9-3mrh-x966": {
+"cve_id": null,
+"ghsa_id": "GHSA-r3r9-3mrh-x966",
+"published_at": "2026-09-23T17:30:27Z",
+"state": "published",
+"updated_at": "2026-09-23T17:30:27Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-2h5x-4qc8-3x27": {
+"cve_id": null,
+"ghsa_id": "GHSA-2h5x-4qc8-3x27",
+"published_at": "2026-09-23T16:44:09Z",
+"state": "published",
+"updated_at": "2026-09-23T16:44:09Z",
+"withdrawn_at": null
+},
+"pipeboard-co/meta-ads-mcp GHSA-prmg-4fr3-mm6x": {
+"cve_id": null,
+"ghsa_id": "GHSA-prmg-4fr3-mm6x",
+"published_at": "2026-09-23T17:03:15Z",
+"state": "published",
+"updated_at": "2026-09-23T17:03:15Z",
+"withdrawn_at": null
+},
+"qwed-ai/qwed-mcp GHSA-qj7c-h9rh-qppc": {
+"cve_id": null,
+"ghsa_id": "GHSA-qj7c-h9rh-qppc",
+"published_at": "2026-11-13T06:55:49Z",
+"state": "published",
+"updated_at": "2026-11-13T06:55:49Z",
+"withdrawn_at": null
+},
+"qwed-ai/qwed-mcp GHSA-425c-p25c-qxwh": {
+"cve_id": null,
+"ghsa_id": "GHSA-425c-p25c-qxwh",
+"published_at": "2026-11-13T06:55:29Z",
+"state": "published",
+"updated_at": "2026-11-13T06:55:29Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-8jjw-xqg5-7pvx": {
+"cve_id": null,
+"ghsa_id": "GHSA-8jjw-xqg5-7pvx",
+"published_at": "2026-11-05T03:42:49Z",
+"state": "published",
+"updated_at": "2026-11-05T03:42:49Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-vqpp-qh58-2p7h": {
+"cve_id": null,
+"ghsa_id": "GHSA-vqpp-qh58-2p7h",
+"published_at": "2026-11-05T03:42:47Z",
+"state": "published",
+"updated_at": "2026-11-05T03:42:47Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-hmmg-9p82-2m6q": {
+"cve_id": null,
+"ghsa_id": "GHSA-hmmg-9p82-2m6q",
+"published_at": "2026-11-05T03:48:41Z",
+"state": "published",
+"updated_at": "2026-11-05T03:48:41Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-6rwv-52g2-vx7j": {
+"cve_id": null,
+"ghsa_id": "GHSA-6rwv-52g2-vx7j",
+"published_at": "2026-11-05T03:42:48Z",
+"state": "published",
+"updated_at": "2026-11-05T03:42:48Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-v68m-49gm-5hgw": {
+"cve_id": null,
+"ghsa_id": "GHSA-v68m-49gm-5hgw",
+"published_at": "2026-11-23T02:22:27Z",
+"state": "published",
+"updated_at": "2026-11-23T02:25:50Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-6m52-2492-94jj": {
+"cve_id": null,
+"ghsa_id": "GHSA-6m52-2492-94jj",
+"published_at": "2026-11-23T21:12:14Z",
+"state": "published",
+"updated_at": "2026-11-23T21:12:14Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-824f-vf3p-849w": {
+"cve_id": null,
+"ghsa_id": "GHSA-824f-vf3p-849w",
+"published_at": "2026-11-23T21:12:14Z",
+"state": "published",
+"updated_at": "2026-11-23T21:12:14Z",
+"withdrawn_at": null
+},
+"ruvnet/ruflo GHSA-ccc6-8rp2-chc3": {
+"cve_id": null,
+"ghsa_id": "GHSA-ccc6-8rp2-chc3",
+"published_at": "2026-11-23T21:12:13Z",
+"state": "published",
+"updated_at": "2026-11-23T21:12:13Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-qgr6-m6g8-63qq": {
+"cve_id": null,
+"ghsa_id": "GHSA-qgr6-m6g8-63qq",
+"published_at": "2026-12-01T11:34:35Z",
+"state": "published",
+"updated_at": "2026-12-01T11:34:35Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-jjhf-886r-pccg": {
+"cve_id": null,
+"ghsa_id": "GHSA-jjhf-886r-pccg",
+"published_at": "2026-12-01T11:33:56Z",
+"state": "published",
+"updated_at": "2026-12-01T11:33:56Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-xf3j-28v3-fhvf": {
+"cve_id": null,
+"ghsa_id": "GHSA-xf3j-28v3-fhvf",
+"published_at": "2026-12-01T11:33:41Z",
+"state": "published",
+"updated_at": "2026-12-01T11:33:41Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-m325-rv4q-mmjj": {
+"cve_id": null,
+"ghsa_id": "GHSA-m325-rv4q-mmjj",
+"published_at": "2026-12-01T11:33:32Z",
+"state": "published",
+"updated_at": "2026-12-01T11:33:32Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-h7j8-jj3w-3gp2": {
+"cve_id": null,
+"ghsa_id": "GHSA-h7j8-jj3w-3gp2",
+"published_at": "2026-12-01T11:33:19Z",
+"state": "published",
+"updated_at": "2026-12-01T11:33:19Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-h9fp-f6qf-fmpr": {
+"cve_id": null,
+"ghsa_id": "GHSA-h9fp-f6qf-fmpr",
+"published_at": "2026-12-02T06:18:28Z",
+"state": "published",
+"updated_at": "2026-12-02T06:18:28Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-4pw6-597w-4j25": {
+"cve_id": null,
+"ghsa_id": "GHSA-4pw6-597w-4j25",
+"published_at": "2026-12-02T00:57:31Z",
+"state": "published",
+"updated_at": "2026-12-02T00:57:31Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-4r28-jcfr-r78w": {
+"cve_id": null,
+"ghsa_id": "GHSA-4r28-jcfr-r78w",
+"published_at": "2026-12-03T02:27:06Z",
+"state": "published",
+"updated_at": "2026-12-03T02:27:06Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-wgqf-vfvv-wmhj": {
+"cve_id": null,
+"ghsa_id": "GHSA-wgqf-vfvv-wmhj",
+"published_at": "2026-12-02T16:49:26Z",
+"state": "published",
+"updated_at": "2026-12-02T16:49:26Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-q4q6-4xfw-224v": {
+"cve_id": null,
+"ghsa_id": "GHSA-q4q6-4xfw-224v",
+"published_at": "2026-12-02T16:49:25Z",
+"state": "published",
+"updated_at": "2026-12-02T16:49:25Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-7m75-mmpr-wqq3": {
+"cve_id": null,
+"ghsa_id": "GHSA-7m75-mmpr-wqq3",
+"published_at": "2026-12-02T16:49:25Z",
+"state": "published",
+"updated_at": "2026-12-02T16:49:25Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-w2fh-g3gq-fvc7": {
+"cve_id": null,
+"ghsa_id": "GHSA-w2fh-g3gq-fvc7",
+"published_at": "2026-12-03T02:45:29Z",
+"state": "published",
+"updated_at": "2026-12-03T02:45:29Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-858p-q236-46cr": {
+"cve_id": null,
+"ghsa_id": "GHSA-858p-q236-46cr",
+"published_at": "2026-12-03T02:45:33Z",
+"state": "published",
+"updated_at": "2026-12-03T02:45:33Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-8897-39j8-v2vj": {
+"cve_id": null,
+"ghsa_id": "GHSA-8897-39j8-v2vj",
+"published_at": "2026-12-03T02:45:30Z",
+"state": "published",
+"updated_at": "2026-12-03T02:45:30Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-7rgx-7xr4-6477": {
+"cve_id": null,
+"ghsa_id": "GHSA-7rgx-7xr4-6477",
+"published_at": "2026-12-04T07:10:16Z",
+"state": "published",
+"updated_at": "2026-12-04T07:10:16Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-8qj8-f76p-xf5w": {
+"cve_id": null,
+"ghsa_id": "GHSA-8qj8-f76p-xf5w",
+"published_at": "2026-12-04T04:53:19Z",
+"state": "published",
+"updated_at": "2026-12-04T04:53:19Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-w6cj-3vhw-q9rf": {
+"cve_id": null,
+"ghsa_id": "GHSA-w6cj-3vhw-q9rf",
+"published_at": "2026-12-04T04:53:13Z",
+"state": "published",
+"updated_at": "2026-12-04T04:53:13Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-hc9p-68ww-45mh": {
+"cve_id": null,
+"ghsa_id": "GHSA-hc9p-68ww-45mh",
+"published_at": "2026-12-04T04:53:07Z",
+"state": "published",
+"updated_at": "2026-12-04T04:53:07Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-f4f9-h94c-wvhh": {
+"cve_id": null,
+"ghsa_id": "GHSA-f4f9-h94c-wvhh",
+"published_at": "2026-12-04T04:52:59Z",
+"state": "published",
+"updated_at": "2026-12-04T04:52:59Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-q8fw-8mjr-p9wm": {
+"cve_id": null,
+"ghsa_id": "GHSA-q8fw-8mjr-p9wm",
+"published_at": "2026-12-05T08:19:17Z",
+"state": "published",
+"updated_at": "2026-12-05T08:19:17Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-3576-85q7-6443": {
+"cve_id": null,
+"ghsa_id": "GHSA-3576-85q7-6443",
+"published_at": "2026-12-05T08:19:18Z",
+"state": "published",
+"updated_at": "2026-12-05T08:19:18Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-c7h4-7rxx-c2hx": {
+"cve_id": null,
+"ghsa_id": "GHSA-c7h4-7rxx-c2hx",
+"published_at": "2026-12-05T07:07:14Z",
+"state": "published",
+"updated_at": "2026-12-05T07:07:14Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-4mgw-7qqx-rj4x": {
+"cve_id": null,
+"ghsa_id": "GHSA-4mgw-7qqx-rj4x",
+"published_at": "2026-12-05T02:57:08Z",
+"state": "published",
+"updated_at": "2026-12-05T02:57:08Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-pf3h-hxvg-m8r7": {
+"cve_id": null,
+"ghsa_id": "GHSA-pf3h-hxvg-m8r7",
+"published_at": "2026-12-05T01:22:57Z",
+"state": "published",
+"updated_at": "2026-12-05T01:22:57Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-3974-rq5x-v6v9": {
+"cve_id": null,
+"ghsa_id": "GHSA-3974-rq5x-v6v9",
+"published_at": "2026-12-05T01:22:51Z",
+"state": "published",
+"updated_at": "2026-12-05T01:22:51Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-2mfg-fvvw-wj5q": {
+"cve_id": null,
+"ghsa_id": "GHSA-2mfg-fvvw-wj5q",
+"published_at": "2026-12-04T18:34:20Z",
+"state": "published",
+"updated_at": "2026-12-04T18:34:20Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-cwhf-53mc-cj8r": {
+"cve_id": null,
+"ghsa_id": "GHSA-cwhf-53mc-cj8r",
+"published_at": "2026-12-04T16:34:13Z",
+"state": "published",
+"updated_at": "2026-12-04T16:34:13Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-cgg3-5gq9-jpxf": {
+"cve_id": null,
+"ghsa_id": "GHSA-cgg3-5gq9-jpxf",
+"published_at": "2026-12-04T16:34:10Z",
+"state": "published",
+"updated_at": "2026-12-04T16:34:10Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-cgm3-w5h4-frc8": {
+"cve_id": null,
+"ghsa_id": "GHSA-cgm3-w5h4-frc8",
+"published_at": "2026-12-04T16:34:06Z",
+"state": "published",
+"updated_at": "2026-12-04T16:34:06Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-h582-3r24-g272": {
+"cve_id": null,
+"ghsa_id": "GHSA-h582-3r24-g272",
+"published_at": "2026-12-06T14:28:15Z",
+"state": "published",
+"updated_at": "2026-12-06T14:28:15Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-c827-8866-c56c": {
+"cve_id": null,
+"ghsa_id": "GHSA-c827-8866-c56c",
+"published_at": "2026-12-06T07:03:27Z",
+"state": "published",
+"updated_at": "2026-12-06T07:03:27Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-7947-r4v3-h8mh": {
+"cve_id": null,
+"ghsa_id": "GHSA-7947-r4v3-h8mh",
+"published_at": "2026-12-06T07:03:27Z",
+"state": "published",
+"updated_at": "2026-12-06T07:03:27Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-rg4x-jrvc-6fgc": {
+"cve_id": null,
+"ghsa_id": "GHSA-rg4x-jrvc-6fgc",
+"published_at": "2026-12-06T07:03:27Z",
+"state": "published",
+"updated_at": "2026-12-06T07:03:27Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-c56p-2gfh-vppf": {
+"cve_id": null,
+"ghsa_id": "GHSA-c56p-2gfh-vppf",
+"published_at": "2026-12-15T09:03:45Z",
+"state": "published",
+"updated_at": "2026-12-15T09:03:45Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-34qc-h764-pqrj": {
+"cve_id": null,
+"ghsa_id": "GHSA-34qc-h764-pqrj",
+"published_at": "2026-12-15T09:03:41Z",
+"state": "published",
+"updated_at": "2026-12-15T09:03:41Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-cvhc-p56v-qm9r": {
+"cve_id": null,
+"ghsa_id": "GHSA-cvhc-p56v-qm9r",
+"published_at": "2026-09-08T14:14:12Z",
+"state": "published",
+"updated_at": "2026-09-08T14:14:12Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-9v4w-3mqh-6vmm": {
+"cve_id": null,
+"ghsa_id": "GHSA-9v4w-3mqh-6vmm",
+"published_at": "2026-09-08T13:27:40Z",
+"state": "published",
+"updated_at": "2026-09-08T13:27:40Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-7pf9-83c6-cx2w": {
+"cve_id": null,
+"ghsa_id": "GHSA-7pf9-83c6-cx2w",
+"published_at": "2026-09-08T14:21:13Z",
+"state": "published",
+"updated_at": "2026-09-08T15:23:20Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-wm2j-ch74-276r": {
+"cve_id": null,
+"ghsa_id": "GHSA-wm2j-ch74-276r",
+"published_at": "2026-09-22T19:55:03Z",
+"state": "published",
+"updated_at": "2026-09-22T19:55:03Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-g7gq-2r4g-3qw8": {
+"cve_id": null,
+"ghsa_id": "GHSA-g7gq-2r4g-3qw8",
+"published_at": "2026-10-07T11:31:59Z",
+"state": "published",
+"updated_at": "2026-10-07T11:31:59Z",
+"withdrawn_at": null
+},
+"stacklok/toolhive GHSA-cppv-wvj3-6r9j": {
+"cve_id": null,
+"ghsa_id": "GHSA-cppv-wvj3-6r9j",
+"published_at": "2026-10-14T17:41:23Z",
+"state": "published",
+"updated_at": "2026-10-14T17:41:23Z",
+"withdrawn_at": null
+},
+"sylphxai/anymd GHSA-f3xw-ff5r-rj7c": {
+"cve_id": null,
+"ghsa_id": "GHSA-f3xw-ff5r-rj7c",
+"published_at": "2026-07-17T20:53:37Z",
+"state": "published",
+"updated_at": "2026-07-17T20:53:57Z",
+"withdrawn_at": null
+},
+"the-40-thieves/reliquary-tc GHSA-x3c9-3g43-37gg": {
+"cve_id": null,
+"ghsa_id": "GHSA-x3c9-3g43-37gg",
+"published_at": "2026-11-03T22:34:13Z",
+"state": "published",
+"updated_at": "2026-11-03T22:34:13Z",
+"withdrawn_at": null
+},
+"the-40-thieves/reliquary-tc GHSA-4f57-v2rv-34vw": {
+"cve_id": null,
+"ghsa_id": "GHSA-4f57-v2rv-34vw",
+"published_at": "2026-11-03T22:34:14Z",
+"state": "published",
+"updated_at": "2026-11-03T22:34:14Z",
+"withdrawn_at": null
+},
+"the-40-thieves/reliquary-tc GHSA-x9f8-2hw3-553w": {
+"cve_id": null,
+"ghsa_id": "GHSA-x9f8-2hw3-553w",
+"published_at": "2026-11-03T22:34:15Z",
+"state": "published",
+"updated_at": "2026-11-03T22:34:15Z",
+"withdrawn_at": null
+},
+"xorbitsai/inference GHSA-v43j-w7xm-2vwh": {
+"cve_id": null,
+"ghsa_id": "GHSA-v43j-w7xm-2vwh",
+"published_at": "2026-10-25T10:24:44Z",
+"state": "published",
+"updated_at": "2026-10-25T10:24:44Z",
+"withdrawn_at": null
+},
+"xorbitsai/inference GHSA-2gq8-2q98-6w29": {
+"cve_id": null,
+"ghsa_id": "GHSA-2gq8-2q98-6w29",
+"published_at": "2026-10-25T09:42:03Z",
+"state": "published",
+"updated_at": "2026-10-25T09:42:04Z",
+"withdrawn_at": null
+},
+"xorbitsai/inference GHSA-h97g-6mc6-66hm": {
+"cve_id": null,
+"ghsa_id": "GHSA-h97g-6mc6-66hm",
+"published_at": "2026-10-25T09:42:07Z",
+"state": "published",
+"updated_at": "2026-10-25T09:42:08Z",
+"withdrawn_at": null
+},
+"xorbitsai/inference GHSA-3jw7-r8gq-5ggj": {
+"cve_id": null,
+"ghsa_id": "GHSA-3jw7-r8gq-5ggj",
+"published_at": "2026-10-25T09:42:05Z",
+"state": "published",
+"updated_at": "2026-10-25T09:42:06Z",
+"withdrawn_at": null
+},
+"zcaceres/markdownify-mcp GHSA-qr56-5hj5-j4g7": {
+"cve_id": null,
+"ghsa_id": "GHSA-qr56-5hj5-j4g7",
+"published_at": "2026-11-30T22:23:09Z",
+"state": "published",
+"updated_at": "2026-11-30T22:23:09Z",
+"withdrawn_at": null
+},
+"zcaceres/markdownify-mcp GHSA-wp59-q6fv-34rx": {
+"cve_id": null,
+"ghsa_id": "GHSA-wp59-q6fv-34rx",
+"published_at": "2026-11-25T21:24:21Z",
+"state": "published",
+"updated_at": "2026-11-30T22:21:03Z",
+"withdrawn_at": null
+},
+"zereight/gitlab-mcp GHSA-39rw-p6gr-5xrr": {
+"cve_id": null,
+"ghsa_id": "GHSA-39rw-p6gr-5xrr",
+"published_at": "2026-11-24T16:41:19Z",
+"state": "published",
+"updated_at": "2026-11-24T16:41:20Z",
+"withdrawn_at": null
+},
+"zereight/gitlab-mcp GHSA-v279-9wq4-63rm": {
+"cve_id": null,
+"ghsa_id": "GHSA-v279-9wq4-63rm",
+"published_at": "2026-09-23T14:24:32Z",
+"state": "published",
+"updated_at": "2026-09-23T14:24:32Z",
+"withdrawn_at": null
+},
+"zereight/gitlab-mcp GHSA-rr94-3mff-76gg": {
+"cve_id": null,
+"ghsa_id": "GHSA-rr94-3mff-76gg",
+"published_at": "2026-10-27T01:15:09Z",
+"state": "published",
+"updated_at": "2026-10-27T01:15:10Z",
+"withdrawn_at": null
+},
+"zzet/gortex GHSA-ccjq-25j8-m4ph": {
+"cve_id": null,
+"ghsa_id": "GHSA-ccjq-25j8-m4ph",
+"published_at": "2026-11-20T16:58:49Z",
+"state": "published",
+"updated_at": "2026-11-20T16:58:49Z",
+"withdrawn_at": null
+},
+"siyuan-note/siyuan GHSA-m6pq-4377-39fx": {
+"cve_id": null,
+"ghsa_id": "GHSA-m6pq-4377-39fx",
+"published_at": "2026-12-06T16:00:23Z",
+"state": "published",
+"updated_at": "2026-12-06T16:00:23Z",
+"withdrawn_at": null
+}
+}

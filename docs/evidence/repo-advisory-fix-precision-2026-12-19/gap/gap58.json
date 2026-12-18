@@ -1,0 +1,628 @@
+{
+ "summary": {
+  "watchlist": 225,
+  "cursor_at": 166,
+  "missing": 58,
+  "by_reason": {
+   "loaded cold: CVE-keyed, and the CVE is not in staging vulns yet": 1,
+   "first pass has not reached the repo yet": 57
+  },
+  "not_reached_by_repo": {
+   "pinepaper/mcp-server": 3,
+   "pipeboard-co/meta-ads-mcp": 7,
+   "qwed-ai/qwed-mcp": 1,
+   "ruvnet/ruflo": 7,
+   "siyuan-note/siyuan": 21,
+   "stacklok/toolhive": 7,
+   "sylphxai/anymd": 1,
+   "the-40-thieves/reliquary-tc": 1,
+   "xorbitsai/inference": 4,
+   "zcaceres/markdownify-mcp": 1,
+   "zereight/gitlab-mcp": 3,
+   "zzet/gortex": 1
+  }
+ },
+ "bugs": [
+  {
+   "ids": [
+    "GHSA-rfch-f32v-386j"
+   ],
+   "repo": "nousresearch/hermes-agent",
+   "watchlist_index": 149,
+   "cve_id": "CVE-2026-153028",
+   "published_at": "2026-12-07T02:22:48Z",
+   "why": "loaded cold: CVE-keyed, and the CVE is not in staging vulns yet"
+  },
+  {
+   "ids": [
+    "GHSA-gjf9-fcgx-692v"
+   ],
+   "repo": "pinepaper/mcp-server",
+   "watchlist_index": 168,
+   "cve_id": null,
+   "published_at": "2026-12-08T13:04:51Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-gjf9-fcgx-692v"
+   ],
+   "repo": "pinepaper/mcp-server",
+   "watchlist_index": 168,
+   "cve_id": null,
+   "published_at": "2026-12-08T13:04:51Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-358q-9p38-qcfh"
+   ],
+   "repo": "pinepaper/mcp-server",
+   "watchlist_index": 168,
+   "cve_id": null,
+   "published_at": "2026-12-08T13:07:42Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-cx77-j6h8-3382"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-22T20:44:34Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-25fp-988j-w29f"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-22T19:43:13Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-75j5-qp3x-mx37"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-22T20:33:07Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-75j5-qp3x-mx37"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-22T20:33:07Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-r3r9-3mrh-x966"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-23T17:30:27Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-2h5x-4qc8-3x27"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-23T16:44:09Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-prmg-4fr3-mm6x"
+   ],
+   "repo": "pipeboard-co/meta-ads-mcp",
+   "watchlist_index": 169,
+   "cve_id": null,
+   "published_at": "2026-09-23T17:03:15Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-qj7c-h9rh-qppc",
+    "GHSA-425c-p25c-qxwh"
+   ],
+   "repo": "qwed-ai/qwed-mcp",
+   "watchlist_index": 176,
+   "cve_id": null,
+   "published_at": "2026-11-13T06:55:49Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-8jjw-xqg5-7pvx"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-05T03:42:49Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-8jjw-xqg5-7pvx"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-05T03:42:49Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-vqpp-qh58-2p7h"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-05T03:42:47Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-hmmg-9p82-2m6q"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-05T03:48:41Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-6rwv-52g2-vx7j"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-05T03:42:48Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-v68m-49gm-5hgw"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-23T02:22:27Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-6m52-2492-94jj",
+    "GHSA-824f-vf3p-849w",
+    "GHSA-ccc6-8rp2-chc3"
+   ],
+   "repo": "ruvnet/ruflo",
+   "watchlist_index": 179,
+   "cve_id": null,
+   "published_at": "2026-11-23T21:12:14Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-qgr6-m6g8-63qq",
+    "GHSA-jjhf-886r-pccg",
+    "GHSA-xf3j-28v3-fhvf",
+    "GHSA-m325-rv4q-mmjj",
+    "GHSA-h7j8-jj3w-3gp2"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-01T11:34:35Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-h9fp-f6qf-fmpr"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-02T06:18:28Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-4pw6-597w-4j25"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-02T00:57:31Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-4r28-jcfr-r78w",
+    "GHSA-wgqf-vfvv-wmhj",
+    "GHSA-q4q6-4xfw-224v",
+    "GHSA-7m75-mmpr-wqq3"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-03T02:27:06Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-w2fh-g3gq-fvc7"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-03T02:45:29Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-858p-q236-46cr"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-03T02:45:33Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-8897-39j8-v2vj"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-03T02:45:30Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-7rgx-7xr4-6477"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-04T07:10:16Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-8qj8-f76p-xf5w",
+    "GHSA-w6cj-3vhw-q9rf",
+    "GHSA-hc9p-68ww-45mh",
+    "GHSA-f4f9-h94c-wvhh"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-04T04:53:19Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-q8fw-8mjr-p9wm",
+    "GHSA-3576-85q7-6443"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-05T08:19:17Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-c7h4-7rxx-c2hx"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-05T07:07:14Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-4mgw-7qqx-rj4x"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-05T02:57:08Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-pf3h-hxvg-m8r7",
+    "GHSA-3974-rq5x-v6v9"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-05T01:22:57Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-2mfg-fvvw-wj5q",
+    "GHSA-cwhf-53mc-cj8r",
+    "GHSA-cgg3-5gq9-jpxf",
+    "GHSA-cgm3-w5h4-frc8"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-04T18:34:20Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-h582-3r24-g272"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-06T14:28:15Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-c827-8866-c56c"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-06T07:03:27Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-7947-r4v3-h8mh"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-06T07:03:27Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-rg4x-jrvc-6fgc"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-06T07:03:27Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-c56p-2gfh-vppf"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-15T09:03:45Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-34qc-h764-pqrj"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-15T09:03:41Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-m6pq-4377-39fx"
+   ],
+   "repo": "siyuan-note/siyuan",
+   "watchlist_index": 189,
+   "cve_id": null,
+   "published_at": "2026-12-06T16:00:23Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-cvhc-p56v-qm9r"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-09-08T14:14:12Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-9v4w-3mqh-6vmm"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-09-08T13:27:40Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-7pf9-83c6-cx2w"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-09-08T14:21:13Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-9v4w-3mqh-6vmm"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-09-08T13:27:40Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-wm2j-ch74-276r"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-09-22T19:55:03Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-g7gq-2r4g-3qw8"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-10-07T11:31:59Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-cppv-wvj3-6r9j"
+   ],
+   "repo": "stacklok/toolhive",
+   "watchlist_index": 195,
+   "cve_id": null,
+   "published_at": "2026-10-14T17:41:23Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-f3xw-ff5r-rj7c"
+   ],
+   "repo": "sylphxai/anymd",
+   "watchlist_index": 202,
+   "cve_id": null,
+   "published_at": "2026-07-17T20:53:37Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-x3c9-3g43-37gg",
+    "GHSA-4f57-v2rv-34vw",
+    "GHSA-x9f8-2hw3-553w"
+   ],
+   "repo": "the-40-thieves/reliquary-tc",
+   "watchlist_index": 205,
+   "cve_id": null,
+   "published_at": "2026-11-03T22:34:13Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-v43j-w7xm-2vwh"
+   ],
+   "repo": "xorbitsai/inference",
+   "watchlist_index": 217,
+   "cve_id": null,
+   "published_at": "2026-10-25T10:24:44Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-2gq8-2q98-6w29"
+   ],
+   "repo": "xorbitsai/inference",
+   "watchlist_index": 217,
+   "cve_id": null,
+   "published_at": "2026-10-25T09:42:03Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-h97g-6mc6-66hm"
+   ],
+   "repo": "xorbitsai/inference",
+   "watchlist_index": 217,
+   "cve_id": null,
+   "published_at": "2026-10-25T09:42:07Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-3jw7-r8gq-5ggj"
+   ],
+   "repo": "xorbitsai/inference",
+   "watchlist_index": 217,
+   "cve_id": null,
+   "published_at": "2026-10-25T09:42:05Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-qr56-5hj5-j4g7",
+    "GHSA-wp59-q6fv-34rx"
+   ],
+   "repo": "zcaceres/markdownify-mcp",
+   "watchlist_index": 222,
+   "cve_id": null,
+   "published_at": "2026-11-30T22:23:09Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-39rw-p6gr-5xrr"
+   ],
+   "repo": "zereight/gitlab-mcp",
+   "watchlist_index": 223,
+   "cve_id": null,
+   "published_at": "2026-11-24T16:41:19Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-v279-9wq4-63rm"
+   ],
+   "repo": "zereight/gitlab-mcp",
+   "watchlist_index": 223,
+   "cve_id": null,
+   "published_at": "2026-09-23T14:24:32Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-rr94-3mff-76gg"
+   ],
+   "repo": "zereight/gitlab-mcp",
+   "watchlist_index": 223,
+   "cve_id": null,
+   "published_at": "2026-10-27T01:15:09Z",
+   "why": "first pass has not reached the repo yet"
+  },
+  {
+   "ids": [
+    "GHSA-ccjq-25j8-m4ph"
+   ],
+   "repo": "zzet/gortex",
+   "watchlist_index": 224,
+   "cve_id": null,
+   "published_at": "2026-11-20T16:58:49Z",
+   "why": "first pass has not reached the repo yet"
+  }
+ ]
+}
