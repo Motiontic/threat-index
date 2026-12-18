@@ -26,6 +26,10 @@
  * read, to share the day's cap. No dry run. A refresh also re-opens the source in the main pass: when the
  * malicious pass has covered it, set the main state's `completedAt` for it past the refresh's part.
  *
+ * Recovery pass. `{ only: 'recover', jobs?: { <source>: [<job id>, ...] }, dryRun? }` sends, whole and with deletes,
+ * the package rows load jobs left out (./affected-recover.ts). The collector's 02:30 cron starts it on its own while a
+ * pending marker exists.
+ *
  * Recovery. If a run fails after logging `state written`, its chunks may not have been queued. Set that
  * source's `after` back to the run's logged `from`. Every write is idempotent.
  */
@@ -63,10 +67,16 @@ export const STATE_KEY = 'lake/state/affected-backfill/state.json';
 export const MALICIOUS_STATE_KEY = 'lake/state/affected-backfill/malicious.json';
 
 export interface BackfillOptions {
-  only?: 'malicious';
+  /** `recover` runs the recovery pass instead (./affected-recover.ts). */
+  only?: 'malicious' | 'recover';
   /** Source ids; default every package source. */
   sources?: readonly string[];
+  /** `recover` only: load jobs by source, on top of the pending markers. */
+  jobs?: Readonly<Record<string, readonly string[]>>;
+  /** `recover` only: count, write only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv`. */
+  dryRun?: boolean;
 }
+const JOB_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}(-[0-9]{1,5})?$/;
 
 export interface SourceState {
   after: string | null;
@@ -172,14 +182,14 @@ function ulidTime(id: string): number {
   return t;
 }
 
-interface Copy {
+export interface Copy {
   record: AdvisoryRecord;
   modified: string;
   origin: string; // receipt run id or lake job id: time-ordered ULIDs
   from: 'lake' | 'raw';
 }
 
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Records the malicious pass sends: those whose parsed flag is set by CWE-506 alone. A MAL- id or the OpenSSF
@@ -190,7 +200,7 @@ function asMalicious(a: AdvisoryRecord): AdvisoryRecord | null {
   return a;
 }
 
-function packageSources(only?: readonly string[]): SourceConfig[] {
+export function packageSources(only?: readonly string[]): SourceConfig[] {
   const order = PACKAGE_PARSERS as readonly string[];
   return SOURCES.filter((s) => only === undefined || only.includes(s.id))
     .filter(
@@ -201,19 +211,25 @@ function packageSources(only?: readonly string[]): SourceConfig[] {
     .sort((a, b) => order.indexOf(a.parser as string) - order.indexOf(b.parser as string));
 }
 
-interface History {
+export interface History {
   latest: Map<string, Copy>;
   copies: number;
   oldFormat: number;
   parseFailures: number;
 }
 
-async function loadHistory(
+/**
+ * The newest copy of every record of `source`, from its lake parts and raw receipts. With `origins` (load job ids),
+ * only lake rows those jobs wrote count, and receipts are not read: the recovery pass works on exactly the records
+ * those jobs carried.
+ */
+export async function loadHistory(
   source: SourceConfig,
   parser: ParserModule,
   job: Job,
   ctx: JobContext,
   jobDeps: JobDeps,
+  origins?: ReadonlySet<string>,
 ): Promise<History> {
   const h: History = { latest: new Map(), copies: 0, oldFormat: 0, parseFailures: 0 };
   const lakeFiles: { key: string; size: number }[] = [];
@@ -223,10 +239,11 @@ async function loadHistory(
     lakeFiles.push(o);
     bytes += o.size;
   }
-  for await (const o of ctx.api.list(`raw/${source.id}/`)) {
-    rawFiles.push(o);
-    bytes += o.size;
-  }
+  if (!origins)
+    for await (const o of ctx.api.list(`raw/${source.id}/`)) {
+      rawFiles.push(o);
+      bytes += o.size;
+    }
   if (bytes > MAX_SOURCE_BYTES)
     throw new Error(`affected-backfill: ${source.id} is over ${MAX_SOURCE_BYTES} bytes`);
 
@@ -261,13 +278,15 @@ async function loadHistory(
         continue;
       }
       if (typeof rec !== 'object' || rec === null || !isAdvisoryRecord(rec as ParsedRecord)) continue;
+      const rowOrigin = typeof row.job_id === 'string' && row.job_id ? row.job_id : origin;
+      if (origins && !origins.has(rowOrigin)) continue;
       const a = rec as AdvisoryRecord;
       if (typeof a.reviewed !== 'boolean') {
         h.copies++;
         h.oldFormat++;
         continue;
       }
-      keep(a, typeof row.job_id === 'string' && row.job_id ? row.job_id : origin, 'lake');
+      keep(a, rowOrigin, 'lake');
     }
   }
 
@@ -328,6 +347,8 @@ export async function backfill(
   limits: BackfillLimits = DEFAULT_LIMITS,
   opts: BackfillOptions = {},
 ): Promise<void> {
+  if (opts.only === 'recover')
+    throw new Error('affected-backfill: the recovery pass is recover(), not backfill()');
   const malicious = opts.only === 'malicious';
   const stateKey = malicious ? MALICIOUS_STATE_KEY : STATE_KEY;
   const now = jobDeps.now ?? (() => new Date());
@@ -530,7 +551,33 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
     throw new Error('affected-backfill: request.json does not parse');
   }
   if (req.only === undefined && req.sources === undefined) return {};
-  if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious"');
+  if (req.only === 'recover') {
+    const out: BackfillOptions = { only: 'recover' };
+    if (req.sources !== undefined) {
+      if (!Array.isArray(req.sources) || !req.sources.every((s) => typeof s === 'string'))
+        throw new Error('affected-backfill: sources must be a list of ids');
+      out.sources = req.sources as string[];
+    }
+    if (req.jobs !== undefined) {
+      const j = req.jobs;
+      if (
+        j === null ||
+        typeof j !== 'object' ||
+        Array.isArray(j) ||
+        !Object.values(j).every(
+          (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string' && JOB_ID_RE.test(id)),
+        )
+      )
+        throw new Error('affected-backfill: jobs must map source ids to job ids');
+      out.jobs = j as Record<string, string[]>;
+    }
+    if (req.dryRun !== undefined) {
+      if (typeof req.dryRun !== 'boolean') throw new Error('affected-backfill: dryRun must be true or false');
+      out.dryRun = req.dryRun;
+    }
+    return out;
+  }
+  if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious" or "recover"');
   const opts: BackfillOptions = { only: 'malicious' };
   if (req.sources !== undefined) {
     if (!Array.isArray(req.sources) || !req.sources.every((s) => typeof s === 'string'))
@@ -540,5 +587,15 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
   return opts;
 }
 
-export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> =>
-  backfill(job, ctx, jobDeps, DEFAULT_LIMITS, await readOptions(job, ctx));
+export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> => {
+  const opts = await readOptions(job, ctx);
+  if (opts.only === 'recover') {
+    const { recover } = await import('./affected-recover.ts');
+    return recover(job, ctx, jobDeps, DEFAULT_LIMITS, {
+      ...(opts.jobs ? { jobs: opts.jobs } : {}),
+      ...(opts.sources ? { sources: opts.sources } : {}),
+      ...(opts.dryRun !== undefined ? { dryRun: opts.dryRun } : {}),
+    });
+  }
+  return backfill(job, ctx, jobDeps, DEFAULT_LIMITS, opts);
+};

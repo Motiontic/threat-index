@@ -10,8 +10,23 @@ export const MAX_OBJECT_BYTES = 50 * 1024 * 1024;
 export const ROWS_PAGE = 1000;
 const RETRIES = 3;
 
-/** D1 tables a sandbox may page (read only). `fix_refs` is for the two fix-commit backfills; `epss` for `epss-diff`. */
-export type RowTable = 'vulns' | 'advisories' | 'signals' | 'fix_refs' | 'epss';
+/**
+ * D1 tables a sandbox may page (read only). `fix_refs` is for the two fix-commit backfills; `epss` for `epss-diff`;
+ * `package_advisories` and `affected` for `affected-backfill`, always filtered to one source.
+ */
+export type RowTable =
+  | 'vulns'
+  | 'advisories'
+  | 'signals'
+  | 'fix_refs'
+  | 'epss'
+  | 'package_advisories'
+  | 'affected';
+/** Equality filters: `source` is required for `package_advisories` and `affected`, `sourceId` narrows to one record. */
+export interface RowFilter {
+  source?: string;
+  sourceId?: string;
+}
 export interface UploadFile {
   key: string;
   body: string | Uint8Array;
@@ -30,9 +45,9 @@ export interface JobApi {
   list(prefix: string): AsyncIterable<{ key: string; size: number }>;
   rows(
     table: RowTable,
-    opts?: { after?: string; limit?: number },
+    opts?: { after?: string; limit?: number } & RowFilter,
   ): Promise<{ rows: Record<string, unknown>[]; next: string | null }>;
-  allRows(table: RowTable): AsyncIterable<Record<string, unknown>>;
+  allRows(table: RowTable, filter?: RowFilter): AsyncIterable<Record<string, unknown>>;
 }
 export interface ClientDeps {
   fetch?: typeof fetch;
@@ -169,8 +184,10 @@ export function createJobApi(job: JobAuth, deps: ClientDeps = {}): JobApi {
     } while (cursor);
   }
 
-  async function rows(table: RowTable, opts: { after?: string; limit?: number } = {}) {
+  async function rows(table: RowTable, opts: { after?: string; limit?: number } & RowFilter = {}) {
     const q = new URLSearchParams();
+    if (opts.source !== undefined) q.set('source', opts.source);
+    if (opts.sourceId !== undefined) q.set('source_id', opts.sourceId);
     if (opts.after) q.set('after', opts.after);
     if (opts.limit !== undefined) q.set('limit', String(opts.limit));
     const qs = q.size > 0 ? `?${q}` : '';
@@ -178,10 +195,10 @@ export function createJobApi(job: JobAuth, deps: ClientDeps = {}): JobApi {
     return (await res.json()) as { rows: Record<string, unknown>[]; next: string | null };
   }
 
-  async function* allRows(table: RowTable) {
+  async function* allRows(table: RowTable, filter: RowFilter = {}) {
     let after: string | undefined;
     do {
-      const page = await rows(table, { ...(after ? { after } : {}), limit: ROWS_PAGE });
+      const page = await rows(table, { ...filter, ...(after ? { after } : {}), limit: ROWS_PAGE });
       for (const r of page.rows) yield r;
       after = page.next ?? undefined;
     } while (after);

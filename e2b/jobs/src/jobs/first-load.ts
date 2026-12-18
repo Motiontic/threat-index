@@ -720,8 +720,16 @@ export async function runLoad(
     }
     ctx.log('parsed', { records: total });
 
-    if (packageDropped > 0)
+    if (packageDropped > 0) {
       ctx.log('package rows left to the backfill', { rows: packageDropped + announceDropped, reason });
+      // ti-api turns this into a pending marker on complete; the recovery pass of affected-backfill (started by
+      // the collector's nightly cron) then sends the package rows of every record this job carried.
+      await ctx.api.putObject(
+        `${jobPrefix(job.id)}package-drop.json`,
+        JSON.stringify({ rows: packageDropped, reason }),
+        'application/json',
+      );
+    }
     if (announceDropped > 0 && packageDropped === 0)
       ctx.log('new_advisory changes dropped', { rows: announceDropped });
     ctx.log('linked', { rows: rows.length, docs: docsLinked, skipped });

@@ -4,8 +4,9 @@
  *     (kind: first-load, epss-diff, big-file, nightly-fold, search-index, affected-backfill,
  *      fix-commits-backfill, fix-commits-backfill-cve, echo)
  *     [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--no-wait]
- *     [--only malicious] [--sources <id>,<id>]   (affected-backfill only)
- *     [--dry-run]   (fix-commits-backfill and fix-commits-backfill-cve only)
+ *     [--only malicious|recover] [--sources <id>,<id>]   (affected-backfill only)
+ *     [--jobs <source>:<job id>,<source>:<job id>]   (affected-backfill --only recover)
+ *     [--dry-run]   (fix-commits-backfill, fix-commits-backfill-cve, affected-backfill --only recover)
  * Prints the job id and status only. Exit 0 only when the job ends `complete` (with --no-wait: when it started).
  */
 import { pathToFileURL } from 'node:url';
@@ -18,8 +19,9 @@ export interface StartArgs {
   source?: string;
   url?: string;
   day?: string;
-  only?: 'malicious';
+  only?: 'malicious' | 'recover';
   sources?: string[];
+  jobs?: Record<string, string[]>;
   dryRun?: boolean;
   wait: boolean;
 }
@@ -45,8 +47,20 @@ export function parseArgs(argv: string[]): StartArgs | string {
     else if (a === '--dry-run') out.dryRun = true;
     else if (a === '--only') {
       const v = argv[++i];
-      if (v !== 'malicious') return '--only must be malicious';
+      if (v !== 'malicious' && v !== 'recover') return '--only must be malicious or recover';
       out.only = v;
+    } else if (a === '--jobs') {
+      const v = argv[++i];
+      const pairs = v?.split(',').filter(Boolean) ?? [];
+      if (!v || v.startsWith('--') || pairs.length === 0) return '--jobs needs <source>:<job id>,...';
+      const jobs: Record<string, string[]> = {};
+      for (const p of pairs) {
+        const at = p.indexOf(':');
+        if (at < 1 || at === p.length - 1) return '--jobs needs <source>:<job id>,...';
+        const src = p.slice(0, at);
+        jobs[src] = [...(jobs[src] ?? []), p.slice(at + 1)];
+      }
+      out.jobs = jobs;
     } else if (a === '--sources') {
       const v = argv[++i];
       const list = v?.split(',').filter(Boolean) ?? [];
@@ -62,9 +76,15 @@ export function parseArgs(argv: string[]): StartArgs | string {
   if (!out.kind || !KINDS.includes(out.kind)) return `--kind must be one of ${KINDS.join(', ')}`;
   if ((out.only || out.sources) && out.kind !== 'affected-backfill')
     return '--only and --sources are for --kind affected-backfill';
-  if (out.sources && !out.only) return '--sources needs --only malicious';
-  if (out.dryRun && out.kind !== 'fix-commits-backfill' && out.kind !== 'fix-commits-backfill-cve')
-    return '--dry-run is for --kind fix-commits-backfill or fix-commits-backfill-cve';
+  if (out.sources && !out.only) return '--sources needs --only';
+  if (out.jobs && out.only !== 'recover') return '--jobs needs --only recover';
+  if (
+    out.dryRun &&
+    out.kind !== 'fix-commits-backfill' &&
+    out.kind !== 'fix-commits-backfill-cve' &&
+    out.only !== 'recover'
+  )
+    return '--dry-run is for --kind fix-commits-backfill, fix-commits-backfill-cve or affected-backfill --only recover';
   return out as StartArgs;
 }
 
@@ -80,6 +100,7 @@ export async function startJob(args: StartArgs, secret: string, deps: OpsDeps = 
     ...(args.day ? { day: args.day } : {}),
     ...(args.only ? { only: args.only } : {}),
     ...(args.sources ? { sources: args.sources } : {}),
+    ...(args.jobs ? { jobs: args.jobs } : {}),
     ...(args.dryRun ? { dryRun: true } : {}),
   };
   const start = await send('POST', '/internal/jobs', JSON.stringify(body));
@@ -102,7 +123,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const secret = process.env.JOB_HMAC_SECRET;
   if (typeof args === 'string' || !secret) {
     console.error(
-      `${typeof args === 'string' ? `${args}\n` : ''}usage: JOB_HMAC_SECRET=… start-job --api <origin> --kind <${KINDS.join('|')}> [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--only malicious --sources <id>,<id>] [--no-wait]`,
+      `${typeof args === 'string' ? `${args}\n` : ''}usage: JOB_HMAC_SECRET=… start-job --api <origin> --kind <${KINDS.join('|')}> [--source <id>] [--url <https>] [--day YYYY-MM-DD] [--only malicious|recover --sources <id>,<id>] [--jobs <source>:<job>,...] [--dry-run] [--no-wait]`,
     );
     process.exit(2);
   }

@@ -31,9 +31,9 @@ export const E2B_REQUEST_TIMEOUT_MS = 30_000;
 /** Kinds that work on one source (`JobRequest['kind']`). */
 export const SOURCE_JOB_KINDS = ['first-load', 'epss-diff', 'big-file'] as const;
 /**
- * Kinds that work on the whole data set. Only `nightly-fold` and `search-index` run on the collector's daily
- * crons (apps/collector/src/daily-jobs.ts); `affected-backfill` and `fix-commits-backfill` are started by an
- * operator.
+ * Kinds that work on the whole data set. `nightly-fold` and `search-index` run on the collector's daily crons
+ * (apps/collector/src/daily-jobs.ts), and so does `affected-backfill`'s recovery pass while package rows are pending;
+ * its other passes and `fix-commits-backfill` are started by an operator.
  */
 export const GLOBAL_JOB_KINDS = [
   'nightly-fold',

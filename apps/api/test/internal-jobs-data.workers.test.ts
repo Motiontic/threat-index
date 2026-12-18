@@ -385,6 +385,64 @@ describe('GET rows', () => {
     expect(p2.rows.map((r) => r.source_id)).toEqual(['GHSA-b']);
     expect(p2.next).toBeNull();
   });
+  it('pages package_advisories and affected for affected-backfill only, one source (and record) at a time', async () => {
+    // protects=the recovery pass's read of stored package rows; fails_when=another kind reads them, a page leaks
+    // another source's rows, or the record filter is ignored; no_claim=write access (this route only reads)
+    expect((await get(ID, rowsPath('affected', '?source=ubuntu'))).status).toBe(403);
+    await env.DB_CONTROL.prepare("UPDATE jobs SET kind = 'affected-backfill', source_id = NULL WHERE id = ?1")
+      .bind(ID)
+      .run();
+    await env.DB_ADVISORIES.exec('DELETE FROM affected; DELETE FROM package_advisories;');
+    for (const [source, sid] of [
+      ['ubuntu', 'UBUNTU-CVE-2024-1'],
+      ['ubuntu', 'UBUNTU-CVE-2024-2'],
+      ['debian', 'DEBIAN-CVE-2024-1'],
+    ]) {
+      await env.DB_ADVISORIES.prepare(
+        `INSERT INTO package_advisories (source, source_id, vuln_key, modified) VALUES (?1, ?2, 'CVE-2024-1', '2026-01-01')`,
+      )
+        .bind(source, sid)
+        .run();
+      for (const n of [0, 1])
+        await env.DB_ADVISORIES.prepare(
+          `INSERT INTO affected (ecosystem, name, source, source_id, range_no, vuln_key, range_type)
+           VALUES ('Ubuntu:22.04:LTS', 'qt6-base', ?1, ?2, ?3, 'CVE-2024-1', 'ECOSYSTEM')`,
+        )
+          .bind(source, sid, n)
+          .run();
+    }
+    const pa = (await (await get(ID, rowsPath('package_advisories', '?source=ubuntu'))).json()) as {
+      rows: { source_id: string }[];
+    };
+    expect(pa.rows.map((r) => r.source_id)).toEqual(['UBUNTU-CVE-2024-1', 'UBUNTU-CVE-2024-2']);
+    const p1 = (await (await get(ID, rowsPath('affected', '?source=ubuntu&limit=3'))).json()) as {
+      rows: { source_id: string; range_no: number }[];
+      next: string;
+    };
+    expect(p1.rows.map((r) => `${r.source_id}:${r.range_no}`)).toEqual([
+      'UBUNTU-CVE-2024-1:0',
+      'UBUNTU-CVE-2024-1:1',
+      'UBUNTU-CVE-2024-2:0',
+    ]);
+    const p2 = (await (
+      await get(ID, rowsPath('affected', `?source=ubuntu&limit=3&after=${p1.next}`))
+    ).json()) as {
+      rows: { source_id: string; range_no: number }[];
+      next: null;
+    };
+    expect(p2.rows.map((r) => `${r.source_id}:${r.range_no}`)).toEqual(['UBUNTU-CVE-2024-2:1']);
+    const one = (await (
+      await get(ID, rowsPath('affected', '?source=debian&source_id=DEBIAN-CVE-2024-1'))
+    ).json()) as { rows: { source: string }[] };
+    expect(one.rows.map((r) => r.source)).toEqual(['debian', 'debian']);
+    for (const p of [
+      rowsPath('affected'),
+      rowsPath('affected', '?source=Ubuntu%20x'),
+      rowsPath('package_advisories', '?source_id=x'),
+      rowsPath('vulns', '?source=ubuntu'),
+    ])
+      expect((await get(ID, p)).status, p).toBe(400);
+  });
   it('400 for another table, limit=1001, a bad limit or a bad cursor', async () => {
     for (const p of [
       rowsPath('users'),

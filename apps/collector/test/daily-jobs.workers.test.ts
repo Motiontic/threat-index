@@ -104,6 +104,23 @@ describe('scheduled crons start the daily jobs', () => {
     ]);
   });
 
+  it('02:30 starts the affected-backfill recovery pass only while package rows are pending', async () => {
+    // protects=a load job's dropped package rows are recovered without an operator (#102); fails_when=the cron
+    // starts it with nothing pending, or never starts it with a marker present; no_claim=what the pass writes
+    const { API, sent } = stubApi();
+    const { logs } = await quiet(() => worker.scheduled(scheduled('30 2 * * *', AT), { ...E, API } as never));
+    expect(sent.map((s) => s.body.kind)).not.toContain('affected-backfill');
+    expect(logs.some((l) => l.msg === 'daily job skipped' && l.kind === 'affected-backfill')).toBe(true);
+    await E.BUCKET.put('lake/state/affected-backfill/pending/ubuntu/01MA375P632HZKGMJ1B5T4TFE1-0.json', '{}');
+    await quiet(() => worker.scheduled(scheduled('30 2 * * *', AT), { ...E, API } as never));
+    expect(sent.at(-1)?.body).toEqual({
+      kind: 'affected-backfill',
+      only: 'recover',
+      reason: 'pending package rows',
+      requestId: await dailyJobId('affected-backfill', '2026-11-24'),
+    });
+  });
+
   it('14:45 sends one epss-diff for the epss source (and the watchdog still runs)', async () => {
     const { API, sent } = stubApi();
     const { logs } = await quiet(() =>

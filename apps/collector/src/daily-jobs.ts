@@ -1,13 +1,17 @@
 import type { JobRequest } from '@ti/core/control';
+import { PENDING_PACKAGE_PREFIX } from '@ti/core/r2-keys';
 import { readSourceSettings } from '@ti/core/settings';
 import type { Env } from './env';
 import type { GlobalJobRequest, startHeavyJob } from './heavy';
 
-export type DailyKind = 'nightly-fold' | 'search-index' | 'epss-diff';
+export type DailyKind = 'nightly-fold' | 'search-index' | 'epss-diff' | 'affected-backfill';
 
-/** The E2B jobs each cron starts (the source crons are in planner.ts). */
+/**
+ * The E2B jobs each cron starts (the source crons are in planner.ts). `affected-backfill` starts only its recovery
+ * pass, and only while a load job's dropped package rows are pending (`PENDING_PACKAGE_PREFIX`).
+ */
 export const DAILY_JOBS: Record<string, readonly DailyKind[]> = {
-  '30 2 * * *': ['nightly-fold', 'search-index'],
+  '30 2 * * *': ['nightly-fold', 'search-index', 'affected-backfill'],
   '45 14 * * *': ['epss-diff'],
 };
 
@@ -73,6 +77,18 @@ export async function startDailyJobs(cron: string, at: Date, env: Env, deps: Dai
         };
       } else if (kind === 'search-index') {
         req = { kind, reason: 'nightly', requestId: await dailyJobId(kind, today) };
+      } else if (kind === 'affected-backfill') {
+        const pending = await env.BUCKET.list({ prefix: PENDING_PACKAGE_PREFIX, limit: 1 });
+        if (pending.objects.length === 0) {
+          deps.log('daily job skipped', { kind, reason: 'no package rows pending' });
+          continue;
+        }
+        req = {
+          kind,
+          only: 'recover',
+          reason: 'pending package rows',
+          requestId: await dailyJobId(kind, today),
+        };
       } else {
         const settings = (await readSourceSettings(env.SETTINGS, ['epss'])).get('epss');
         if (settings?.ingest === false) {

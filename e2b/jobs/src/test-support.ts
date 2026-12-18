@@ -1,6 +1,6 @@
 /** Test doubles shared by the job tests. Not part of the bundle. */
 import { gzipSync } from 'node:zlib';
-import type { JobApi, RowTable } from './client.ts';
+import type { JobApi, RowFilter, RowTable } from './client.ts';
 import type { Job, JobContext } from './types.ts';
 
 export const JOB_ID = '01HZX3K9ABCDEFGHJKMNPQRSTV';
@@ -18,7 +18,21 @@ export function fakeApi(tables: Partial<Record<RowTable, Record<string, unknown>
   const store = new Map<string, Uint8Array>();
   const types = new Map<string, string>();
   const puts: string[] = [];
-  const all = { vulns: [], advisories: [], signals: [], fix_refs: [], ...tables } as FakeApi['tables'];
+  const all = {
+    vulns: [],
+    advisories: [],
+    signals: [],
+    fix_refs: [],
+    package_advisories: [],
+    affected: [],
+    ...tables,
+  } as FakeApi['tables'];
+  const pick = (table: RowTable, f: RowFilter = {}) =>
+    (all[table] ?? []).filter(
+      (r) =>
+        (f.source === undefined || r.source === f.source) &&
+        (f.sourceId === undefined || r.source_id === f.sourceId),
+    );
   const enc = new TextEncoder();
   const api: FakeApi = {
     store,
@@ -51,11 +65,11 @@ export function fakeApi(tables: Partial<Record<RowTable, Record<string, unknown>
       for (const [key, bytes] of [...store].sort(([a], [b]) => a.localeCompare(b)))
         if (key.startsWith(prefix)) yield { key, size: bytes.byteLength };
     },
-    async rows(table) {
-      return { rows: all[table] ?? [], next: null };
+    async rows(table, opts = {}) {
+      return { rows: pick(table, opts), next: null };
     },
-    async *allRows(table) {
-      for (const r of all[table] ?? []) yield r;
+    async *allRows(table, filter) {
+      for (const r of pick(table, filter)) yield r;
     },
   };
   return api;

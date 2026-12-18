@@ -732,6 +732,9 @@ describe('package rows in sandbox loads', () => {
       rows: 7, // affected, package_advisories, the record's new_advisory and its 4 fix_refs (2 commits, 2 PRs)
       reason: 'archive',
     });
+    // ti-api turns this note into the pending marker the recovery pass picks up.
+    const note = api.store.get(`jobs/${job().id}/package-drop.json`);
+    expect(JSON.parse(new TextDecoder().decode(note))).toEqual({ rows: 6, reason: 'archive' });
   });
 
   it('a change-list update keeps them', async () => {
@@ -745,6 +748,7 @@ describe('package rows in sandbox loads', () => {
     expect(packageRows(api).map((r) => r.table)).toEqual(['affected', 'package_advisories']);
     expect(newAdvisories(api)).toEqual([]); // a first-load never announces, in any mode
     expect(logs.some((l) => l.msg === 'package rows left to the backfill')).toBe(false);
+    expect(api.store.has(`jobs/${job().id}/package-drop.json`)).toBe(false);
   });
 
   // 18 Dec 2026: 7 of Ubuntu's 8 update jobs went over the cap and dropped every package row (53,829 records stale

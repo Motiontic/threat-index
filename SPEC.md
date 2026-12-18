@@ -1,4 +1,4 @@
-# SPEC: update jobs stop short at the package cap instead of dropping package rows
+# SPEC: update jobs stop short at the package cap; dropped package rows are tracked and recovered
 
 Dispatch task_05aba1a8c57d, second PR (after #101). Base `main` `4552d40`. Coordinator's decision: no inline item
 limit for Ubuntu; silently dropping package rows over `UPDATE_PACKAGE_WRITE_CAP` is data loss and must go.
@@ -7,7 +7,7 @@ limit for Ubuntu; silently dropping package rows over `UPDATE_PACKAGE_WRITE_CAP`
 
 A change-list update (`big-file`) whose package rows came to more than 200,000 meter units (counted in the sandbox,
 before any diff) dropped all of them and logged "package rows left to the backfill". 7 of Ubuntu's 8 update jobs
-did (1.4 M–5.9 M units each). Staging now has 53,829 Ubuntu records with stale or missing package rows.
+did (205 k–5.9 M units each). Staging now has 53,829 Ubuntu records with stale or missing package rows.
 
 ## Behaviour
 
@@ -18,11 +18,29 @@ did (1.4 M–5.9 M units each). Staging now has 53,829 Ubuntu records with stale
 3. When it stops short, the manifest cursor is the last line it took. ti-api already accepts such a cursor (inside
    the window) for `big-file`. The next run carries on from there.
 4. A change-list update never drops package rows. Logged: `package units` (units, lines, cap, stoppedShort, reached).
-5. Unchanged: first loads never write package rows; an archive update (git sources) still leaves them to the
-   backfill, since an archive has no line to stop at (follow-up below).
+5. Unchanged: first loads never write package rows; an archive update (git sources) still leaves them out, since an
+   archive has no line to stop at. Both are now tracked (6) and recovered (7).
+6. **Tracked.** A load job that leaves package rows out writes `jobs/<id>/package-drop.json`. On complete, ti-api
+   writes the pending marker `lake/state/affected-backfill/pending/<source>/<job>.json` (key and contents from the job
+   row, never from the sandbox) before it queues anything; a failed write fails the call and the job retries it.
+7. **Recovered.** `affected-backfill` gets a recovery pass, `{ only: 'recover', jobs?, dryRun? }`:
+   - its input is the pending jobs (markers, plus `jobs: { <source>: [<job id>] }` for drops from before markers);
+   - it reads the records those jobs wrote to the lake (newest copy per record among them, from the start: no
+     cursor) and the source's stored `package_advisories` (new read-only `rows` access for `affected-backfill`,
+     always filtered to one source);
+   - each record is `missing` (packages, no stored row), `stale` (stored row older, or the malicious flag differs) or
+     `current`;
+   - a missing or stale record goes out whole through `packageWrites` with its stored ranges: every range, a delete
+     for each stored range it no longer has (all of them when withdrawn), then its `package_advisories` row; one
+     record never spans two chunks;
+   - it keeps no cursor, so a rerun recomputes from D1 and sends nothing twice. Markers go only when a run finds
+     nothing missing or stale for the source;
+   - it shares the 600,000-unit daily cap with the other passes;
+   - `dryRun` writes only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`id, job, missing|stale`).
+8. **Picked up.** The collector's 02:30 cron starts the recovery pass (`requestId` per day) whenever a marker exists.
 
 ## Out of scope (follow-ups)
 
-- Archive updates: let the sandbox read stored `package_advisories` (and ranges) so unchanged records send nothing and
-  the cap counts real changes. Measured loss from archives now: 72 GHSA records, 17 CVE List records.
-- Recovery of the 53,829 Ubuntu records (runbook in PROOF), after #101 and this PR are deployed.
+- Archive updates reading stored rows in the sandbox, so unchanged records send nothing and are not marked.
+- Running the recovery: it needs #101 and this PR deployed, and an owner's call on the daily cap (Ubuntu's 53,829
+  records come to about 14 M units, about 24 days at 600,000 a day).

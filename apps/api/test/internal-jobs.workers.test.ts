@@ -727,6 +727,35 @@ describe('complete', () => {
       expect(msgs.every((m) => m.priority === want)).toBe(true);
     }
   });
+  it('a load job that left package rows out gets a pending marker the API writes, before anything is queued', async () => {
+    // protects=no package drop goes unrecorded (#102); fails_when=the marker is missing, takes its key or source
+    // from the sandbox, or is written by a job that dropped nothing; no_claim=the recovery pass itself
+    enabled = ['echo', 'first-load', 'big-file'];
+    const call = app();
+    const dropped = ULID(85);
+    const clean = ULID(86);
+    await seed(dropped, 'big-file', 'running', 'ubuntu');
+    await seed(clean, 'big-file', 'running', 'debian');
+    await putManifest(dropped, chunks(dropped, 1));
+    await putManifest(clean, chunks(clean, 1));
+    await env.BUCKET.put(
+      `jobs/${dropped}/package-drop.json`,
+      JSON.stringify({ rows: 1234, source: 'not-this', job: 'nor-this' }),
+    );
+    await asJob(call, dropped, 'complete', { ok: true });
+    await asJob(call, clean, 'complete', { ok: true });
+    const marker = await env.BUCKET.get(`lake/state/affected-backfill/pending/ubuntu/${dropped}.json`);
+    expect(JSON.parse((await marker?.text()) ?? 'null')).toMatchObject({
+      source: 'ubuntu',
+      job: dropped,
+      kind: 'big-file',
+      rows: 1234,
+    });
+    const listed = await env.BUCKET.list({ prefix: 'lake/state/affected-backfill/pending/' });
+    expect(listed.objects.map((o) => o.key)).toEqual([
+      `lake/state/affected-backfill/pending/ubuntu/${dropped}.json`,
+    ]);
+  });
   it('the cursor reaches cursors only after a successful complete, never after ok:false', async () => {
     enabled = ['echo', 'first-load'];
     const call = app();

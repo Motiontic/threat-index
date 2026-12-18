@@ -128,6 +128,58 @@ describe('start-job kinds', () => {
     );
   });
 
+  it('takes --only recover with --jobs and --dry-run for affected-backfill', () => {
+    // protects=the operator's start of the recovery pass (#102); fails_when=--jobs is dropped, mis-split, or
+    // accepted without --only recover; no_claim=the API's validation of the request
+    expect(
+      parseArgs([
+        '--api',
+        'https://x',
+        '--kind',
+        'affected-backfill',
+        '--only',
+        'recover',
+        '--jobs',
+        'ubuntu:01MA375P632HZKGMJ1B5T4TFE1-0,ubuntu:01MA3HF8VNSKKGPVR7QP87D75X-0,cve-list:01MA3VRVY7PSWNZ1RHDYGNP3TA-0',
+        '--dry-run',
+      ]),
+    ).toEqual({
+      api: 'https://x',
+      kind: 'affected-backfill',
+      only: 'recover',
+      jobs: {
+        ubuntu: ['01MA375P632HZKGMJ1B5T4TFE1-0', '01MA3HF8VNSKKGPVR7QP87D75X-0'],
+        'cve-list': ['01MA3VRVY7PSWNZ1RHDYGNP3TA-0'],
+      },
+      dryRun: true,
+      wait: true,
+    });
+    expect(
+      parseArgs([
+        '--api',
+        'https://x',
+        '--kind',
+        'affected-backfill',
+        '--only',
+        'malicious',
+        '--jobs',
+        'a:b',
+      ]),
+    ).toMatch(/--jobs needs --only recover/);
+    expect(
+      parseArgs([
+        '--api',
+        'https://x',
+        '--kind',
+        'affected-backfill',
+        '--only',
+        'recover',
+        '--jobs',
+        'nojob',
+      ]),
+    ).toMatch(/--jobs needs/);
+  });
+
   it('takes --dry-run for fix-commits-backfill only', () => {
     // protects=the --dry-run flag is parsed for the fix backfill; fails_when=--dry-run is accepted for another
     // kind or dropped; no_claim=the request body startJob sends, and the API's validation of it
