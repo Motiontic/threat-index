@@ -66,7 +66,7 @@ links are read from the advisory text, and how they are graded, at the root. Evi
 
 ## Testing
 
-- `pnpm build` is clean: Biome, `tsc`, and 2,416 unit tests passed, 5 skipped. The heap messages in the log come
+- `pnpm build` is clean: Biome, `tsc`, and 2,417 unit tests passed, 5 skipped. The heap messages in the log come
   from tests that crash child processes on purpose.
 - **New tests:**
   - every #105 error type in `advisory-text.test.ts` ("Lookup #1", stack frame, `(#3-0)`, introduced, until, another
