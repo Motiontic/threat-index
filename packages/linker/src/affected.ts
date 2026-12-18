@@ -1,3 +1,4 @@
+import { affectedKeyOf, affectedUnchanged } from '@ti/core/affected-row';
 import type { InboxRow } from '@ti/core/inbox';
 import { canonicalEcosystem, normaliseName } from '@ti/core/packages';
 import type { AdvisoryRecord, Affected } from '@ti/core/types';
@@ -177,7 +178,7 @@ function good(v: unknown): boolean {
 
 export interface StoredPackageRows {
   advisory?: Row; // the stored package_advisories row, if any
-  ranges: Row[]; // the record's stored affected rows (key columns are enough)
+  ranges: Row[]; // the record's stored affected rows, every column (a row with only its key is always rewritten)
 }
 
 const keyOf = (row: Row): string => JSON.stringify(AFFECTED_KEY.map((c) => row[c]));
@@ -187,7 +188,8 @@ const keyOf = (row: Row): string => JSON.stringify(AFFECTED_KEY.map((c) => row[c
  * package_advisories upsert.
  * - Nothing when the stored advisory row's `modified` is the same or newer.
  * - Nothing when no package survived and there is no stored row.
- * - Otherwise: the plan's ranges, a delete for each stored range key the plan no longer has, and the advisory row.
+ * - Otherwise: the plan's ranges that differ from the stored ones, a delete for each stored range key the plan no
+ *   longer has, and the advisory row.
  */
 export function packageWrites(r: AdvisoryRecord, plan: PackagePlan, stored: StoredPackageRows): InboxRow[] {
   const advisory = plan.advisory;
@@ -200,7 +202,12 @@ export function packageWrites(r: AdvisoryRecord, plan: PackagePlan, stored: Stor
     return [];
   if (plan.names === 0 && !stored.advisory) return [];
   void r;
-  const out: InboxRow[] = plan.ranges.map((row) => ({ table: 'affected', op: 'upsert', row }));
+  // A range stored with the same values is not sent again: `affected` has no version column, so its upsert
+  // would rewrite the row (and its three indexes) every time the record's `modified` moves.
+  const storedBy = new Map(stored.ranges.map((row) => [affectedKeyOf(row), row]));
+  const out: InboxRow[] = plan.ranges
+    .filter((row) => !affectedUnchanged(row, storedBy.get(affectedKeyOf(row))))
+    .map((row) => ({ table: 'affected', op: 'upsert', row }));
   const keep = new Set(plan.ranges.map(keyOf));
   const gone = new Set<string>();
   for (const old of stored.ranges) {
