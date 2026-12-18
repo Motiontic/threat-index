@@ -1,136 +1,60 @@
-# PROOF: a fair share of the GitHub hour per source, and CVE List big commits through the guard
+# PROOF: CPE dictionary and MIT AI Risk wired; UK ICO left unbuilt with the reason
 
-Fixes the two problems left open in the 18 Dec staging evidence (PR #94, §7 and open item 4). Spec: `SPEC.md`.
-Measurements: `docs/evidence/github-fair-share-2026-12-18.md`. Branch `fix/github-fair-share`, base `main` `53b9b88`.
+Builds the two licence-`on` sources from the plan in #96 (`docs/plans/unbuilt-sources.md`, measured live on 18 Dec
+2026). This PR includes the plan commit; merging #96 first or this alone gives the same tree.
 
-1. **Fair share.** Each GitHub reader (a source, or `fix-reach`) gets at most **1,000** of the 4,000 requests in an
-   hour. When a reader reaches that share, or the hour reaches the cap, it is paced (`github-deferred`), not failed.
-   - A paced run ends `ok` (or `skipped` if it made no progress), and it keeps its cursor.
-   - The hourly `20 * * * *` tick continues paused git runs from that cursor.
-   - The hour is split in two pools, reserved atomically with the cap and the share. Source file reads (contents
-     API or raw) together get at most **3,000**. Everything else gets the other **1,000**, which file reads can never
-     take. That covers head SHA, compare and commit-list calls, `fix-reach`, and requests with no reader. So three
-     busy sources fill the file pool and a fourth waits, but no source's head or compare call is starved, and
-     neither is `fix-reach`.
-   - `fix-reach` starts a tick only while the floor pool has used less than half (500). It sends at most 150 a tick.
-   - A paced `ok` run does not end a source's first pass, the same as a step-limit `ok` run.
-   - `github_source_budget` rows older than 3 days are deleted by the daily watchdog, and the deletes are metered.
-   - On 18 Dec, OpenSSF would have stopped at 1,000 in hour 00, leaving 3,000 for the other readers. It would have
-     gone on at 01:20 instead of failing at 00:29 and waiting until 03:00.
-2. **CVE List big commits.** The 03:00 429 came from the codeload archive (E2B `download()`: "download refused"), not
-   from raw.
-   - codeload answers 200 with no token, with a bad one and with a good one, and sends no rate-limit headers. The API
-     tarball endpoint 302s to the same anonymous codeload URL. Neither path can be budgeted.
-   - A commit that compare cannot list is now paged from the commit API, and its files are read through the contents
-     API, in the Worker, through the guard.
-   - A 900-file commit (the largest seen in cvelistV5's last 170 commits) costs about 920 budgeted requests, instead
-     of an anonymous 230.6 MB archive. The archive remains only for merges and commits of more than 2,950 files (the commit API lists 3,000 at most).
+| Source           | Before      | After                                                                                                    |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `cpe-dictionary` | `not-built` | `since` on the CPE API (~1,400 names/day); first load from the 86 MB daily feed in E2B                   |
+| `mit-ai-risk`    | `not-built` | `heavy`, monthly; sheet id read from airisk.mit.edu/risks; 3,400 risks + 7 domains + 32 subdomains in V5 |
+| `uk-ico`         | `not-built` | `not-built`, now with the reason: ico.org.uk answers a Cloudflare challenge (403) to every path          |
 
-Nothing was deployed, and nothing was run against staging or production. No local server or database was run.
+## What changed
 
-**Deploy note:** control migration `0006_github_source_share.sql` adds `github_source_budget` and the column
-`github_budget.file_requests`. `pnpm deploy:staging`
-applies pending D1 migrations (`docs/deploy.md`). Without the table, every GitHub reservation fails closed
-("github-budget: could not reserve a GitHub request") and no GitHub request is sent.
-
-**Sensitive paths (flag for a human reviewer):**
-
-- `packages/core/src/github-budget.ts`: the reservation SQL. It adds the per-reader share to the hourly-cap
-  `UPDATE`, in the same batch.
-- `packages/patterns/src/http.ts`: guard refusals now name their cause. Only a stop stays `github-budget`.
-- `apps/collector/src/step.ts` and `apps/collector/src/planner.ts`: a run outcome (`ok`/`skipped` for a paced run)
-  and a new hourly continue rule.
-- `packages/patterns/src/git.ts`: which host the CVE List big-commit reads go to (api.github.com with the token,
-  instead of an E2B archive).
-- `packages/db/migrations/control/0006_github_source_share.sql`: new migration (a new table, and a column on
-  `github_budget`).
-- `apps/collector/src/fix-reach.ts`: its start check now reads the floor pool, not the hour's total.
-- `apps/collector/src/watchdog.ts`: the daily prune of `github_source_budget`.
+- **Records and tables.** `CpeProductRecord` → new table `cpe_products` (ti_advisories `0009_cpe_products.sql`, no
+  secondary index, `newer` on `modified`), in `WRITE_ORDER` and `INBOX_TABLES`. `TechniqueRecord.framework` gains
+  `airisk` (no migration: `framework` has no CHECK).
+- **Patterns.** `since.firstLoad.url`: a first run hands that feed to `first-load` (cursor a day back). `heavy.url`
+  takes `{version}` (`heavyUrl`, `[A-Za-z0-9._-]` only). A job started by hand without the URL refuses a
+  `{version}` template.
+- **E2B.** `tar-json` input shape: download (≤ 512 MiB), stream, parse each `.json` entry (≤ 128 MiB, ≤ 200) as one
+  document. Any skipped entry, failed document or empty feed fails the job.
+- **Planner.** `isHeavySource` counts a `since` source with `firstLoad`. Heavy first runs: 18 sources now, 9 ticks
+  (27 h) at 2 per tick; the coverage test asserts all start within two days (was: within 8 ticks).
+- **Parsers.** `cpe-dictionary`, `mit-ai-risk`; `readCsv` exported from `exploit-db` for reuse.
 
 ## Testing
 
-Laptop: `bash scripts/ci/run.sh node lint no-fetch typecheck test` passes all steps. That is Biome, check-no-fetch,
-`tsc`, and 2,237 unit tests (3 skipped).
-
-Workers tests are not run on a laptop (CLAUDE.md). They run in Witness (`make ci`).
-
-New and changed tests:
-
-- `packages/core/src/github-budget.test.ts`:
-  - OpenSSF is held at 1,000 in an hour, while CVE List, `fix-reach` and a request with no reader still reserve.
-  - The next hour resets the share.
-  - The refusal reason is `source-share`, then `hour-cap`, then `stopped` after a 429.
-- `packages/db/test/github-budget.workers.test.ts` (real D1): 1,040 reservations for one reader run in parallel.
-  Exactly 1,000 are granted, the reader's row reads 1,000, other readers still reserve, and a 429 gives `stopped`.
-- `packages/patterns/test/github-guard.test.ts`:
-  - A share or cap refusal is `github-deferred`. A stop, or a guard without `refusal`, is `github-budget`.
-  - Neither is retryable, and no request is sent.
-- `apps/collector/test/step.workers.test.ts`: a deferred step ends the run `ok` after progress, with the reason in
-  `error`, and keeps the cursor. A deferred step with no progress ends the run `skipped`.
-- `apps/collector/test/planner.workers.test.ts`: the continue tick plans OpenSSF only when all of these hold:
-  - its cursor is mid-range and it has had a success;
-  - it is not running and has not failed.
-  - Settled cursors and non-git sources are never planned there.
-- `packages/patterns/test/git.test.ts` (new tests for the big-commit path):
-  - A 120-file commit is paged 50 at a time and read 40 data files a step, mid-page resumes included. The output
-    matches every data file of the commit exactly once, in order, and the commit then continues toward the branch
-    head.
-  - Every request goes to api.github.com with the token.
-  - A big commit at the branch head settles at the head.
-  - A merge (base is not the parent) and a commit of more than 2,950 files (a 60th page) still fall back to the archive.
-  - An oversize file is handed off alone, and the cursor moves past it.
-- `packages/core/src/github-budget.test.ts`, the pools:
-  - three busy sources fill the 3,000 file pool;
-  - a fourth source's file read is refused as `file-pool`, but its head call is granted;
-  - `fix-reach` still reserves its whole tick of 150;
-  - the floor fills only with floor requests;
-  - the prune deletes shares older than 3 days and meters the deletes.
-- `packages/db/test/github-budget.workers.test.ts` (real D1), the pools:
-  - with the hour seeded at 2,900 file reads, 400 parallel file reads by three sources: exactly 100 are granted,
-    so the pool stops at 3,000;
-  - 150 floor requests by `fix-reach` and a fourth source are all granted;
-  - a prune test.
-- The same SQL was also run on the real control migrations with `node:sqlite` (a local scratch script, not
-  committed). Three sources got 1,000 each, the fourth source's file read was refused and its head call granted,
-  and `fix-reach` got 150 of 150. The floor then filled to 849 more, ending at 4,000 requests and 3,000 file
-  requests.
-- `apps/collector/test/watchdog.workers.test.ts`: the daily watchdog deletes a share row a month old and keeps
-  one an hour old.
-- `apps/collector/test/quiet.workers.test.ts`: after only a paced (`github-deferred`) `ok` run, the source is still
-  on its first pass.
-- `test/db-tables.test.ts` and `packages/db/src/tables.test.ts`: the new table is counted and marked never written by
-  ingest.
-
-**After deploy, check on staging:**
-
-- `SELECT hour, source_id, requests FROM github_source_budget ORDER BY hour DESC` has no row above 1,000.
-- `github_budget` stays at or under 4,000 an hour.
-- OpenSSF runs on the `:20` ticks while its cursor is mid-range.
-- The next CVE List cycle with a 300-file commit shows `ok` steps and no `big-file` job.
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,263 passed, 3 skipped.
+- New tests: `packages/parsers/test/cpe-dictionary.test.ts` (real feed chunk and API page, name derivation,
+  renames, the `since` first-load hand-off and a mid-window page), `packages/parsers/test/mit-ai-risk.test.ts`
+  (real V5 rows, wrong tab, bad rows, unknown columns, the heavy pattern with the real landing page),
+  `packages/linker/src/map/cpe-product.test.ts`, `packages/patterns/test/heavy.test.ts` (`heavyUrl`),
+  `e2b/jobs/src/load-shapes.test.ts` (`tar-json`: rows written; failures write no inbox),
+  `apps/collector/test/pure.test.ts` (`isHeavySource`).
+- Fixtures are trimmed real data (`fixtures/*/SOURCE.md` says what was cut); nothing hand-written.
+- Workers tests (`make ci` on Witness): the schema test picks up `cpe_products` from the migration; the
+  first-run coverage test changed as above.
+- Not run: the staging round trip (needs deploy). After merge, check on /sources that `cpe-dictionary` starts a
+  `first-load` job and `mit-ai-risk` a `big-file` job, and `SELECT COUNT(*) FROM cpe_products` (expect roughly
+  230,000, estimated from a 66k-name sample) and `SELECT COUNT(*) FROM techniques WHERE framework = 'airisk'`
+  (expect 3,439 for V5).
 
 ## Risk
 
-- **Migration not applied:** every reservation fails, and GitHub sources fail as stopped. The deploy applies 0006 before
-  the Workers (`docs/deploy.md`).
-- **A slower backlog.** A first catch-up now takes at most 1,000 requests an hour per source, so a large backlog takes
-  hours instead of one burst. That is the intent. The hourly continue tick keeps it moving.
-- **The deploy hour.** Requests already counted in the hour of the deploy all land in the floor pool, because
-  `file_requests` starts at 0. If more than 1,000 were sent before the deploy, head, compare and `fix-reach` wait
-  until the next hour. File reads are not affected.
-- **More runs.** The `:20` tick plans a paused git source each hour until its cursor settles. A run whose share is
-  used up ends `skipped` after one refused reservation and sends no GitHub request.
-- **Big commits cost budget that the archive did not.** That is about one request per file. The largest commit seen
-  is under one hour's share, and a bigger one is paced over several hours. Commits of more than 2,950 files still use
-  the archive.
+- **Migration** `advisories/0009_cpe_products.sql` (new table only). Flag for a human reviewer.
+- **D1 writes:** the CPE first load is about 230,000 rows at first-load priority (cap 1,000,000 a day); steady
+  state about 1,400 upserts a day. MIT: about 3,450 rows once, then only on a new release.
+- **E2B:** one 50-minute job parses 14 chunks of ~52 MB, each held whole (3 GB heap). Not yet run on real data.
+- **MIT tab id** is fixed (`gid=962737254`). A release that recreates the tab makes the run fail (shown as
+  `failing`), and the fix is one line.
+- **Not shown yet:** `airisk` techniques and `cpe_products` are stored, not served. The API's framework lists
+  filter them out, so nothing half-shown leaks.
+- No licence-`ask` source is built. No secrets, no `.env`.
 
 ## How to revert
 
-Revert the PR's commit.
-
-- The `github_source_budget` table and the `github_budget.file_requests` column can stay: nothing else reads them,
-  and they hold only hourly counters.
-- Do not edit or delete migration 0006. If the table must go, drop it in a new migration.
-- A CVE List cursor saved mid-commit (`"commit": true`) is read as an ordinary mid cursor by the old code. It
-  compares `base...head` again, which narrows back to the same commit and hands it to the archive.
+Revert the PR. The `cpe_products` table stays (migrations are never edited); with the source reverted nothing
+writes to it, and it can be dropped by a later migration if wanted. `airisk` rows in `techniques` are inert.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
