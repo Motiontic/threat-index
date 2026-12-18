@@ -9,17 +9,17 @@ On staging these nine have a registry entry but no `pull`, so `source-health.ts`
 
 ## Summary and order
 
-| #   | Source           | Licence | Upstream reachable by a bot?                              | Fits pattern                  | Effort | Build now?                         |
-| --- | ---------------- | ------- | --------------------------------------------------------- | ----------------------------- | ------ | ---------------------------------- |
-| 1   | `cpe-dictionary` | `on`    | Yes: NVD CPE API 2.0 and a daily 86 MB feed               | `since` + a one-off first load | M-L    | **Yes** (this dispatch)            |
-| 2   | `mit-ai-risk`    | `on`    | Yes: landing page names the Google Sheet; CSV export works | `heavy` + a version-built URL | S-M    | **Yes** (this dispatch)            |
-| 3   | `uk-ico`         | `on`    | **No**: every ico.org.uk path answers a Cloudflare challenge (403) | none today              | -      | **No**: blocked, owner decision    |
-| 4   | `oracle`         | `ask`   | Yes: quarterly CSAF JSON, 5.3 MB                          | `heavy` + quarter-built URL   | S      | No: waits on written permission    |
-| 5   | `state-ags`      | `ask`   | Mixed: 7 of 19 portals answered 200, 6 answered 403       | `page`, one source per state  | L      | No: waits on written permission    |
-| 6   | `shadowserver`   | `ask`   | API needs a key + HMAC                                    | new auth kind                 | M      | No: waits on permission and a key  |
-| 7   | `cert-in`        | `ask`   | List page answers "Page Requested Currently Not available" | `page`                       | S      | No: no list exists; permission     |
-| 8   | `csis`           | `ask`   | Page answers 403 (bot challenge); data is a PDF           | none                          | -      | No: no feed; permission            |
-| 9   | `umd-cissm`      | `ask`   | Old database page 404; data on request only               | none                          | -      | No: no feed; permission            |
+| #   | Source           | Licence | Upstream reachable by a bot?                                       | Fits pattern                  | Effort | Build now?                        |
+| --- | ---------------- | ------- | ------------------------------------------------------------------ | ----------------------------- | ------ | --------------------------------- |
+| 1   | `cpe-dictionary` | `on`    | Yes: NVD CPE API 2.0 and a daily 86 MB feed                        | `since` + a feed first load   | M-L    | **Yes** (this dispatch)           |
+| 2   | `mit-ai-risk`    | `on`    | Yes: landing page names the Google Sheet; CSV export works         | `heavy` + a version-built URL | S-M    | **Yes** (this dispatch)           |
+| 3   | `uk-ico`         | `on`    | **No**: every ico.org.uk path answers a Cloudflare challenge (403) | none today                    | -      | **No**: blocked, owner decision   |
+| 4   | `oracle`         | `ask`   | Yes: quarterly CSAF JSON, 5.3 MB                                   | `heavy` + quarter-built URL   | S      | No: waits on written permission   |
+| 5   | `state-ags`      | `ask`   | Mixed: 6 of 19 portals answered 200, 5 answered 403                | `page`, one source per state  | L      | No: waits on written permission   |
+| 6   | `shadowserver`   | `ask`   | API needs a key + HMAC                                             | new auth kind                 | M      | No: waits on permission and a key |
+| 7   | `cert-in`        | `ask`   | List page answers "Page Requested Currently Not available"         | `page`                        | S      | No: no list exists; permission    |
+| 8   | `csis`           | `ask`   | Page answers 403 (bot challenge); data is a PDF                    | none                          | -      | No: no feed; permission           |
+| 9   | `umd-cissm`      | `ask`   | Old database page 404; data on request only                        | none                          | -      | No: no feed; permission           |
 
 **Recommended order:** CPE dictionary first (it is the only one that improves every CVE: it names the product
 behind each CPE), then MIT AI Risk (small, clean, CC BY 4.0). UK ICO next only if the owner accepts one of the
@@ -43,13 +43,13 @@ display name and a rename map for every vendor product a CVE's NVD configuration
 
 **Upstream.**
 
-| Item                | Measured                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| API                 | `https://services.nvd.nist.gov/rest/json/cpes/2.0`, `lastModStartDate`/`lastModEndDate`, `startIndex`, `resultsPerPage` (max 10,000), items at `products[].cpe`, id `cpe.cpeNameId`, total `totalResults` |
-| Change rate         | 1,388 CPE names changed between 16 Dec 00:00 and 17 Dec 00:00 UTC (one API call, `totalResults`)  |
-| Full feed           | `https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz`: 86,082,931 bytes gzip, 924,934,898 bytes unpacked (`nvdcpe-2.0.meta`), rebuilt daily (last-modified 18 Dec 05:00 GMT), ETag sent |
-| Feed layout         | a tar of `nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-000NN.json`, each about 52 MB, each an API-shaped document (`resultsPerPage` 139,954, `products[]`) |
-| Distinct products   | **estimate** ~230,000: the first 66,455 names of chunk 1 fold to 8,155 products (8.1 names each); 1.9 M / 8.1. The real count comes from the first load's log |
+| Item                 | Measured                                                                                                                                                                                                       |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API                  | `https://services.nvd.nist.gov/rest/json/cpes/2.0`, `lastModStartDate`/`lastModEndDate`, `startIndex`, `resultsPerPage` (max 10,000), items at `products[].cpe`, id `cpe.cpeNameId`, total `totalResults`      |
+| Change rate          | 1,388 CPE names changed between 16 Dec 00:00 and 17 Dec 00:00 UTC (one API call, `totalResults`)                                                                                                               |
+| Full feed            | `https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz`: 86,082,931 bytes gzip, 924,934,898 bytes unpacked (`nvdcpe-2.0.meta`), rebuilt daily (last-modified 18 Dec 05:00 GMT), ETag sent                  |
+| Feed layout          | a tar of `nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-000NN.json`, each about 52 MB, each an API-shaped document (`resultsPerPage` 139,954, `products[]`)                                                               |
+| Distinct products    | **estimate** ~230,000: the first 66,455 names of chunk 1 fold to 8,155 products (8.1 names each); 1.9 M / 8.1. The real count comes from the first load's log                                                  |
 | Title → product name | 52,644 of 57,984 sampled English titles (91%) end in the CPE's version (or the version is `-`/`*`), so stripping it gives the product name; the rest ("Adobe Dreamweaver MX" for 6.1) are skipped, not guessed |
 
 **Auth.** None needed. The NVD key (`NVD_API_KEY`, credential `nvd`) raises the rate from 5 to 50 requests per
@@ -62,10 +62,11 @@ display name and a rename map for every vendor product a CVE's NVD configuration
 existing `rateLimit: { perMinute: 8 }` used by `nvd` applies. The feed is a static file on the NVD site.
 
 **Pattern.** `since` for the steady state (about 1,400 names a day is 35 Worker steps of 40, inside one daily
-run). The first load cannot go through Worker steps (1.9 M names is 47,500 steps), so it is a one-off
-`first-load` job started by the operator with the feed URL. That needs one new E2B input shape, `tar-json`
-(stream the tar.gz, parse each `.json` entry as one document); the existing archive reader skips entries over
-10 MiB and the chunks are 52 MB.
+run). The first load cannot go through Worker steps (1.9 M names is 47,500 steps), so the `since` block gets an
+optional `firstLoad.url`: with no cursor, the pattern hands the feed to the `first-load` job instead of the API
+URL, and the cursor starts a day back so changes made after the feed was built are read again. The job needs one
+new input shape, `tar-json` (stream the tar.gz, parse each `.json` entry as one document); the existing archive
+reader skips entries over 10 MiB and the chunks are 52 MB.
 
 **Where it lands.** Nothing writes the `tools` tables yet (the "product data" change of `tools-seams` is not
 built), and writing 230,000 `tools` rows would make a page for every product with no vulnerabilities. So the
@@ -79,8 +80,9 @@ the `tar-json` job shape, tests.
 
 **Risks.** The derived name is the latest-modified version's title with the version removed, so a title NIST
 writes oddly is shown oddly (91% clean in the sample). Version-level deprecations (`:-` → `:-:*`) are not renames
-and are ignored; only a `deprecatedBy` that changes vendor or product is kept. The first load is manual: until it
-runs, only products changed since the source went live are known.
+and are ignored; only a `deprecatedBy` that changes vendor or product is kept. Each 52 MB chunk is parsed whole in
+the E2B job (well inside its 3 GB heap); a chunk that fails to parse fails the whole job, so a partial dictionary
+never loads.
 
 ## 2. `mit-ai-risk`: MIT AI Risk Repository
 
@@ -93,13 +95,13 @@ causal entity/intent/timing.
 
 **Upstream.**
 
-| Item         | Measured                                                                                                   |
-| ------------ | ---------------------------------------------------------------------------------------------------------- |
-| Landing page | `https://airisk.mit.edu/risks` (200, 48 KB). It links the current Google Sheet; `llms.txt` says this page is where the current sheet is found |
-| Sheet        | `1aWEXkzjCZhUZMy5OdPDs-cfyDWcrDHdOpw8vf3ghJro` today. **It changes per release**: on 24 Nov it was `15LeHcpe…` (V4); now V5, "Updated: 17 December 2026" |
+| Item         | Measured                                                                                                                                                                                                                                                                                                                             |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Landing page | `https://airisk.mit.edu/risks` (200, 48 KB). It links the current Google Sheet; `llms.txt` says this page is where the current sheet is found                                                                                                                                                                                        |
+| Sheet        | `1aWEXkzjCZhUZMy5OdPDs-cfyDWcrDHdOpw8vf3ghJro` today. **It changes per release**: on 24 Nov it was `15LeHcpe…` (V4); now V5, "Updated: 17 December 2026"                                                                                                                                                                             |
 | Database tab | "AI Risk Database v5", `gid=962737254`: CSV export 2,838,672 bytes, 6,406 lines; header on line 3: `entry_id, parent_entry_id, entry_type, name, is_leaf, is_risk, document_title, document_ref, document_id, description, …, causal_entity, causal_intent, causal_timing, domain_code, domain_name, subdomain_code, subdomain_name` |
-| Rows         | `entry_type` is `document`, `risk` or `evidence`; only `risk` rows (with `is_risk` TRUE) become records    |
-| Update rate  | a release every few months (V4 Dec 2025 → V5 Dec 2026, with smaller edits between)                         |
+| Rows         | `entry_type` is `document`, `risk` or `evidence`; only `risk` rows (with `is_risk` TRUE) become records                                                                                                                                                                                                                              |
+| Update rate  | a release every few months (V4 Dec 2025 → V5 Dec 2026, with smaller edits between)                                                                                                                                                                                                                                                   |
 
 **Auth.** None. **Licence.** `on`: CC BY 4.0 ("This work is licensed under CC BY 4.0" in the sheet, and in
 `llms.txt`: "Data from the MIT AI Risk Initiative is licensed under CC BY 4.0 unless a specific page states
@@ -194,8 +196,8 @@ database was a dashboard with downloads on request. Nothing public to read.
 
 ## What this dispatch builds
 
-1. `cpe-dictionary`: parser, `since` pull, `cpe_products` table, `tar-json` first-load shape, tests and fixtures
-   from the live API and feed.
+1. `cpe-dictionary`: parser, `since` pull with `firstLoad`, `cpe_products` table, `tar-json` first-load shape, tests
+   and fixtures from the live API and feed.
 2. `mit-ai-risk`: parser, `heavy` pull with a version-built URL, `airisk` framework, tests and a trimmed real
    fixture.
 3. `uk-ico`: stays `not-built`; its stub comment and fixture `SOURCE.md` say why (the challenge), with the options
