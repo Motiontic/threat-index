@@ -88,3 +88,27 @@ Names only; values live in the owner's gitignored `.env` (and Wrangler secrets o
 | `TI_CLERK_ISSUER_STAGING` / `TI_CLERK_ISSUER`, `TI_CLERK_PUBLISHABLE_KEY_STAGING` / `TI_CLERK_PUBLISHABLE_KEY` | yes     | yes        |
 | `TI_EMAIL_FROM_STAGING` / `TI_EMAIL_FROM`, `TI_CONTACT_EMAIL`, `TI_ADMIN_USER_IDS`                             | yes     | yes        |
 | `TI_OPS_EMAIL`, `TI_OPS_EMAIL_FROM`                                                                            |         | yes        |
+| `TI_FIRST_LOAD_DAILY_CAP_STAGING` (see below)                                                                  | opt.    |            |
+
+## The first-load write cap
+
+ti-loader stops first-load writes for the day once the D1 write meter (`budget` in `ti_control`) reaches the
+first-load cap; steady writes are always counted and never stopped. The cap is the loader's
+`FIRST_LOAD_DAILY_CAP` var. Unset, it is 1,000,000 (`packages/core/src/budget.ts`). Production sets nothing, so
+production stays at 1,000,000.
+
+To set it for staging, put a whole number from 10,000 to 50,000,000 in the owner's gitignored `.env` and deploy
+staging as above (`pnpm deploy:staging` fills the var into `ti-loader-staging`'s config):
+
+```sh
+TI_FIRST_LOAD_DAILY_CAP_STAGING=3000000
+```
+
+- Digits only: no separators, sign, spaces or exponent. A bad value is not used: the loader falls back to
+  1,000,000 and logs `first_load_cap_invalid` (without the value). Remove the line and redeploy to go back to
+  the default.
+- Set it through `.env` and a deploy, not the dashboard: `wrangler deploy` replaces dashboard vars.
+- Changing the cap never resets or edits the meter. It only moves the line first-load stops at, and it takes
+  effect from the next queue invocation. Chunks already deferred still wake just after 00:00 UTC.
+- The watchdog's 80% warning is against the 1,600,000 daily limit, not this cap, so a cap above 1,280,000 can
+  set it off.

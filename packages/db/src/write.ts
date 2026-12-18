@@ -51,7 +51,11 @@ export interface WriteResult {
 export async function writeRows(
   dbs: DatabaseMap,
   rows: InboxRow[],
-  opts: { priority: WritePriority; now?: Date },
+  opts: {
+    priority: WritePriority;
+    now?: Date /** Defaults to FIRST_LOAD_DAILY_CAP. */;
+    firstLoadCap?: number;
+  },
 ): Promise<WriteResult> {
   if (rows.length === 0) return { written: 0, statements: 0, deferred: false };
   const now = opts.now ?? new Date();
@@ -65,7 +69,7 @@ export async function writeRows(
   }
 
   if (opts.priority === 'first-load') {
-    const ok = await reserveWrites(control, plan.cost, 'first-load', now);
+    const ok = await reserveWrites(control, plan.cost, 'first-load', now, opts.firstLoadCap);
     if (!ok) return { written: 0, statements: 0, deferred: true };
   }
 

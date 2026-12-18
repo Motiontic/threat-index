@@ -1,3 +1,4 @@
+import { parseFirstLoadCap } from '@ti/core/budget';
 import { inboxChunkKey, type LoadMessage, MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
 import { RowValidationError, WriteLimitError } from '@ti/db/plan';
 import { DataWriteError, databasesFromEnv, writeRows } from '@ti/db/write';
@@ -15,6 +16,11 @@ export interface Env {
   DB_WORLD: D1Database;
   BUCKET: R2Bucket;
   LOAD: Queue<LoadMessage>;
+  /**
+   * The daily first-load write cap for this environment, a whole number from 10,000 to 50,000,000. Unset means
+   * 1,000,000 (production sets nothing); a bad value falls back to 1,000,000 and logs `first_load_cap_invalid`.
+   */
+  FIRST_LOAD_DAILY_CAP?: string;
 }
 
 const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -54,12 +60,15 @@ function corruptReason(err: unknown): string | undefined {
 }
 
 export async function consume(batch: MessageBatch<LoadMessage>, env: Env): Promise<void> {
+  // Read once per invocation, so every chunk in it is held to the same line.
+  const { cap: firstLoadCap, invalid } = parseFirstLoadCap(env.FIRST_LOAD_DAILY_CAP);
+  if (invalid) log('first_load_cap_invalid', { using: firstLoadCap }); // never the value itself
   for (const msg of batch.messages) {
-    await consumeOne(msg, env);
+    await consumeOne(msg, env, firstLoadCap);
   }
 }
 
-async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
+async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: number): Promise<void> {
   const body = checkBody(msg.body);
   if (!body) {
     log('load_bad_message', { reason: 'body failed validation' });
@@ -79,7 +88,7 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env): Promise<void> {
     const dbs = databasesFromEnv(env as unknown as Record<string, unknown>);
     // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
     const fixKeys = await fixKeysTouched(dbs, rows);
-    const result = await writeRows(dbs, rows, { priority, now });
+    const result = await writeRows(dbs, rows, { priority, now, firstLoadCap });
     if (result.deferred) {
       // A fresh message, not msg.retry(): a first load lasts about two weeks, so retries would use up
       // max_retries and could outlive message retention.
