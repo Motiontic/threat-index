@@ -1,0 +1,101 @@
+row	kind	judge1	judge2	settled	how_settled	error_type
+r0	ref_other	Y	Y	Y	agreed	
+r1	ref_other	N	N	N	agreed	text-#N-not-a-PR
+r2	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r3	ref_other	Y	Y	Y	agreed	
+r4	ref_other	Y	Y	Y	agreed	
+r5	ref_other	Y	Y	Y	agreed	
+r6	ref_other	Y	Y	Y	agreed	
+r7	ref_other	Y	Y	Y	agreed	
+r8	ref_other	N	N	N	agreed	text-#N-not-a-PR
+r9	ref_web	Y	Y	Y	agreed	
+r10	ref_other	Y	Y	Y	agreed	
+r11	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r12	ref_other	Y	Y	Y	agreed	
+r13	ref_other	Y	Y	Y	agreed	
+r14	ref_other	Y	Y	Y	agreed	
+r15	ref_web	Y	Y	Y	agreed	
+r16	ref_other	Y	Y	Y	agreed	
+r17	ref_other	Y	Y	Y	agreed	
+r18	ref_other	N	N	N	agreed	text-#N-not-a-PR
+r19	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r20	ref_other	Y	Y	Y	agreed	
+r21	ref_other	Y	Y	Y	agreed	
+r22	ref_other	Y	Y	Y	agreed	
+r23	ref_other	Y	Y	Y	agreed	
+r24	ref_other	Y	Y	Y	agreed	
+r25	ref_other	Y	Y	Y	agreed	
+r26	ref_other	Y	Y	Y	agreed	
+r27	ref_other	Y	Y	Y	agreed	
+r28	ref_other	Y	Y	Y	agreed	
+r29	ref_other	Y	Y	Y	agreed	
+r30	ref_other	Y	Y	Y	agreed	
+r31	ref_other	Y	Y	Y	agreed	
+r32	ref_other	Y	Y	Y	agreed	
+r33	ref_other	Y	Y	Y	agreed	
+r34	ref_web	Y	Y	Y	agreed	
+r35	ref_other	Y	Y	Y	agreed	
+r36	ref_other	Y	Y	Y	agreed	
+r37	ref_other	N	N	N	agreed	text-#N-not-a-PR
+r38	ref_other	Y	Y	Y	agreed	
+r39	ref_other	N	N	N	agreed	text-#N-not-a-PR
+r40	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r41	ref_other	Y	Y	Y	agreed	
+r42	ref_other	Y	Y	Y	agreed	
+r43	ref_other	Y	Y	Y	agreed	
+r44	ref_other	Y	Y	Y	agreed	
+r45	ref_other	Y	Y	Y	agreed	
+r46	ref_other	P	P	P	agreed	companion-commit-listed-as-fix
+r47	ref_other	Y	Y	Y	agreed	
+r48	ref_other	Y	Y	Y	agreed	
+r49	ref_other	Y	Y	Y	agreed	
+r50	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r51	ref_other	Y	Y	Y	agreed	
+r52	ref_other	Y	Y	Y	agreed	
+r53	ref_other	Y	Y	Y	agreed	
+r54	ref_other	Y	Y	Y	agreed	
+r55	ref_other	Y	Y	Y	agreed	
+r56	ref_other	Y	Y	Y	agreed	
+r57	ref_web	Y	Y	Y	agreed	
+r58	ref_other	Y	Y	Y	agreed	
+r59	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r60	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r61	ref_other	Y	Y	Y	agreed	
+r62	ref_other	Y	Y	Y	agreed	
+r63	ref_other	Y	Y	Y	agreed	
+r64	ref_other	Y	Y	Y	agreed	
+r65	ref_other	Y	Y	Y	agreed	
+r66	ref_other	Y	Y	Y	agreed	
+r67	ref_other	Y	Y	Y	agreed	
+r68	ref_other	Y	Y	Y	agreed	
+r69	ref_other	Y	Y	Y	agreed	
+r70	ref_web	Y	Y	Y	agreed	
+r71	ref_other	Y	Y	Y	agreed	
+r72	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r73	ref_other	Y	Y	Y	agreed	
+r74	ref_other	N	Y	Y	The advisory names the ungated shared-chat branch of has_access_to_file as what lets the forged link pass the delete check; this commit gates it on read. It does real fixing work for one of the two impacts, which RULES.md counts as Y. Judge 1 changed N to Y.	
+r75	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r76	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r77	ref_other	Y	Y	Y	agreed	
+r78	ref_other	Y	Y	Y	agreed	
+r79	ref_other	P	P	P	agreed	companion-commit-listed-as-fix
+r80	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r81	ref_other	P	P	P	agreed	companion-commit-listed-as-fix
+r82	ref_web	Y	Y	Y	agreed	
+r83	ref_other	Y	Y	Y	agreed	
+r84	ref_other	Y	Y	Y	agreed	
+r85	ref_other	Y	Y	Y	agreed	
+r86	ref_other	Y	Y	Y	agreed	
+r87	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r88	ref_other	Y	Y	Y	agreed	
+r89	ref_other	Y	Y	Y	agreed	
+r90	ref_other	Y	Y	Y	agreed	
+r91	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r92	ref_web	Y	Y	Y	agreed	
+r93	ref_web	Y	Y	Y	agreed	
+r94	ref_other	N	P	N	The advisory text says the fix is dify#4231 and that #2400 only introduced proxy support earlier; #2400 predates the report and was not prepared for this fix. Judge 2 changed P to N (no effect on strict precision).	PR-named-as-origin-or-context
+r95	ref_other	Y	Y	Y	agreed	
+r96	ref_other	N	N	N	agreed	PR-named-as-origin-or-context
+r97	ref_web	Y	Y	Y	agreed	
+r98	ref_other	N	N	N	agreed	PR-named-as-earlier-or-sibling-fix
+r99	ref_web	N	N	N	agreed	deploy-revision-link

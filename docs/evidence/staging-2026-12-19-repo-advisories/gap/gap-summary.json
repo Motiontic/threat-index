@@ -1,0 +1,52 @@
+{
+ "keys": 1058,
+ "refs_without_row": {
+  "github-repo-advisories": 872,
+  "cve-list": 1878,
+  "github-advisory-db": 39,
+  "nvd": 10,
+  "osv": 6
+ },
+ "newest_record_modified_without_row": {
+  "github-repo-advisories": "2026-12-17T20:36:42.000Z",
+  "cve-list": "2026-12-16T20:11:31.228Z",
+  "github-advisory-db": "2026-12-17T22:23:37.000Z",
+  "nvd": "2026-12-17T20:49:45.303Z",
+  "osv": "2026-12-18T11:00:02.814Z"
+ },
+ "derive_plan_by_source": {
+  "github-advisory-db": {
+   "changed|pr|None": 32,
+   "changed|commit|silver": 8,
+   "new|commit|None": 37,
+   "new|pr|None": 2,
+   "changed|commit|None": 2
+  },
+  "github-repo-advisories": {
+   "changed|pr|None": 33,
+   "new|commit|None": 429,
+   "new|pr|None": 443,
+   "changed|commit|silver": 9
+  },
+  "osv": {
+   "changed|pr|None": 22,
+   "changed|commit|silver": 9,
+   "new|commit|None": 3,
+   "new|pr|None": 3
+  },
+  "cve-list": {
+   "new|commit|silver": 404,
+   "new|pr|None": 89,
+   "new|commit|gold": 1385
+  },
+  "nvd": {
+   "changed|pr|None": 13,
+   "new|pr|None": 1,
+   "new|commit|silver": 5,
+   "new|commit|None": 3,
+   "changed|commit|silver": 1,
+   "changed|commit|None": 1
+  }
+ },
+ "deletes": 0
+}
