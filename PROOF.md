@@ -44,7 +44,7 @@ time, and a step-0 GitHub pacing stop ends `deferred`.
 - **One more D1 read per continue tick.** It reads which candidate sources have finished a pass (`runs` by
   `source_id`, which `runs_by_source` indexes, plus `jobs`). The latest-run and success queries now cover every pull
   source on this tick, with the same window as the 3-hourly tick, so their cost per tick matches that tick's.
-- **A source stuck deferring** (a cap that never frees) would be tried every hour and end `skipped` at once each
+- **A source stuck deferring** (a cap that never frees) would be tried every hour and end `deferred` at once each
   time. That costs one queue message and one guard read an hour.
 
 ## How to revert
