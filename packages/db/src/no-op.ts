@@ -97,11 +97,32 @@ export function dropNoOps(
     );
   }
   const affected = new Map((stored.affected ?? []).map((s) => [affectedKeyOf(s), s]));
+  // A key the chunk touches more than once (two upserts, or an upsert and a delete) is never dropped: the rows apply
+  // in order, so dropping one copy because it equals the stored row would let an earlier or later copy win instead.
+  const seen = new Map<string, number>();
+  const touch = (k: string) => seen.set(k, (seen.get(k) ?? 0) + 1);
+  const keyOf = (r: InboxRow): string | undefined => {
+    if (r.table === 'affected') return `affected\u0000${affectedKeyOf(r.row)}`;
+    const info = VERSION_CHECKED.includes(r.table) ? TABLES.get(r.table) : undefined;
+    return info
+      ? `${r.table}\u0000${JSON.stringify(info.primaryKey.map((c) => r.row[c] ?? null))}`
+      : undefined;
+  };
+  const recordOf = (r: InboxRow) =>
+    `record\u0000${JSON.stringify([r.row.source ?? null, r.row.source_id ?? null])}`;
+  for (const r of rows) {
+    const k = keyOf(r);
+    if (k) touch(k);
+    // An `affected` delete may name only its record, so it guards every range of that record.
+    if (r.table === 'affected' && r.op !== 'upsert') touch(recordOf(r));
+  }
   const dropped: Record<string, number> = {};
   const out: InboxRow[] = [];
   for (const r of rows) {
     let noOp = false;
-    if (r.op === 'upsert') {
+    const k = keyOf(r);
+    const once = k !== undefined && seen.get(k) === 1 && !(r.table === 'affected' && seen.has(recordOf(r)));
+    if (r.op === 'upsert' && once) {
       if (r.table === 'affected') {
         if (AFFECTED_KEY_COLUMNS.every((c) => r.row[c] !== undefined))
           noOp = affectedUnchanged(r.row, affected.get(affectedKeyOf(r.row)));

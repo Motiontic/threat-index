@@ -75,6 +75,36 @@ describe('dropNoOps', () => {
     expect(dropNoOps([del, vuln], stored).rows).toEqual([del, vuln]);
   });
 
+  it('keeps every copy of a key the chunk carries twice, even one equal to the stored row', () => {
+    // Rows apply in order: dropping the second copy (equal to D1) would leave the first copy's change in place.
+    const stored = {
+      affected: [range('qt6-base', null).row],
+      vulnrichment: [{ key: 'CVE-2024-1', modified: '2026' }],
+    };
+    const rows = [
+      range('qt6-base', '6.2.4+esm3'),
+      range('qt6-base', null),
+      adp('CVE-2024-1', '2027'),
+      adp('CVE-2024-1', '2026'),
+    ];
+    expect(dropNoOps(rows, stored)).toEqual({ rows, dropped: {} });
+  });
+
+  it('keeps an upsert whose key or record the chunk also deletes', () => {
+    const stored = {
+      affected: [range('qt6-base', null).row],
+      vulnrichment: [{ key: 'CVE-2024-1', modified: '2026' }],
+    };
+    const rangeDel: InboxRow = {
+      table: 'affected',
+      op: 'delete',
+      row: { source: 'ubuntu', source_id: 'UBUNTU-CVE-2023-51714' },
+    };
+    const adpDel: InboxRow = { table: 'vulnrichment', op: 'delete', row: { key: 'CVE-2024-1' } };
+    const rows = [rangeDel, range('qt6-base', null), adpDel, adp('CVE-2024-1', '2026')];
+    expect(dropNoOps(rows, stored)).toEqual({ rows, dropped: {} });
+  });
+
   it('keeps every row when nothing is stored', () => {
     const rows = [adp('CVE-2024-1', '2026'), range('a', null)];
     expect(dropNoOps(rows, {})).toEqual({ rows, dropped: {} });

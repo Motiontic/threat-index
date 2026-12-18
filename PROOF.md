@@ -10,11 +10,11 @@ dropping package rows (see Risk).
 
 ## Before and after, on real feed records
 
-| Case | Before: rows / meter units | After: rows / meter units |
-| --- | --- | --- |
-| Ubuntu 09:00 tail: the 858 records as republished on 18 Dec, against their previous versions | 170,003 / 678,296 | **899 / 1,880** |
-| The same 858 records read again with a newer `modified` | 170,003 / 678,296 | **858 / 1,716** (only `package_advisories`) |
-| CVE List archive sent a second time: 1,765 real cvelistV5 files (4,409 records) | 1,730 / 1,730 (all `vulnrichment`) | **0 / 0** |
+| Case                                                                                         | Before: rows / meter units         | After: rows / meter units                   |
+| -------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------- |
+| Ubuntu 09:00 tail: the 858 records as republished on 18 Dec, against their previous versions | 170,003 / 678,296                  | **899 / 1,880**                             |
+| The same 858 records read again with a newer `modified`                                      | 170,003 / 678,296                  | **858 / 1,716** (only `package_advisories`) |
+| CVE List archive sent a second time: 1,765 real cvelistV5 files (4,409 records)              | 1,730 / 1,730 (all `vulnrichment`) | **0 / 0**                                   |
 
 - **Ubuntu fixtures.** The 858 records came from the OSV bucket on 18 Dec, exactly the lines past the cursor the
   06:24 job left (`2026-12-18T00:51:44Z`). Their previous versions came from `canonical/ubuntu-security-notices` at
@@ -64,33 +64,33 @@ the data:
 - against `package_advisories` in staging D1 (read-only),
 - a record counts as lost if its newest copy in a job has packages, and its stored row is missing or older.
 
-| Source | Update jobs | Jobs that dropped | Records lost now: stale / missing |
-| --- | --- | --- | --- |
-| **ubuntu** | 8 | 7 (1.4 M–5.9 M units each, before any diff) | **1,769 / 52,060** |
-| github-advisory-db | 17 (archive) | 17 | 4 / 68 |
-| cve-list | 29 (archive; newest one read in full) | 29 | 17 / 0 |
-| debian | 7 | 0 | 0 / 0 |
-| osv | 61 | 0 | 0 / 0 |
-| openssf-malicious-packages | 2 (archive) | 2 | 0 / 0 (the backfill covered them) |
+| Source                     | Update jobs                           | Jobs that dropped                           | Records lost now: stale / missing |
+| -------------------------- | ------------------------------------- | ------------------------------------------- | --------------------------------- |
+| **ubuntu**                 | 8                                     | 7 (1.4 M–5.9 M units each, before any diff) | **1,769 / 52,060**                |
+| github-advisory-db         | 17 (archive)                          | 17                                          | 4 / 68                            |
+| cve-list                   | 29 (archive; newest one read in full) | 29                                          | 17 / 0                            |
+| debian                     | 7                                     | 0                                           | 0 / 0                             |
+| osv                        | 61                                    | 0                                           | 0 / 0                             |
+| openssf-malicious-packages | 2 (archive)                           | 2                                           | 0 / 0 (the backfill covered them) |
 
 **Ubuntu by job.** The table counts each record once, under its newest job:
 
-| Job | Stale | Missing |
-| --- | --- | --- |
-| `01M8H0DN…` | 0 | 870 |
-| `01M8HAQ8…` | 0 | 4,151 |
-| `01MA2JJG…` | 0 | 9,975 |
-| `01MA2WW3…` | 0 | 9,986 |
-| `01MA375P…` | 551 | 9,076 |
-| `01MA3HF8…` | 1,010 | 8,346 |
-| `01MA3VRV…` | 208 | 9,656 |
+| Job         | Stale | Missing |
+| ----------- | ----- | ------- |
+| `01M8H0DN…` | 0     | 870     |
+| `01M8HAQ8…` | 0     | 4,151   |
+| `01MA2JJG…` | 0     | 9,975   |
+| `01MA2WW3…` | 0     | 9,986   |
+| `01MA375P…` | 551   | 9,076   |
+| `01MA3HF8…` | 1,010 | 8,346   |
+| `01MA3VRV…` | 208   | 9,656   |
 
 The affected-backfill for Ubuntu stopped on 30 Nov at `UBUNTU-CVE-2020-12653` (`done: false`) and was never
 restarted. Recovery comes after the second PR (see Risk).
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,331 passed, 5 skipped.
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,333 passed, 5 skipped. Biome now also formats this file (`make ci` failed on it before).
 - **Fail on the old code.** With `packages/linker/src/affected.ts` reverted, five tests in `affected.test.ts` fail:
   - the real Ubuntu pair (`fixtures/ubuntu/UBUNTU-CVE-2023-51714{.before,}.json`): the old code sent 7 ranges where
     1 changed;
@@ -102,6 +102,8 @@ restarted. Recovery comes after the second PR (see Risk).
   They pass with the fix.
 - `packages/db/src/no-op.test.ts`:
   - version and value rules; deletes never dropped;
+  - a key the chunk carries twice, or also deletes (an `affected` delete by record guards all its ranges), is never
+    dropped, so rows still apply in order; these two tests fail on the first version of the filter;
   - statements stay at 100 parameters or fewer;
   - `VERSION_CHECKED` tables really are `newer` with no guard or raise-on-tie;
   - a fake D1 shows one batch per database.
