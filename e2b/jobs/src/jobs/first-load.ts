@@ -4,14 +4,16 @@ import { join } from 'node:path';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { jobPrefix, lookupVulnKey } from '@ti/core/r2-keys';
-import type { ParsedRecord } from '@ti/core/types';
-import { ROW_COST } from '@ti/linker/affected';
+import type { AdvisoryRecord, ParsedRecord } from '@ti/core/types';
+import { affectedRows, packageCost, packageWrites, ROW_COST } from '@ti/linker/affected';
 import { countQuiet, firstLoadQuiet, holdOver } from '@ti/linker/age';
+import { fixRefRows } from '@ti/linker/fixes';
 import { candidateIds, type HubRecord } from '@ti/linker/hubs';
 import { isAdvisoryRecord, isSignalRecord, isVulnRecord } from '@ti/linker/kinds';
 import { type LinkDeps, link } from '@ti/linker/link';
 import { type LinkTable, pkOf } from '@ti/linker/tables';
 import { loadParser, type ParserModule } from '@ti/parsers/load';
+import type { ChangeItem } from '@ti/patterns/changelist';
 import { globToRegExp } from '@ti/patterns/util';
 import { SOURCE_BY_ID, type SourceConfig } from '@ti/sources/registry';
 import type { RowTable } from '../client.ts';
@@ -19,6 +21,7 @@ import {
   applyCap,
   fetchItem,
   fetchItems,
+  type ListLine,
   MAX_LIST_DOCS,
   type Pair,
   readChangeList,
@@ -41,8 +44,81 @@ const PACKAGE_TABLES: ReadonlySet<string> = new Set(['affected', 'package_adviso
 const isPackageRow = (r: InboxRow): boolean => PACKAGE_TABLES.has(r.table);
 /** A first-load never announces: its `new_advisory` change is dropped in every mode, kept package rows or not. */
 const isNewAdvisory = (r: InboxRow): boolean => r.table === 'changes' && r.row.kind === 'new_advisory';
-/** An update (`big-file`) that would write more package meter units than this leaves them to the backfill. */
+/**
+ * Package meter units one update (`big-file`) may send. A change-list update stops short of the line that would pass
+ * it, and the cursor stays on the last line it took, so the next run carries on (`packageUnitsOf`). Until 18 Dec 2026
+ * every update dropped all its package rows past this cap instead: 7 of Ubuntu's 8 update jobs did, leaving 53,829
+ * records with stale or missing package rows. An archive update still leaves its package rows to the backfill, since
+ * an archive has no line to stop at.
+ */
 export const UPDATE_PACKAGE_WRITE_CAP = 200_000;
+/** Change-list lines fetched at a time by an update that counts package units, so it stops fetching at the cap. */
+export const STOP_SHORT_SLICE = 200;
+
+/**
+ * The package meter units a document's records send from a sandbox (which reads no stored package rows): every
+ * range, the `package_advisories` row and the `fix_refs` rows, as `link` builds them.
+ */
+export function packageUnitsOf(records: readonly ParsedRecord[]): number {
+  let units = 0;
+  for (const r of records) {
+    if (!isAdvisoryRecord(r)) continue;
+    const a = r as AdvisoryRecord;
+    units += packageCost(packageWrites(a, affectedRows(a), { ranges: [] }));
+    units += fixRefRows(a).length * ROW_COST.fix_refs;
+  }
+  return units;
+}
+
+const lineKey = (time: string, ref: string) => `${time}\u0000${ref}`;
+
+/**
+ * Fetches `lines` in list order, `STOP_SHORT_SLICE` at a time, and feeds each document until the next one would take
+ * the package units past `cap`. Always takes the first document, so a run moves on even when one record is over the
+ * cap. Returns the last line taken when it stopped short (the cursor for the next run), else `undefined`.
+ */
+export async function fetchUntilPackageCap(
+  lines: readonly ListLine[],
+  fetchSlice: (
+    slice: readonly ListLine[],
+    onItem: (item: ChangeItem) => void,
+  ) => Promise<{ oversize: number; oversizeRefs: string[] }>,
+  parse: (item: ChangeItem) => ParsedRecord[],
+  feed: (item: ChangeItem) => void,
+  cap: number,
+): Promise<{ reached?: Pair; units: number; taken: number; oversize: number; oversizeRefs: string[] }> {
+  let units = 0;
+  let taken = 0;
+  let oversize = 0;
+  const oversizeRefs: string[] = [];
+  let last: ListLine | undefined;
+  for (let i = 0; i < lines.length; i += STOP_SHORT_SLICE) {
+    const slice = lines.slice(i, i + STOP_SHORT_SLICE);
+    const got = new Map<string, ChangeItem>();
+    const out = await fetchSlice(slice, (item) => got.set(lineKey(item.time, item.ref), item));
+    for (const line of slice) {
+      const item = got.get(lineKey(line.time, line.ref));
+      if (!item) {
+        // Over the size limit: skipped and on record (`skipped.json`), like any update.
+        last = line;
+        continue;
+      }
+      const u = packageUnitsOf(parse(item));
+      if (taken > 0 && units + u > cap) {
+        oversize += out.oversize;
+        for (const r of out.oversizeRefs) if (oversizeRefs.length < 200) oversizeRefs.push(r);
+        return { reached: last ? [last.time, last.ref] : undefined, units, taken, oversize, oversizeRefs };
+      }
+      units += u;
+      taken++;
+      last = line;
+      feed(item);
+    }
+    oversize += out.oversize;
+    for (const r of out.oversizeRefs) if (oversizeRefs.length < 200) oversizeRefs.push(r);
+  }
+  return { units, taken, oversize, oversizeRefs };
+}
 
 const isJsonPath = (url: string) => /\.json(\.gz)?$/.test(new URL(url).pathname);
 
@@ -345,6 +421,8 @@ export async function runLoad(
   let packageDropped = 0;
   let announceDropped = 0;
   let packageOver = false;
+  /** A change-list update that stopped at the package cap (its cursor is the last line it took). */
+  let stoppedShort = false;
   /** Alertable change rows kept so far (an update holds the rest past MAX_ALERTS_PER_RUN), and the quiet counts. */
   let alertable = 0;
   const quietTotals = { old: 0, firstLoad: 0, held: 0 };
@@ -368,7 +446,8 @@ export async function runLoad(
           continue;
         }
         packageCost += ROW_COST[r.table as keyof typeof ROW_COST] ?? 0;
-        if (packageCost > UPDATE_PACKAGE_WRITE_CAP) {
+        // A change-list update already took only the lines under the cap; never drop its package rows.
+        if (packageCost > UPDATE_PACKAGE_WRITE_CAP && shape !== 'changelist') {
           packageOver = true;
           let at = 0;
           for (const kept of rows) {
@@ -482,9 +561,39 @@ export async function runLoad(
           partial: reached !== undefined,
           ...(reached ? { reached } : {}),
         });
-        const out = await fetchItems(cfg, lines, { ...net, now }, (item) => docs.feed(item));
-        oversize = out.oversize;
-        oversizeRefs = out.oversizeRefs;
+        if (keepPackages) {
+          // Stop short at the package cap, at a whole line, instead of dropping package rows past it.
+          const out = await fetchUntilPackageCap(
+            lines,
+            (slice, onItem) => fetchItems(cfg, slice, { ...net, now }, onItem),
+            (item) => {
+              // A document that does not parse sends nothing; `docs.feed` counts the failure.
+              try {
+                const parsed = parser.parse(item);
+                return (Array.isArray(parsed) ? parsed : parsed.records) as ParsedRecord[];
+              } catch {
+                return [];
+              }
+            },
+            (item) => docs.feed(item),
+            UPDATE_PACKAGE_WRITE_CAP,
+          );
+          oversize = out.oversize;
+          oversizeRefs = out.oversizeRefs;
+          stoppedShort = out.reached !== undefined;
+          if (out.reached) reached = out.reached;
+          ctx.log('package units', {
+            units: out.units,
+            lines: out.taken,
+            cap: UPDATE_PACKAGE_WRITE_CAP,
+            stoppedShort,
+            ...(out.reached ? { reached: out.reached } : {}),
+          });
+        } else {
+          const out = await fetchItems(cfg, lines, { ...net, now }, (item) => docs.feed(item));
+          oversize = out.oversize;
+          oversizeRefs = out.oversizeRefs;
+        }
       } else if (shape === 'change-item') {
         const cfg = source.pull?.changelist;
         if (!cfg) throw new Error(`source ${source.id} has no changelist config`);
