@@ -1,7 +1,15 @@
 import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { beforeEach, describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { CADENCE_BY_CRON, CONTINUE_CRON, dueSources, plan } from '../src/planner';
+import {
+  CADENCE_BY_CRON,
+  CONTINUE_CRON,
+  dueSources,
+  FIRST_RUN_HEAVY_PER_TICK,
+  HELD_REASON,
+  plan,
+  planSources,
+} from '../src/planner';
 import { E, fakeJobs, HOUR, NOW, reset, seedCursor, seedRun } from './helpers';
 
 const CRON = '0 */3 * * *';
@@ -75,8 +83,8 @@ describe('dueSources', () => {
     const due = await dueSources(E, CONTINUE_CRON, NOW);
     expect(due.map((d) => d.source.id)).toEqual(['openssf-malicious-packages']);
     expect(due[0]?.from).toEqual({ kind: 'commit', value: mid });
-    // A deferred run before any progress is 'skipped': it still goes on next hour from the saved cursor.
-    await seedRun('r2', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.5 * HOUR), 'skipped');
+    // A deferred run before any progress is 'deferred': it still goes on next hour from the saved cursor.
+    await seedRun('r2', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.5 * HOUR), 'deferred');
     expect(await cont()).toEqual(['openssf-malicious-packages']);
     await seedRun('r3', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.2 * HOUR), 'running');
     expect(await cont()).toEqual([]);
@@ -86,6 +94,30 @@ describe('dueSources', () => {
     await seedRun('r5', 'osv', new Date(NOW.getTime() - 1 * HOUR), 'ok');
     await seedCursor('osv', { kind: 'timestamp', value: '{"x":1}' });
     expect(await cont()).toEqual([]);
+  });
+
+  // protects=the 18 Dec 2026 staging case: vcdb (daily git) last succeeded 15 Dec and failed 16 and 17 Dec. The
+  // planner looked for successes only within twice the longest cadence on the tick (2 days on the daily cron), so
+  // vcdb read as never run, joined the first-run heavy cap behind cpe-dictionary and trickest-cve, and was dropped
+  // without a run row; fails_when=a source with an old success is treated as a first run (capped, or dropped);
+  // no_claim=why the 16 and 17 Dec runs failed (a GitHub stop: packages/patterns tests).
+  it('a daily git source whose last success is older than the window is due, not a capped first run', async () => {
+    const DAILY = '45 14 * * *';
+    const DAY = 24 * HOUR;
+    await seedRun('v1', 'vcdb', new Date(NOW.getTime() - 3 * DAY), 'unchanged');
+    await seedRun('v2', 'vcdb', new Date(NOW.getTime() - 2 * DAY), 'failed');
+    await seedRun('v3', 'vcdb', new Date(NOW.getTime() - 1 * DAY), 'failed');
+    await seedCursor('vcdb', { kind: 'commit', value: 'c'.repeat(40) });
+    const { due, held } = await planSources(E, DAILY, NOW);
+    expect(due.map((d) => d.source.id)).toContain('vcdb');
+    expect(due.find((d) => d.source.id === 'vcdb')?.from).toEqual({ kind: 'commit', value: 'c'.repeat(40) });
+    expect(held.map((s) => s.id)).not.toContain('vcdb');
+    // The never-run heavy daily sources (cpe-dictionary, jvn, trickest-cve) still share the cap among themselves.
+    const firstRuns = ['cpe-dictionary', 'jvn', 'trickest-cve'];
+    expect(due.filter((d) => firstRuns.includes(d.source.id))).toHaveLength(FIRST_RUN_HEAVY_PER_TICK);
+    expect(held.map((s) => s.id).sort()).toEqual(
+      firstRuns.filter((id) => !due.some((d) => d.source.id === id)).sort(),
+    );
   });
 
   it('the nightly cron has no sources', async () => {
@@ -109,6 +141,43 @@ describe('plan', () => {
     }
     expect(new Set(sent.map((m) => m.runId)).size).toBe(sent.length);
     expect(notify).toHaveLength(1);
+  });
+
+  // protects=a due source the planner holds back is never silent: before this, a heavy source past the per-tick cap
+  // got no run row, so /v1/sources showed its old status and success as if nothing had been tried;
+  // fails_when=a held source gets no `deferred` run, a started one gets one, or the held one is not first next tick.
+  it('records a deferred run for each due source held back by the first-run heavy cap', async () => {
+    const DAILY = '45 14 * * *';
+    const { sent, queue } = fakeJobs();
+    let n = 0;
+    const env = { ...E, JOBS: queue, NOTIFY: { send: async () => {} } } as never;
+    await plan({ cron: DAILY, scheduledTime: NOW.getTime() } as ScheduledController, env, {
+      newId: () => `id${n++}`,
+    });
+    const started = new Set(sent.map((m) => m.sourceId));
+    const rows = (
+      await E.DB_CONTROL.prepare(
+        'SELECT source_id, status, started_at, finished_at, error FROM runs ORDER BY source_id',
+      ).all<{ source_id: string; status: string; started_at: string; finished_at: string; error: string }>()
+    ).results;
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(started.has(r.source_id)).toBe(false);
+      expect(r).toMatchObject({
+        status: 'deferred',
+        started_at: NOW.toISOString(),
+        finished_at: NOW.toISOString(),
+        error: HELD_REASON,
+      });
+    }
+    const { held } = await planSources(E, DAILY, NOW);
+    expect(rows.map((r) => r.source_id)).toEqual(held.map((s) => s.id).sort());
+
+    // The next day the started ones have run (and failed); the held ones go first.
+    const next = new Date(NOW.getTime() + 24 * HOUR);
+    for (const id of started) await seedRun(`s-${id}`, id, new Date(NOW.getTime() + 60_000), 'failed');
+    const again = (await dueSources(E, DAILY, next)).map((d) => d.source.id);
+    for (const r of rows) expect(again).toContain(r.source_id);
   });
 
   it('notifies only on the 3-hourly cron', async () => {

@@ -89,6 +89,20 @@ describe('sourceHealth', () => {
     expect(sourceHealth(src(), { ...none, lastSuccess: ago(5), lastRun: ok }, NOW).state).toBe('live');
     expect(sourceHealth(src(), none, NOW)).toMatchObject({ state: 'behind', lagMs: null });
   });
+
+  // protects=18 Dec 2026: vcdb went stale with nothing saying why; fails_when=a behind source whose latest run was
+  // deferred does not say so, or a deferred run reads as failing.
+  it('a behind source whose latest run was deferred says so, and is not failing', () => {
+    const deferred = {
+      status: 'deferred',
+      error: 'github-deferred: the GitHub hourly cap is reached',
+      startedAt: ago(1),
+    };
+    const h = sourceHealth(src(), { ...none, lastSuccess: ago(7), lastRun: deferred }, NOW);
+    expect(h.state).toBe('behind');
+    expect(h.reason).toContain('latest run deferred: github-deferred');
+    expect(sourceHealth(src(), { ...none, lastRun: deferred }, NOW).reason).toContain('latest run deferred');
+  });
 });
 
 describe('healthInputs and healthForAll', () => {
