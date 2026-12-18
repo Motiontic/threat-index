@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
 import { inboxChunkKey, type LoadMessage } from '@ti/core/inbox';
+import { deriveFixCommitsFor } from '@ti/db/fix-commits';
 import { databasesFromEnv } from '@ti/db/write';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consume, type Env } from '../src/consume';
-import { deriveFixCommitsFor } from '../src/fix-commits';
 
 /** SPEC fix-commits, acceptance criteria 6–8: the migration, the inbox boundary and the loader's derive. */
 

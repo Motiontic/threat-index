@@ -32,8 +32,12 @@ scope.
 | `ref_other` | any other reference type that is a commit link     | `INTRODUCED` links are skipped       |
 | `pr`        | a GitHub pull request or GitLab merge request link |                                      |
 
-Each record's links are kept in `fix_refs` (one row per record, repo and ref). The loader derives
-`fix_commits` (one row per vulnerability, repo and ref) from every record that names the same commit.
+Each record's links are kept in `fix_refs` (one row per record, repo and ref). `fix_commits` (one row per
+vulnerability, repo and ref) is derived from every record that names the same commit, by `writeRows`
+(`packages/db/src/write.ts`) whenever it writes `fix_refs`: the loader's inbox chunks and the collector's in-Worker
+steps alike. Until 19 Dec 2026 only the loader derived, so rows from Worker sources (github-repo-advisories and
+the incremental osv, github-advisory-db, cve-list and nvd runs) were missing or stale; `scripts/fix-commits-derive.mjs`
+derives them again (dry run by default, `--apply` to write; the same derive, run through `wrangler --remote`).
 Repos are normalised to one spelling (`https://host/owner/repo`, lower case on github.com, gitlab.com and
 bitbucket.org), so the same commit named by two sources joins.
 
