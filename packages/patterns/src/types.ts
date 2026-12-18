@@ -5,7 +5,7 @@ import type { CredentialName, Cursor, Receipt } from '@ti/core/types';
 import type { PatternName, SourceConfig } from '@ti/sources/registry';
 
 /**
- * Every source fits one of seven pull patterns. Each one first asks cheaply whether
+ * Every source fits one of eight pull patterns. Each one first asks cheaply whether
  * anything changed, then fetches only the new part. Max 40 items per call (10 ms CPU, 50 subrequests).
  *
  * A parser's input is one `RawItem.body`. A pattern that fetches a whole document returns, per item, that

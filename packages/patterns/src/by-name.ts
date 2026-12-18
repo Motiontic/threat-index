@@ -5,6 +5,7 @@ import * as fingerprint from './fingerprint';
 import * as git from './git';
 import * as heavy from './heavy';
 import * as page from './page';
+import * as repoAdvisories from './repo-advisories';
 import * as since from './since';
 import type { PatternContext, PatternResult } from './types';
 
@@ -21,6 +22,7 @@ const MODULES: Record<PatternName, PatternModule> = {
   heavy,
   page,
   since,
+  'repo-advisories': repoAdvisories,
 };
 
 /** The module (`{ check, fetch }`) behind a source's pattern name. */

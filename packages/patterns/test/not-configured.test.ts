@@ -13,6 +13,7 @@ const FIRST: Record<PatternName, string> = {
   feed: 'cisa-advisories',
   page: 'cert-in',
   heavy: 'cwe',
+  'repo-advisories': 'github-repo-advisories',
 };
 
 describe('a source without a pull block', () => {

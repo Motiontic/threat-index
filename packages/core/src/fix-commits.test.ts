@@ -48,6 +48,29 @@ describe('deriveFixCommits confidence (AC4)', () => {
     ).toEqual({ [sha('a')]: 'high' });
   });
 
+  it('one GHSA carried by several sources is one record: a single maintainer text never makes high', () => {
+    // protects=#99 review: a repository advisory and its reviewed copy in github-advisory-db (and OSV's mirror) are
+    // one text; fails_when=the copies count as two independent records and lift the commit to high (silver).
+    const id = 'GHSA-xxvq-65p5-xcrf';
+    const copies = [
+      ref({ source_id: id, kind: 'ref_web', ref: sha('a') }),
+      ref({ source: 'github-repo-advisories', source_id: id, kind: 'ref_web', ref: sha('a') }),
+      ref({ source: 'osv', source_id: id.toLowerCase(), kind: 'ref_web', ref: sha('a') }),
+      ref({ kind: 'ref_web', ref: sha('b') }),
+      ref({ kind: 'ref_web', ref: sha('c') }),
+      ref({ kind: 'ref_web', ref: sha('d') }),
+    ];
+    expect(conf(copies)[sha('a')]).toBe('low');
+    const g = deriveFixCommits(V, copies, [], NOW).upserts.find((u) => u.ref === sha('a'));
+    expect(g?.grade).toBeNull();
+    // A second, different record still makes it high.
+    expect(
+      conf([...copies, ref({ source: 'osv', source_id: 'PYSEC-1', kind: 'ref_web', ref: sha('a') })])[
+        sha('a')
+      ],
+    ).toBe('high');
+  });
+
   it('one record is one source, whatever its reference types', () => {
     // The parser keeps one row per (record, repo, sha), so FIX + WEB in one record arrives as one ref_fix row.
     expect(conf([ref({ kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'medium' });

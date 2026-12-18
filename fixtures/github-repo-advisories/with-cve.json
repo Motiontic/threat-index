@@ -1,0 +1,69 @@
+[
+ {
+  "ghsa_id": "GHSA-4vq3-cjpp-v7fg",
+  "cve_id": "CVE-2026-103034",
+  "url": "https://api.github.com/repos/superradcompany/microsandbox/security-advisories/GHSA-4vq3-cjpp-v7fg",
+  "html_url": "https://github.com/superradcompany/microsandbox/security/advisories/GHSA-4vq3-cjpp-v7fg",
+  "summary": "Guest-controlled symlinks in msb copy allow arbitrary file write on the host",
+  "description": "### Summary\n`msb copy` from a sandbox to the host recreated symlinks reported by the guest without validating their targets, and wrote file contents through symlinks that already existed at the destination. Code running inside a sandbox could arrange its filesystem so that copying a directory out of the sandbox wrote attacker-controlled content to a host path outside the copy destination, with the permissions of the user running `msb copy`.\n\n### Impact\nAn attacker who can execute code inside a sandbox can overwrite arbitrary files on the host that the invoking user can write to, once that user or an automated job copies data out of the sandbox. Targets such as shell startup files, SSH `authorized_keys`, or git hooks can turn the file write into code execution on the host. If `msb copy` runs under a privileged account, the impact extends to whatever that account can write.\n\nNo special sandbox configuration is required. In the reported scenario the write happens when a guest-controlled directory is copied to the same host destination more than once.\n\n### Affected configurations\nThe issue affects versions 0.5.3 through 0.6.6 when `msb copy` is used to copy files from a sandbox that ran untrusted code to the host.\n\nThis covers the `msb` CLI however it was installed, including the standalone installer, the `microsandbox-cli` crate, and the npm and pip packages, which ship the CLI.\n\n### Details\nDuring copy-out, the symlink target string returned by the guest was passed directly to the host `symlink` call, with no check for absolute paths or `..` components. Only the location of the link was confined to the destination. File contents were then written with a create-and-truncate open that follows symlinks, so a later copy of a regular file with the same name was written to the link's target instead.\n\n### Patches\nFixed in 0.6.7. Copy-out now pins the destination root, re-anchors absolute guest symlink targets inside the copy tree, rejects targets that would leave it, and no longer follows symlinks beneath the destination when writing files.\n\n### Workarounds\nBefore upgrading, avoid running `msb copy` out of sandboxes that ran untrusted code. If you must, copy into a new empty directory each time and check the result for symlinks before using it.\n\n\n## Remediation\n\nUpgrade the affected packages to 0.6.7 or later.\n",
+  "severity": "high",
+  "identifiers": [
+   {
+    "value": "GHSA-4vq3-cjpp-v7fg",
+    "type": "GHSA"
+   },
+   {
+    "value": "CVE-2026-103034",
+    "type": "CVE"
+   }
+  ],
+  "state": "published",
+  "created_at": null,
+  "updated_at": "2026-11-14T03:44:48Z",
+  "published_at": "2026-09-09T04:25:54Z",
+  "closed_at": null,
+  "withdrawn_at": null,
+  "vulnerabilities": [
+   {
+    "package": {
+     "ecosystem": "rust",
+     "name": "microsandbox-cli"
+    },
+    "vulnerable_version_range": ">= 0.5.3, < 0.6.7",
+    "patched_versions": "0.6.7",
+    "vulnerable_functions": []
+   },
+   {
+    "package": {
+     "ecosystem": "npm",
+     "name": "microsandbox"
+    },
+    "vulnerable_version_range": ">= 0.5.3, < 0.6.7",
+    "patched_versions": "0.6.7",
+    "vulnerable_functions": []
+   },
+   {
+    "package": {
+     "ecosystem": "pip",
+     "name": "microsandbox"
+    },
+    "vulnerable_version_range": ">= 0.5.3, < 0.6.7",
+    "patched_versions": "0.6.7",
+    "vulnerable_functions": []
+   }
+  ],
+  "cvss_severities": {
+   "cvss_v3": {
+    "vector_string": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:C/C:N/I:H/A:N",
+    "score": 7.1
+   },
+   "cvss_v4": {
+    "vector_string": null,
+    "score": null
+   }
+  },
+  "cwe_ids": [
+   "CWE-59"
+  ]
+ }
+]

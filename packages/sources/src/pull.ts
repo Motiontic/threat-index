@@ -68,6 +68,12 @@ export interface PullConfig {
   };
   /** A `{version}` in `url` is replaced by the version the `version` block reads (`[A-Za-z0-9._-]` only). */
   heavy?: { url: string; version?: { url: string; pattern: string; bytes?: number } };
+  /**
+   * GitHub only: the published repository security advisories of each repo in `repos` ('owner/name'), read from
+   * `GET /repos/{repo}/security-advisories` with the token, through the GitHub guard. `since` (an ISO date) drops
+   * advisories published before it.
+   */
+  repoAdvisories?: { repos: string[]; since?: string };
   /** For `heavy: true` sources. Default 'big-file'. */
   jobKind?: JobRequest['kind'];
 }

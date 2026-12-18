@@ -6,10 +6,10 @@ describe('one file per source', () => {
   const dir = new URL('../packages/sources/src/sources/', import.meta.url);
   const files = readdirSync(dir).filter((f) => f.endsWith('.ts'));
 
-  it('has 55 files with 55 unique ids', () => {
-    expect(files).toHaveLength(55);
-    expect(SOURCES).toHaveLength(55);
-    expect(new Set(SOURCES.map((s) => s.id)).size).toBe(55);
+  it('has 56 files with 56 unique ids', () => {
+    expect(files).toHaveLength(56);
+    expect(SOURCES).toHaveLength(56);
+    expect(new Set(SOURCES.map((s) => s.id)).size).toBe(56);
   });
 
   it("names each file after the id it exports, and registry.ts includes every file's source", async () => {
