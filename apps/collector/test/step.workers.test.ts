@@ -474,7 +474,7 @@ describe('runStep', () => {
   // stays where the last committed step left it, so the next run resumes there; nothing more is queued;
   // fails_when=the run is marked failed, the message is retried, the cursor moves or is lost, or a continuation
   // is sent; no_claim=which requests the guard refuses (packages/core and packages/patterns tests).
-  it('a github-deferred refusal ends the run (ok after progress, skipped before) and keeps the saved cursor', async () => {
+  it('a github-deferred refusal ends the run (ok after progress, deferred before) and keeps the saved cursor', async () => {
     const jobs = fakeJobs();
     const env = { ...E, JOBS: jobs.queue };
     const c1 = cursor('t1-mid');
@@ -504,7 +504,8 @@ describe('runStep', () => {
     expect(String(run?.error)).toMatch(/share for the hour.*continues on the next run from the saved cursor/);
     expect(await getCursor('cisa-kev')).toMatchObject({ value: 't1-mid' });
 
-    // Refused on the first step: nothing synced, so the run is skipped, not ok and not failed.
+    // Refused on the first step: nothing synced, so the run is deferred (a visible record that it was paced), not
+    // skipped, ok or failed.
     const second = msgBody('cve-list');
     const none = mkDeps({
       patternFor: () => ({
@@ -514,8 +515,12 @@ describe('runStep', () => {
         fetch: async () => result(),
       }),
     });
-    expect(await runStep(second, 1, E, none)).toEqual({ ack: true, status: 'skipped' });
-    expect((await getRun(second.runId))?.status).toBe('skipped');
+    expect(await runStep(second, 1, E, none)).toEqual({ ack: true, status: 'deferred' });
+    const run2 = await getRun(second.runId);
+    expect(run2?.status).toBe('deferred');
+    expect(String(run2?.error)).toMatch(
+      /^github-deferred: .*continues on the next run from the saved cursor/,
+    );
   });
 
   it('pattern errors follow `retryable`: cancelled retries, http is permanent', async () => {

@@ -1,57 +1,45 @@
-# SPEC: every fix_refs write derives fix_commits
+# SPEC: vcdb never planned on 18 Dec (planner window and first-run cap), deferred runs leave a record
 
-Dispatch task_866585603c5c. Found on staging on 19 Dec 2026: the collector's in-Worker step
-(`apps/collector/src/step.ts`, step 13) writes the linker's rows, `fix_refs` included, with `writeRows` and never
-derives `fix_commits`. Only the loader's chunk path (`apps/loader/src/consume.ts`) did. So `fix_refs` from sources
-that run in the Worker never become fix commits, or leave a stale grade: github-repo-advisories had 872 of 1,078
-`fix_refs` rows with no `fix_commits` row, and the incremental osv, github-advisory-db, cve-list and nvd runs are
-affected the same way.
+Dispatch task_acdde6800e2d. On MTI staging, vcdb (git, daily, licence `ask`) last succeeded on 15 Dec (`unchanged`,
+14:46). It failed on 16 and 17 Dec with `PatternError: github-budget: GitHub request refused (hourly cap reached or
+stop active)`. On 18 Dec it got no run row at all in `ti_control_staging.runs`, while trickest-cve (also daily git)
+ran `ok` at 14:45.
 
-## Fix at the root
+## Root cause
 
-- `writeRows` (`packages/db/src/write.ts`) is the one function every data write goes through. When its rows hold
-  `fix_refs`, it reads the vuln keys they touch before the write (`fixKeysTouched`) and derives `fix_commits` for
-  them after it (`deriveFixCommitsFor`). Both move from `apps/loader/src/fix-commits.ts` to
-  `packages/db/src/fix-commits.ts` unchanged: same guards (`own_record`, `reachable` never written by a derive),
-  same grading (`deriveFixCommits` in `@ti/core`), same race handling (re-read rounds), idempotent.
-- The derive writes at steady priority through the plain writer (`packages/db/src/write-rows.ts`,
-  `writeRowsOnly`), so it is metered in the D1 budget like any write, as the loader's derive was.
-- A deferred first-load write derives nothing (its rows were not written). A derive failure throws after the
-  `fix_refs` rows are written; the caller retries (loader: the chunk; collector: the step), and the retry derives
-  again.
-- The loader stops calling the derive itself and logs `result.fixes`. The collector step logs
-  `fix commits derived` with the summed counts.
-- Only `write.ts` and `fix-commits.ts` may use the plain writer, and no module writes `fix_refs` with its own SQL;
-  a unit test checks both, so a later write path cannot skip the derive.
+`dueSources` (`apps/collector/src/planner.ts`) read successes only within a window of twice the longest cadence on
+the tick (`since = at - 2 * max(CADENCE_MS)`), which is 2 days on the daily cron (`45 14 * * *`). On 18 Dec at 14:45
+vcdb's success (15 Dec 14:46) was 2 days and a minute old, so `last` was empty and vcdb read as a source that had
+never succeeded. Git sources count as heavy (`isHeavySource`), so it joined `firstRunHeavy`, which is capped at
+`FIRST_RUN_HEAVY_PER_TICK` (2), least recently attempted first. Its rivals were cpe-dictionary (never succeeded, last
+attempt 17 Dec 14:45:35.1) and trickest-cve (same history as vcdb: success 15 Dec, failed 16 and 17 Dec; last attempt
+17 Dec 14:45:35.8). vcdb's last attempt was 17 Dec 14:46:15, latest of the three, so it was the one dropped. A capped
+source got no message and no run row.
 
-## Backfill
+PR #95 reaching staging the same morning did not cause it: its changes (per-source shares, `github-deferred`) do
+not touch the planner. The 16 and 17 Dec failures were the old all-host GitHub stop (one `github_stop` row after a
+429, until midnight; `github_budget` shows 0 requests in hour 14 on both days); #95's per-host stops and deferrals
+replace that message.
 
-`scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]`, from a laptop with wrangler
-logged in. It runs the same derive (bundled with esbuild) against the remote D1 through `wrangler d1 execute
---remote` (`packages/db/src/fix-commits-backfill.ts`: a D1 adapter that inlines bound values as SQL literals).
+## Fix
 
-- Dry run by default: lists every vuln key with `fix_refs` (or only those with a row of `--source`), plans each with
-  `planFixCommitsFor` (the derive's own read-and-plan step), and prints per source the keys whose `fix_commits`
-  would change and the upserts and deletes, plus a rough "fix_refs rows with no fix_commits row" count.
-- `--apply` derives the planned keys, 100 per call, then plans them again (expect 0) and prints the counts after.
-- Writes are metered in `ti_control.budget` (steady). Idempotent: a second run plans nothing; a run that dies part
-  way is run again.
-- `--exclude-source` leaves out every key that has a row of that source (a derive reads all of a key's rows).
-- Per source it reports the `fix_refs` rows that get a `fix_commits` row, new rows, and gold and silver gained.
-- Run `--apply` from `main` after merge, never from the PR branch. The first staging apply leaves out
-  github-repo-advisories (its extraction is being tightened in a separate PR).
-- Production only with the owner's approval.
+1. The planner reads each source's last success over all time, not the window. Only a source that has never
+   succeeded is a first run, so only those share the heavy cap. A source that fails any number of days in a row
+   stays due on each cadence tick.
+2. A due source the planner holds back (the heavy first-run cap) gets a run row: status `deferred`, the tick's time,
+   and an error that says why (`HELD_REASON`). `planSources` returns `{ due, held }`; `dueSources` stays.
+3. New run status `deferred` (`RUN_STATUSES`): the run did no work, and the source goes on later from its saved
+   cursor. The step-0 GitHub deferral (the hour's cap or the source's share) now ends `deferred` instead of
+   `skipped`, so `/v1/sources` `lastRunStatus` tells a paced source from one with nothing to do. After progress it
+   stays `ok`, as before.
+4. Source health: a `behind` source whose latest run is `deferred` says so in its reason (/ops).
 
-## Tests
+## Could the old failures come back?
 
-The two Workers test files fail on main's code (Witness MTI-20 attempt 1: 6 failed tests); their deferred and
-no-`fix_refs` cases pass there too, as they should.
+A 429 or rate-limit 403 still stops a host and fails the run that hits it (that is a real refusal). Since #95 the
+stop is per host and pacing refusals defer instead of failing. With this fix a failed or deferred day no longer
+makes a source look never run, so the next cadence tick starts it.
 
-- `packages/db/test/write-fix-commits.workers.test.ts`: `writeRows` of `fix_refs` leaves the derived row; grades
-  across sources; a delete removes it; idempotent; derived writes are metered; a deferred first-load and rows with no
-  `fix_refs` derive nothing.
-- `apps/collector/test/step-fix-commits.workers.test.ts`: `runStep` with the real writer
-  (`defaultDeps(env).writeRows`) leaves `fix_commits`.
-- The loader path keeps its tests (`apps/loader/test/fix-commits.workers.test.ts`, now importing the moved module).
-- `scripts/fix-refs-write-paths.test.ts`: the plain writer and raw `fix_refs` SQL stay out of every other module.
-- `packages/db/src/fix-commits-backfill.test.ts`: literal inlining, the adapter, per-source counts.
+## Out of scope
+
+No migration (`runs.status` is free text). No change to the GitHub guard.

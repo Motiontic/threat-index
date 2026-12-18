@@ -1,6 +1,11 @@
 import type { Cursor } from './types';
 
-export const RUN_STATUSES = ['running', 'unchanged', 'ok', 'heavy', 'skipped', 'failed'] as const;
+/**
+ * `deferred`: paced, not broken. The run did no work this time and the source goes on later from its saved cursor:
+ * the GitHub guard refused its first request for pacing (the hour's cap or the source's share), or the planner held
+ * it back (FIRST_RUN_HEAVY_PER_TICK). Its error says which.
+ */
+export const RUN_STATUSES = ['running', 'unchanged', 'ok', 'heavy', 'skipped', 'deferred', 'failed'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 
 export const JOB_STATUSES = ['queued', 'starting', 'running', 'complete', 'failed', 'timed_out'] as const;

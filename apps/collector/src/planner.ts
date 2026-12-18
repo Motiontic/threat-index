@@ -90,6 +90,25 @@ export async function dueSources(
   cron: string,
   at: Date,
 ): Promise<DueSource[]> {
+  return (await planSources(env, cron, at)).due;
+}
+
+export interface PlannedSources {
+  /** Start now. */
+  due: DueSource[];
+  /** Due, but held back this tick by FIRST_RUN_HEAVY_PER_TICK: plan() records a `deferred` run for each. */
+  held: SourceConfig[];
+}
+
+/** Why plan() did not start a held source: the error of its `deferred` run row. */
+export const HELD_REASON = `deferred: not started this tick; at most ${FIRST_RUN_HEAVY_PER_TICK} heavy sources without a success start per tick (E2B job slots); waits for the next tick`;
+
+/** dueSources, plus the due sources this tick holds back. */
+export async function planSources(
+  env: Pick<Env, 'DB_CONTROL' | 'SETTINGS'>,
+  cron: string,
+  at: Date,
+): Promise<PlannedSources> {
   const cadences = CADENCE_BY_CRON[cron] ?? [];
   const firstRunTick = cron === FIRST_RUN_CRON;
   const continueTick = cron === CONTINUE_CRON;
@@ -103,14 +122,14 @@ export async function dueSources(
         (firstRunTick && s.pull !== undefined) ||
         (continueTick && s.pattern === 'git')),
   );
-  if (candidates.length === 0) return [];
+  if (candidates.length === 0) return { due: [], held: [] };
 
   const overrides = await readSourceSettings(
     env.SETTINGS,
     candidates.map((s) => s.id),
   );
   const allowed = candidates.filter((s) => canIngest(s.licence, overrides.get(s.id)?.ingest));
-  if (allowed.length === 0) return [];
+  if (allowed.length === 0) return { due: [], held: [] };
 
   // A run older than twice the longest cadence here can't change an answer: it is overdue either way.
   const window = 2 * Math.max(...allowed.map((s) => CADENCE_MS[s.cadence]));
@@ -123,11 +142,13 @@ export async function dueSources(
       )
       .bind(since),
     db
+      // All time, not the window: a source whose last success fell out of the window is not a never-run source.
+      // On 18 Dec 2026 vcdb (daily, last success 15 Dec, failed 16 and 17 Dec) read as never run on the daily tick
+      // (window 2 days), so it joined the first-run heavy cap and was dropped with no run row.
       .prepare(
         `SELECT source_id, MAX(started_at) AS started_at FROM runs
-         WHERE started_at >= ?1 AND status IN ('ok', 'unchanged', 'heavy') GROUP BY source_id`,
-      )
-      .bind(since),
+         WHERE status IN ('ok', 'unchanged', 'heavy') GROUP BY source_id`,
+      ),
     db.prepare('SELECT source_id, kind, value, etag FROM cursors'),
   ]);
   const latest = new Map(((latestRes?.results ?? []) as LatestRun[]).map((r) => [r.source_id, r]));
@@ -174,17 +195,39 @@ export async function dueSources(
       .map((x) => x.id),
   );
   const capped = new Set(firstRunHeavy.map((x) => x.id));
-  return due.filter(({ source }) => !capped.has(source.id) || keep.has(source.id));
+  return {
+    due: due.filter(({ source }) => !capped.has(source.id) || keep.has(source.id)),
+    held: firstRunHeavy.filter((x) => !keep.has(x.id)),
+  };
 }
 
-/** Queues one step-0 job per due source, then tells ti-notify when the 3-hourly run has been queued. */
+/**
+ * Queues one step-0 job per due source, records a `deferred` run for each due source held back (so /v1/sources and
+ * /ops show why it did not run instead of a silently stale source), then tells ti-notify when the 3-hourly run has
+ * been queued.
+ */
 export async function plan(event: ScheduledController, env: Env, deps: { newId(): string }): Promise<void> {
-  const due = await dueSources(env, event.cron, new Date(event.scheduledTime));
+  const at = new Date(event.scheduledTime);
+  const { due, held } = await planSources(env, event.cron, at);
   const messages = due.map(({ source, from }) => ({
     body: { sourceId: source.id, runId: deps.newId(), step: 0, from } satisfies JobMessage,
   }));
   for (let i = 0; i < messages.length; i += 100) {
     await env.JOBS.sendBatch(messages.slice(i, i + 100));
+  }
+  if (held.length > 0) {
+    const iso = at.toISOString();
+    const db = env.DB_CONTROL;
+    await db.batch(
+      held.map((source) =>
+        db
+          .prepare(
+            `INSERT INTO runs (id, source_id, started_at, finished_at, status, error)
+             VALUES (?1, ?2, ?3, ?3, 'deferred', ?4)`,
+          )
+          .bind(deps.newId(), source.id, iso, HELD_REASON),
+      ),
+    );
   }
   if (event.cron === '0 */3 * * *') await env.NOTIFY.send({ kind: 'run-finished', at: Date.now() });
 }

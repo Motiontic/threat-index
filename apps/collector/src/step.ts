@@ -192,7 +192,9 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
     // Paced, not broken: this source's GitHub share for the hour (or the hour's cap) is used. Every earlier step's
     // cursor is committed, so the next run resumes exactly there. Only this step's reads are lost (at most 40 files).
     if (isGithubDeferred(err)) {
-      const status = msg.step > 0 ? 'ok' : 'skipped';
+      // After progress the run is `ok` (its steps synced); before any, `deferred`: a visible record that the source
+      // was paced, not a `skipped` that reads like a source with nothing to do.
+      const status = msg.step > 0 ? 'ok' : 'deferred';
       await finishRun(
         env,
         msg,
