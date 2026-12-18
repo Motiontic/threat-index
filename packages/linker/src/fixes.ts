@@ -11,7 +11,13 @@ import { isoDate, text, vulnId } from './clean';
  */
 
 /** Sources whose parsers fill `AdvisoryRecord.fixes`; only these records are read and written. */
-export const FIX_SOURCES: ReadonlySet<string> = new Set(['osv', 'github-advisory-db', 'cve-list', 'nvd']);
+export const FIX_SOURCES: ReadonlySet<string> = new Set([
+  'osv',
+  'github-advisory-db',
+  'github-repo-advisories',
+  'cve-list',
+  'nvd',
+]);
 
 export const FIX_REF_KEY = ['source', 'source_id', 'repo', 'ref'] as const;
 export const FIX_REF_COLUMNS = [

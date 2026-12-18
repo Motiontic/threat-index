@@ -792,3 +792,55 @@ it('(pkg) a batch with more rows than V8 takes as call arguments still links (Ub
   const out = await link(records, f.deps);
   expect(out.rows.filter((x) => x.table === 'affected').length).toBeGreaterThan(120_000);
 }, 60_000);
+
+describe('(repo-advisory) a repository advisory is a first-class entry keyed by its GHSA id', () => {
+  // protects=steps 2-4: a GHSA-only repository advisory reaches D1 with its fix rows, and joins the reviewed copy
+  // of the same GHSA; fails_when=the source leaves HOT_ADVISORY_SOURCES or FIX_SOURCES.
+  const SHA = 'f'.repeat(40);
+  const repoAdv = (over: Partial<AdvisoryRecord> = {}): AdvisoryRecord =>
+    advisory(GHSA, {
+      source: 'github-repo-advisories',
+      published: '2026-11-20T00:00:00.000Z',
+      fixes: [{ repo: 'https://github.com/own/tool', sha: SHA, kind: 'ref_web' }],
+      cveCount: 0,
+      ...over,
+    });
+
+  it('a 2026 GHSA-only repository advisory: entry, advisory and fix_refs rows', async () => {
+    const f = makeFake();
+    const out = await link(
+      [vuln(GHSA, { source: 'github-repo-advisories', published: '2026-11-20T00:00:00.000Z' }), repoAdv()],
+      f.deps,
+    );
+    expect(out.rows.find((r) => r.table === 'vulns')?.row).toMatchObject({ key: GHSA, kind: 'ghsa', hot: 1 });
+    expect(out.rows.find((r) => r.table === 'advisories')?.row).toMatchObject({
+      source: 'github-repo-advisories',
+      source_id: GHSA,
+      vuln_key: GHSA,
+    });
+    expect(out.rows.find((r) => r.table === ('fix_refs' as string))?.row).toMatchObject({
+      source: 'github-repo-advisories',
+      source_id: GHSA,
+      repo: 'https://github.com/own/tool',
+      ref: SHA,
+      vuln_key: GHSA,
+      kind: 'ref_web',
+      cves: 0,
+    });
+  });
+
+  it('the same GHSA from both GitHub sources is one entry with two advisory rows', async () => {
+    const f = makeFake();
+    const out = await link(
+      [
+        vuln(GHSA, { source: 'github-repo-advisories', published: '2026-11-20T00:00:00.000Z' }),
+        repoAdv(),
+        advisory(GHSA, { published: '2026-11-21T00:00:00.000Z' }),
+      ],
+      f.deps,
+    );
+    expect(out.rows.filter((r) => r.table === 'vulns')).toHaveLength(1);
+    const advs = out.rows.filter((r) => r.table === 'advisories').map((r) => r.row.source);
+    expect(advs.sort()).toEqual(['github-advisory-db', 'github-repo-advisories']);
+  });
+});

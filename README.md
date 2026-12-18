@@ -1,6 +1,6 @@
 # MTI (Motiontic Threat Index)
 
-MTI, the Motiontic Threat Index, is an open-source system that keeps **one record of every public vulnerability, exploit, breach and AI incident**. It pulls 55 public sources, checks them for changes every 3 hours, and traces every fact back to the exact record it came from.
+MTI, the Motiontic Threat Index, is an open-source system that keeps **one record of every public vulnerability, exploit, breach and AI incident**. It pulls 56 public sources, checks them for changes every 3 hours, and traces every fact back to the exact record it came from.
 
 It runs on **Cloudflare's free plan** (Workers, D1, R2, Queues, KV). Heavy jobs, such as big files, the first load and deep history, run in **E2B sandboxes**. Accounts use **Clerk** (single-user, no organisations), and alert emails go through **Resend**.
 
@@ -29,7 +29,7 @@ changes ─► notify ─► Resend (alerts)
 web (React Router SSR) ─► api (Hono, Clerk auth) ─► D1 + R2
 ```
 
-- Every source fits one of seven pull patterns: `git`, `changelist`, `since`, `fingerprint`, `feed`, `page` and `heavy`.
+- Every source fits one of eight pull patterns: `git`, `changelist`, `since`, `fingerprint`, `feed`, `page`, `heavy` and `repo-advisories`.
 - D1 holds only the **hot set**: CVEs from 2024 on, plus anything exploited, with a public exploit or with EPSS ≥ 0.1. The full history lives as Parquet files in R2.
 
 ## Repository layout
@@ -42,8 +42,8 @@ web (React Router SSR) ─► api (Hono, Clerk auth) ─► D1 + R2
 | `apps/api`          | Hono JSON API, Clerk auth, webhooks, internal job callbacks     |
 | `apps/web`          | React Router v7 server-rendered web app                         |
 | `packages/core`     | Types, ID normalisation, licence gates, budget meter            |
-| `packages/sources`  | The 55-source registry                                          |
-| `packages/patterns` | The seven pull patterns                                         |
+| `packages/sources`  | The 56-source registry                                          |
+| `packages/patterns` | The eight pull patterns                                         |
 | `packages/parsers`  | One parser per data format                                      |
 | `packages/linker`   | Alias graph, hot-set rule, change log, company matching         |
 | `packages/db`       | SQL migrations for the six D1 databases                         |

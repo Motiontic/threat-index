@@ -1,42 +1,50 @@
-# SPEC: every GitHub reviewed advisory of 2024 onward reaches D1, without inventing CVE state
+# SPEC: repository advisories from agent-tool repos, with their fix commits
 
-Dispatch task_47e1a62812e5, step 1. Base `main` `74e7f6b`. Numbers: `docs/evidence/ghsa-2024-gap-2026-12-18.md`.
+Steps 2 to 5 of dispatch task_47e1a62812e5. Builds on PR #98 (step 1). Owner's scope: advisories published 2024 or
+later.
 
-Owner's scope (18 Dec): advisories published before 2024 are not needed.
+## Goal
 
-## Problem
-
-GitHub holds 20,753 reviewed advisories published from 2024 to 2026. Staging holds 19,674 of them, so 1,079 (5.2%)
-are missing:
-
-- 884 are withdrawn and name no CVE. The parser writes no vuln record for them, so their entry has no date.
-- 195 name a CVE that no record in MTI shows: 151 cold pre-2024 CVEs, 39 reserved ids never published and 5 rejected
-  ids.
+The agentic bench has 120 bugs known only as a GitHub repository security advisory, and most of them are not in the
+reviewed advisory database. MTI should hold them as GHSA-keyed entries, with the fix commit the bench expects where
+the advisory names it.
 
 ## Behaviour
 
-1. The GHSA parser profile writes a vuln record for a withdrawn advisory with no CVE (`withdrawnEntries`). Its id
-   then resolves to an entry that lists the advisory as `withdrawn`. Other OSV profiles are unchanged.
-2. A `github-advisory-db` advisory published 2024-01-01 or later makes its entry hot (`HOT_ADVISORY_SOURCES`,
-   `isHot({ advisoryPublished })`), within these limits:
-   - a GHSA-keyed entry: always, withdrawn or not;
-   - a CVE-keyed entry: only when a record of the CVE is in view (a vuln record in the batch, or its cold summary),
-     and never when CVE List rejected it;
-   - a withdrawn GHSA never makes a CVE hot;
-   - the advisory's date never becomes the entry's `published`;
-   - it is a first insert: no `before`, no alert rows.
-3. **Backfill:** a manual `first-load` of `github-advisory-db` at the current head, after deploy (runbook in the
-   evidence §5). It writes about 1,770 rows and uses none of the GitHub API budget.
+1. **GHSA-only entries (step 2).** A GHSA-only advisory is an entry keyed by its GHSA id. When a CVE appears later,
+   it merges into the CVE entry, and the GHSA id stays as an alias. `/v1/entries/<GHSA>` and search find it either
+   way. This already holds on `main`; it is checked, not changed.
+2. **New source `github-repo-advisories` (step 3).**
+   - Reads the published repository advisories of a watchlist of agent-tool repos: the bench's `repo_list`, which
+     includes ARI-42.
+   - Uses the GitHub REST API through the guard with the token, never HTML.
+   - Each repo is read oldest update first with GitHub's `after` cursor. Every new or updated advisory is handed on
+     exactly once, ten repos a step.
+   - A repo that answers 404, 410 or 451 is skipped. Advisories published before 2024 are not handed on.
+   - Licence `ask`, like the other GitHub sources beyond the advisory database.
+3. **Entries.**
+   - An advisory with no CVE becomes a `ghsa` vuln record.
+   - Every advisory becomes an advisory row (source `github-repo-advisories`, not reviewed), and it makes its entry hot
+     by its own 2024+ date, as reviewed advisories do after PR #98.
+4. **Fix commits (step 4).**
+   - From the description: a full commit URL of any repo (`ref_web`), a PR or MR URL (`pr`), and own-repo `#N` or
+     `owner/repo#N` refs.
+   - An own-repo ref is read once with `GET /pulls/{n}` and kept only if it was merged. It then gives its merge commit
+     (`ref_other`) and the PR.
+   - No PR is read for an advisory that already names a full commit of its own repo. At most 3 PR reads per advisory
+     and 10 per step.
+   - Rows are graded by the existing `own_record` (one CVE at most) and reachability (`fix-reach`) rules.
+     `github-repo-advisories` joins `FIX_SOURCES`.
+5. **Unreviewed advisories (step 5).** Measured and not loaded; see the evidence file.
 
-## Acceptance
+## Out of scope
 
-- Run over every reviewed file against staging's rows, the real parser and linker put 20,558 of the 20,753
-  2024-2026 advisories in D1 (`scripts/measure-ghsa-gap.test.ts`). Each of the 195 left out is accounted for: 151
-  pre-2024 CVEs, 39 never-published ids, 5 rejected. On `main` the same run reproduces staging's 19,674.
-- Advisories published before 2024 do not change.
-- Unit tests (`(hot-advisory)` in `link.test.ts`): a GHSA naming a CVE no record shows stays cold; a cold summary
-  keeps the CVE's own date; a CVE record in the batch keeps its date; a rejected CVE (in the batch, in the cold
-  summary, or in D1) stays rejected and undated; a withdrawn GHSA does not heat a cold CVE; a withdrawn GHSA-only
-  advisory is an entry.
-- The PROOF says that nothing writes the `lookup/vuln` cold summaries, and what that breaks.
+- Short commit SHAs in descriptions: one bench hit depends on one.
+- Loading unreviewed advisories.
+- Watchlist editing in the UI.
+
+## Done when
+
+- The new source finds all 120 of the bench's GHSA-only bugs.
+- The bench bugs with their exact fix commit rise from 28 to at least 140.
 - `pnpm build` passes.

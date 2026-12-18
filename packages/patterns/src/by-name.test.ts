@@ -12,6 +12,7 @@ const NAMES: Record<PatternName, true> = {
   feed: true,
   page: true,
   heavy: true,
+  'repo-advisories': true,
 };
 
 describe('patternFor', () => {

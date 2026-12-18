@@ -26,6 +26,7 @@ import eurepoc from './sources/eurepoc';
 import exploitDb from './sources/exploit-db';
 import gcve from './sources/gcve';
 import githubAdvisoryDb from './sources/github-advisory-db';
+import githubRepoAdvisories from './sources/github-repo-advisories';
 import hhsOcr from './sources/hhs-ocr';
 import hibp from './sources/hibp';
 import jvn from './sources/jvn';
@@ -57,12 +58,20 @@ import waAg from './sources/wa-ag';
 import zdi from './sources/zdi';
 
 /**
- * The 55 sources, one file each in ./sources/<id>.ts (default export). To work on one source, edit
+ * The 56 sources, one file each in ./sources/<id>.ts (default export). To work on one source, edit
  * only its file. Licence statuses reflect our review on 22 Nov 2026 (not legal advice).
  * `wait` = off until written permission; `link` = ID, title, date and link only.
  * KV (`SETTINGS`) can override `ingest` and `display` per source without a redeploy.
  */
-export type PatternName = 'git' | 'changelist' | 'since' | 'fingerprint' | 'feed' | 'page' | 'heavy';
+export type PatternName =
+  | 'git'
+  | 'changelist'
+  | 'since'
+  | 'fingerprint'
+  | 'feed'
+  | 'page'
+  | 'heavy'
+  | 'repo-advisories';
 export type Cadence = '3h' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'with-cve-list';
 
 export interface SourceConfig {
@@ -136,7 +145,7 @@ export const SOURCES: readonly SourceConfig[] = [
   ransomwareLive,
   eurepoc,
   databreachesNet,
-  // No written terms found: on and credited, written confirmation sought (23)
+  // No written terms found: on and credited, written confirmation sought (24)
   enisa,
   gcve,
   msrc,
@@ -160,6 +169,7 @@ export const SOURCES: readonly SourceConfig[] = [
   cfrTracker,
   csis,
   umdCissm,
+  githubRepoAdvisories,
 ];
 
 export const SOURCE_BY_ID: ReadonlyMap<string, SourceConfig> = new Map(SOURCES.map((s) => [s.id, s]));

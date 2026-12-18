@@ -15,7 +15,7 @@ A one-page map of how MTI (Motiontic Threat Index) fits together. The full desig
 | `apps/web`          | React Router server-rendered web app; it reads everything through the API service binding                             |
 | `packages/core`     | Types, ID normalisation, licence gates, the budget meter, request signing, R2 key layout                              |
 | `packages/sources`  | The source registry: one file per source in `src/sources/`                                                            |
-| `packages/patterns` | The seven pull patterns: `git`, `changelist`, `since`, `fingerprint`, `feed`, `page`, `heavy`                         |
+| `packages/patterns` | The eight pull patterns: `git`, `changelist`, `since`, `fingerprint`, `feed`, `page`, `heavy`, `repo-advisories`      |
 | `packages/parsers`  | One parser per data format, found by file name (`loadParser`)                                                         |
 | `packages/linker`   | Alias graph, hot-set rule, change log, company matching                                                               |
 | `packages/db`       | SQL migrations for the six D1 databases                                                                               |
