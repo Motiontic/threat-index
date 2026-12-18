@@ -346,6 +346,52 @@ describe('POST /internal/jobs (start)', () => {
     >;
     expect(stored).toMatchObject({ only: 'malicious', sources: ['github-advisory-db'] });
   });
+  it("a recover request carries this environment's recovery cap and today's meter, never the caller's", async () => {
+    // protects=the per-environment recovery cap (owner: about 1,000,000 a day) and the watchdog stop; fails_when=the
+    // var is ignored, a caller's dailyWriteCap or meterAtStart is stored, a bad var is used, or another pass gets them;
+    // no_claim=the job's own use of them (e2b/jobs affected-recover.test.ts)
+    enabled = ['echo', 'affected-backfill'];
+    const day = clock.toISOString().slice(0, 10);
+    await env.DB_CONTROL.prepare(
+      'INSERT INTO budget (day, d1_writes) VALUES (?1, ?2) ON CONFLICT(day) DO UPDATE SET d1_writes = ?2',
+    )
+      .bind(day, 400_000)
+      .run();
+    const stored = async (n: number, bindings: Partial<Bindings>, extra: object) => {
+      ids.push(ULID(n));
+      const res = await ops(app(bindings), 'POST', '/internal/jobs', {
+        kind: 'affected-backfill',
+        reason: 'x',
+        requestId: ULID(n),
+        dailyWriteCap: 50_000_000,
+        meterAtStart: 0,
+        ...extra,
+      });
+      expect(res.status).toBe(201);
+      await env.DB_CONTROL.prepare(`UPDATE jobs SET status='done' WHERE id=?1`).bind(ULID(n)).run();
+      return (await (await env.BUCKET.get(`jobs/${ULID(n)}/request.json`))?.json()) as Record<
+        string,
+        unknown
+      >;
+    };
+    expect(await stored(94, { AFFECTED_RECOVER_DAILY_CAP: '1000000' }, { only: 'recover' })).toMatchObject({
+      only: 'recover',
+      dailyWriteCap: 1_000_000,
+      meterAtStart: 400_000,
+    });
+    expect(await stored(95, {}, { only: 'recover' })).toMatchObject({
+      dailyWriteCap: 600_000,
+      meterAtStart: 400_000,
+    });
+    logs.length = 0;
+    expect(await stored(96, { AFFECTED_RECOVER_DAILY_CAP: '5000000' }, { only: 'recover' })).toMatchObject({
+      dailyWriteCap: 600_000,
+    });
+    expect(logs.join('\n')).toContain('recover_cap_invalid');
+    expect(logs.join('\n')).not.toContain('5000000');
+    const malicious = await stored(97, { AFFECTED_RECOVER_DAILY_CAP: '1000000' }, { only: 'malicious' });
+    expect('dailyWriteCap' in malicious || 'meterAtStart' in malicious).toBe(false);
+  });
   it('fix-commits-backfill takes dryRun, stored in request.json; no other kind does', async () => {
     // protects=the operator's dry run reaches the job; fails_when=dryRun is dropped, accepted for another kind,
     // or a non-boolean passes; no_claim=the job's own re-check of request.json (e2b job test)
@@ -726,6 +772,35 @@ describe('complete', () => {
       expect(msgs).toHaveLength(3);
       expect(msgs.every((m) => m.priority === want)).toBe(true);
     }
+  });
+  it('a load job that left package rows out gets a pending marker the API writes, before anything is queued', async () => {
+    // protects=no package drop goes unrecorded (#102); fails_when=the marker is missing, takes its key or source
+    // from the sandbox, or is written by a job that dropped nothing; no_claim=the recovery pass itself
+    enabled = ['echo', 'first-load', 'big-file'];
+    const call = app();
+    const dropped = ULID(85);
+    const clean = ULID(86);
+    await seed(dropped, 'big-file', 'running', 'ubuntu');
+    await seed(clean, 'big-file', 'running', 'debian');
+    await putManifest(dropped, chunks(dropped, 1));
+    await putManifest(clean, chunks(clean, 1));
+    await env.BUCKET.put(
+      `jobs/${dropped}/package-drop.json`,
+      JSON.stringify({ rows: 1234, source: 'not-this', job: 'nor-this' }),
+    );
+    await asJob(call, dropped, 'complete', { ok: true });
+    await asJob(call, clean, 'complete', { ok: true });
+    const marker = await env.BUCKET.get(`lake/state/affected-backfill/pending/ubuntu/${dropped}.json`);
+    expect(JSON.parse((await marker?.text()) ?? 'null')).toMatchObject({
+      source: 'ubuntu',
+      job: dropped,
+      kind: 'big-file',
+      rows: 1234,
+    });
+    const listed = await env.BUCKET.list({ prefix: 'lake/state/affected-backfill/pending/' });
+    expect(listed.objects.map((o) => o.key)).toEqual([
+      `lake/state/affected-backfill/pending/ubuntu/${dropped}.json`,
+    ]);
   });
   it('the cursor reaches cursors only after a successful complete, never after ok:false', async () => {
     enabled = ['echo', 'first-load'];

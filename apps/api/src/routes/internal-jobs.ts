@@ -1,3 +1,4 @@
+import { budgetUsage, parseRecoverCap } from '@ti/core/budget';
 import { cursorInBounds, readCheckedPair } from '@ti/core/changelist';
 import type { JobRequest } from '@ti/core/control';
 import { feedBuiltAt } from '@ti/core/feed-cursor';
@@ -5,7 +6,7 @@ import { archiveCursor } from '@ti/core/git-archive';
 import type { LoadMessage } from '@ti/core/inbox';
 import { inboxManifestKey } from '@ti/core/inbox';
 import { canIngest } from '@ti/core/licence';
-import { jobPrefix } from '@ti/core/r2-keys';
+import { jobPrefix, pendingPackageKey } from '@ti/core/r2-keys';
 import { deriveJobKey, SIGNATURE_HEADER, TIMESTAMP_HEADER, verifyRequest } from '@ti/core/sign';
 import { databaseFor } from '@ti/db/tables';
 import { databasesFromEnv } from '@ti/db/write';
@@ -53,16 +54,32 @@ const CONTENT_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
  * Tables a sandbox may page (read only), with their primary keys. Hard-coded: never taken from input.
  * `fix_refs` is read by `fix-commits-backfill` and `fix-commits-backfill-cve` to compare with the rows it would send; `fix_commits` is not
  * listed (nothing in a sandbox needs it). `epss` is read by `epss-diff` only, to compare today's scores with the stored ones.
+ * `package_advisories` and `affected` are read by `affected-backfill` only, one source at a time (`?source=`), so its
+ * recovery pass can send exactly the rows a record lacks and delete the ranges it no longer has.
  */
-export const ROW_TABLES = ['vulns', 'advisories', 'signals', 'fix_refs', 'epss'] as const;
+export const ROW_TABLES = [
+  'vulns',
+  'advisories',
+  'signals',
+  'fix_refs',
+  'epss',
+  'package_advisories',
+  'affected',
+] as const;
 type RowTable = (typeof ROW_TABLES)[number];
+/** Page order. For `affected` it is the `affected_by_record` index's order (a permutation of the primary key). */
 const ROW_PKS: Record<RowTable, readonly string[]> = {
   vulns: ['key'],
   advisories: ['source', 'source_id'],
   signals: ['vuln_key', 'kind', 'source', 'ref'],
   fix_refs: ['source', 'source_id', 'repo', 'ref'],
   epss: ['key'],
+  package_advisories: ['source', 'source_id'],
+  affected: ['source', 'source_id', 'ecosystem', 'name', 'range_no'],
 };
+/** Tables read only through an equality filter on `source` (and optionally `source_id`). */
+const SOURCE_FILTERED: ReadonlySet<string> = new Set(['package_advisories', 'affected']);
+const SOURCE_PARAM = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_ERROR_CHARS = 1000;
 const SEND_BATCH = 100;
 const ACTIVE = `('queued','starting','running')`;
@@ -107,18 +124,39 @@ const globalSchema = z
         return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(d);
       })
       .optional(),
-    /** `affected-backfill` only: the one-off pass that sets the malicious flag on records already loaded. */
-    only: z.literal('malicious').optional(),
+    /**
+     * `affected-backfill` only. `malicious`: the one-off pass that sets the malicious flag on records already
+     * loaded. `recover`: re-sends the package rows load jobs dropped (pending markers, plus `jobs`), whole.
+     */
+    only: z.enum(['malicious', 'recover']).optional(),
     sources: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
-    /** The two fix-commit backfills only: parse and count, write nothing but `jobs/<id>/counts.json`. */
+    /** `only: 'recover'`: load jobs (by source) whose package rows to recover, on top of the pending markers. */
+    jobs: z
+      .record(
+        z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+        z.array(z.string().regex(JOB_ID)).min(1).max(100),
+      )
+      .refine((j) => Object.keys(j).length >= 1 && Object.keys(j).length <= 20, {
+        message: '1 to 20 sources',
+      })
+      .optional(),
+    /**
+     * The two fix-commit backfills, and `affected-backfill` with `only: 'recover'`: count, write nothing but
+     * `jobs/<id>/counts.json`.
+     */
     dryRun: z.boolean().optional(),
   })
   .refine((r) => r.kind === 'affected-backfill' || (r.only === undefined && r.sources === undefined), {
     message: 'only and sources are for affected-backfill',
   })
-  .refine((r) => FIX_BACKFILL_KINDS.has(r.kind) || r.dryRun === undefined, {
-    message: 'dryRun is for fix-commits-backfill',
-  })
+  .refine(
+    (r) =>
+      FIX_BACKFILL_KINDS.has(r.kind) ||
+      (r.kind === 'affected-backfill' && r.only === 'recover') ||
+      r.dryRun === undefined,
+    { message: 'dryRun is for fix-commits-backfill and affected-backfill recover' },
+  )
+  .refine((r) => r.jobs === undefined || r.only === 'recover', { message: 'jobs needs only: recover' })
   .refine((r) => r.sources === undefined || r.only !== undefined, { message: 'sources needs only' });
 const startSchema = z.union([jobRequestSchema, echoSchema, globalSchema]);
 const uploadSchema = z.object({ keys: z.array(z.string()).min(1).max(MAX_UPLOAD_URLS) });
@@ -284,6 +322,10 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       for (const id of req.sources)
         if (!SOURCE_BY_ID.has(id)) return c.json({ error: 'unknown_source' }, 400);
     }
+    if ('jobs' in req && req.jobs) {
+      for (const id of Object.keys(req.jobs))
+        if (!SOURCE_BY_ID.has(id)) return c.json({ error: 'unknown_source' }, 400);
+    }
     const launcher = launcherFor(c.env);
     const apiBase = parseApiBase(c.env.API_BASE);
     if (!launcher || !apiBase) return c.json({ error: 'e2b_not_configured' }, 503);
@@ -371,6 +413,17 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
         req.kind === 'first-load' && repo && 'url' in req && req.url && !('cursor' in req && req.cursor)
           ? archiveCursor(repo, req.url)
           : null;
+      // The recovery pass's cap is this environment's, never the caller's, and it needs the meter as it starts so
+      // it can stop short of the watchdog line (e2b/jobs/src/jobs/affected-recover.ts). Set last: they win.
+      let recoverLimits: { dailyWriteCap: number; meterAtStart: number } | undefined;
+      if (req.kind === 'affected-backfill' && 'only' in req && req.only === 'recover') {
+        const { cap, invalid } = parseRecoverCap(c.env.AFFECTED_RECOVER_DAILY_CAP);
+        if (invalid) log('recover_cap_invalid', { jobId: id, kind: req.kind }); // never the value itself
+        recoverLimits = {
+          dailyWriteCap: cap,
+          meterAtStart: (await budgetUsage(c.env.DB_CONTROL, now())).d1Writes,
+        };
+      }
       await c.env.BUCKET.put(
         `${jobPrefix(id)}request.json`,
         JSON.stringify({
@@ -378,6 +431,7 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
           ...rest,
           ...(derived ? { cursor: derived } : {}),
           ...(from ? { from } : {}),
+          ...recoverLimits,
         }),
       );
     } catch {
@@ -529,6 +583,37 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
         // Store the checked pair, re-serialised, with no etag: the next run's `check` must not answer
         // `unchanged` from the list's validator.
         nextCursor = { kind: 'timestamp', value: JSON.stringify(reached) };
+      }
+    }
+
+    // A load job that left package rows out says so in `jobs/<id>/package-drop.json`. The API, not the sandbox, writes
+    // the pending marker the recovery pass reads (key and contents from the job row), before anything is queued:
+    // a failed write fails this call, the job retries it, and no drop goes unrecorded.
+    if ((row.kind === 'first-load' || row.kind === 'big-file') && row.source_id) {
+      const drop = await c.env.BUCKET.get(`${jobPrefix(id)}package-drop.json`);
+      if (drop) {
+        let rows: number | null = null;
+        try {
+          const v = (JSON.parse(await drop.text()) as { rows?: unknown }).rows;
+          if (typeof v === 'number' && Number.isInteger(v) && v >= 0) rows = v;
+        } catch {
+          rows = null;
+        }
+        try {
+          await c.env.BUCKET.put(
+            pendingPackageKey(row.source_id, id),
+            JSON.stringify({ source: row.source_id, job: id, kind: row.kind, rows, at: now().toISOString() }),
+          );
+        } catch {
+          log('pending marker failed', {
+            jobId: id,
+            kind: row.kind,
+            status: 'running',
+            sandboxId: row.sandbox_id,
+          });
+          return c.json({ error: 'bucket_unavailable' }, 503);
+        }
+        log('package rows pending', { jobId: id, kind: row.kind, key: pendingPackageKey(row.source_id, id) });
       }
     }
 
@@ -732,6 +817,14 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
     if (table === 'fix_refs' && !FIX_BACKFILL_KINDS.has(auth.kind))
       return c.json({ error: 'not_allowed' }, 403);
     if (table === 'epss' && auth.kind !== 'epss-diff') return c.json({ error: 'not_allowed' }, 403);
+    const filtered = SOURCE_FILTERED.has(table);
+    if (filtered && auth.kind !== 'affected-backfill') return c.json({ error: 'not_allowed' }, 403);
+    const source = c.req.query('source');
+    const sourceId = c.req.query('source_id');
+    if (filtered) {
+      if (source === undefined || !SOURCE_PARAM.test(source)) return invalid();
+      if (sourceId !== undefined && (sourceId.length < 1 || sourceId.length > 256)) return invalid();
+    } else if (source !== undefined || sourceId !== undefined) return invalid();
     const pk = ROW_PKS[table as RowTable];
     const limitText = c.req.query('limit');
     let limit = ROWS_DEFAULT_LIMIT;
@@ -759,10 +852,24 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
     const db = databasesFromEnv(c.env as unknown as Record<string, unknown>)[databaseFor(table)];
     if (!db) return c.json({ error: 'database_unavailable' }, 503);
     const cols = pk.join(', ');
-    const where = after ? ` WHERE (${cols}) > (${pk.map(() => '?').join(', ')})` : '';
+    const terms: string[] = [];
+    const binds: unknown[] = [];
+    if (filtered) {
+      terms.push('source = ?');
+      binds.push(source);
+      if (sourceId !== undefined) {
+        terms.push('source_id = ?');
+        binds.push(sourceId);
+      }
+    }
+    if (after) {
+      terms.push(`(${cols}) > (${pk.map(() => '?').join(', ')})`);
+      binds.push(...after);
+    }
+    const where = terms.length > 0 ? ` WHERE ${terms.join(' AND ')}` : '';
     const result = await db
       .prepare(`SELECT * FROM ${table}${where} ORDER BY ${cols} LIMIT ?`)
-      .bind(...(after ?? []), limit)
+      .bind(...binds, limit)
       .all<Record<string, unknown>>();
     const rows = result.results;
     const last = rows[rows.length - 1];

@@ -1,41 +1,50 @@
-# SPEC: stop rewriting rows D1 already holds (Ubuntu ranges, CVE List ADP rows)
+# SPEC: update jobs stop short at the package cap; dropped package rows are tracked and recovered
 
-Dispatch task_05aba1a8c57d. Base `main` `4552d40`. Evidence: PR #100 §9 (`docs/evidence/staging-2026-12-18b/`).
+Dispatch task_05aba1a8c57d, second PR (after #101). Base `main` `4552d40`. Coordinator's decision: no inline item
+limit for Ubuntu; silently dropping package rows over `UPDATE_PACKAGE_WRITE_CAP` is data loss and must go.
 
 ## Problem
 
-On 18 Dec 2026 staging wrote about 2.0 M D1 units against the 1 M first-load cap. Two writers looked like bugs:
-
-1. **Ubuntu's 09:00 run** wrote 173,129 rows (the meter rose 583,422) for 858 records, in the Worker.
-2. **CVE List's archive loads** sent 269,677 rows at 00:26 and 240,155 at 06:10.
-
-## Causes (measured)
-
-1. `affected` has no version column, so its write rule is a plain upsert. `packageWrites` re-sent every range of a
-   record whenever its `modified` moved. Ubuntu republished 858 kernel-heavy records at 00:51–00:58 on 18 Dec. Against
-   their previous versions (canonical/ubuntu-security-notices at `10325146`), 41 of their 169,145 ranges changed.
-   The run was inline because five `big-file` jobs had drained a backlog from 24 Nov at 10,000 lines each, and the
-   858-line tail fitted the 4-range scan. The coordinator kept that rule (option A).
-2. A sandbox cannot read `vulnrichment`, so an archive load sends one CISA-ADP row per CVE (240,053 such rows in
-   staging, `fetched_at` 18 Dec 00:xx). The 00:26 load inserted them into a near-empty table (real data). The 06:10
-   load sent the same 240,155 rows again; D1's newer-wins `WHERE` skipped them, but `writeRows` metered every one.
-   Both archive loads came from the git fallback (a >300-file range at 00:00; a 2,950+-file commit at 06:00), not
-   from a lost cursor.
+A change-list update (`big-file`) whose package rows came to more than 200,000 meter units (counted in the sandbox,
+before any diff) dropped all of them and logged "package rows left to the backfill". 7 of Ubuntu's 8 update jobs
+did (205 k–5.9 M units each). Staging now has 53,829 Ubuntu records with stale or missing package rows.
 
 ## Behaviour
 
-1. `packageWrites` leaves out an `affected` upsert whose stored row (same key) has the same values
-   (`affectedUnchanged`, `@ti/core/affected-row`). Deletes and the `package_advisories` row are unchanged.
-2. The loader drops no-op upserts from a job chunk before `writeRows` plans and meters it (`@ti/db/no-op`):
-   - `vulnrichment`, `cpe_products`: the stored version is the same or newer (exactly the upsert's own `WHERE`).
-   - `affected`: the stored row has the same values.
-   Stored rows are read in one batch per database (≤ 100 parameters a statement). Deletes always go through.
-   `load_ok` logs `sent` and `unchanged` (counts by table) when it dropped anything.
+1. A change-list update counts each document's package units as the sandbox sends them (`packageUnitsOf`: ranges,
+   the `package_advisories` row, `fix_refs`). It fetches the window in list order, 200 lines at a time.
+2. It takes documents until the next one would pass the cap. It always takes the first, so a run moves on. Lines
+   over the size limit are passed over, as before.
+3. When it stops short, the manifest cursor is the last line it took. ti-api already accepts such a cursor (inside
+   the window) for `big-file`. The next run carries on from there.
+4. A change-list update never drops package rows. Logged: `package units` (units, lines, cap, stoppedShort, reached).
+5. Unchanged: first loads never write package rows; an archive update (git sources) still leaves them out, since an
+   archive has no line to stop at. Both are now tracked (6) and recovered (7).
+6. **Tracked.** A load job that leaves package rows out writes `jobs/<id>/package-drop.json`. On complete, ti-api
+   writes the pending marker `lake/state/affected-backfill/pending/<source>/<job>.json` (key and contents from the job
+   row, never from the sandbox) before it queues anything; a failed write fails the call and the job retries it.
+7. **Recovered.** `affected-backfill` gets a recovery pass, `{ only: 'recover', jobs?, dryRun? }`:
+   - its input is the pending jobs (markers, plus `jobs: { <source>: [<job id>] }` for drops from before markers);
+   - it reads the records those jobs wrote to the lake (newest copy per record among them, from the start: no
+     cursor) and the source's stored `package_advisories` (new read-only `rows` access for `affected-backfill`,
+     always filtered to one source);
+   - each record is `missing` (packages, no stored row), `stale` (stored row older, or the malicious flag differs) or
+     `current`;
+   - a missing or stale record goes out whole through `packageWrites` with its stored ranges: every range, a delete
+     for each stored range it no longer has (all of them when withdrawn), then its `package_advisories` row; one
+     record never spans two chunks;
+   - it keeps no cursor, so a rerun recomputes from D1 and sends nothing twice. Markers go only when a run finds
+     nothing missing or stale for the source;
+   - its cap is the environment's `AFFECTED_RECOVER_DAILY_CAP` (ti-api var, stamped into the request; unset is
+     600,000; at most 1,280,000, the watchdog line). Owner decision: about 1,000,000 a day;
+   - all three passes (main, malicious, recover) count each other's writes today against their own cap;
+   - it sends at most `1,280,000 - 200,000 - meter at start`, so it cannot carry the day past the watchdog line;
+   - a source with work for 30 write runs in a row logs `recovery not converging`;
+   - `dryRun` writes only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`id, job, missing|stale`).
+8. **Picked up.** The collector's 02:30 cron starts the recovery pass (`requestId` per day) whenever a marker exists.
 
 ## Out of scope (follow-ups)
 
-- **Stop short instead of dropping package rows** (coordinator's half of option C): update jobs drop every package
-  row over `UPDATE_PACKAGE_WRITE_CAP`. Second PR, right after this one.
-- Recovering the package rows those jobs dropped (counts in PROOF), after the second PR is deployed.
-- CVE List's narrowing (#100 open item 1): a >250-commit range or a big commit still goes to the archive. With this
-  change a re-sent archive costs about nothing in the meter, but it still downloads.
+- Archive updates reading stored rows in the sandbox, so unchanged records send nothing and are not marked.
+- Running the recovery: it needs #101 and this PR deployed, and `TI_AFFECTED_RECOVER_DAILY_CAP[_STAGING]` set
+  (Ubuntu's 53,829 records come to about 14 M units: about 14 days at 1,000,000 a day, 24 at 600,000).

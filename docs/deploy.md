@@ -89,6 +89,7 @@ Names only; values live in the owner's gitignored `.env` (and Wrangler secrets o
 | `TI_EMAIL_FROM_STAGING` / `TI_EMAIL_FROM`, `TI_CONTACT_EMAIL`, `TI_ADMIN_USER_IDS`                             | yes     | yes        |
 | `TI_OPS_EMAIL`, `TI_OPS_EMAIL_FROM`                                                                            |         | yes        |
 | `TI_FIRST_LOAD_DAILY_CAP_STAGING` (see below)                                                                  | opt.    |            |
+| `TI_AFFECTED_RECOVER_DAILY_CAP_STAGING` / `TI_AFFECTED_RECOVER_DAILY_CAP` (see below)                          | opt.    | opt.       |
 
 ## The first-load write cap
 
@@ -112,3 +113,26 @@ TI_FIRST_LOAD_DAILY_CAP_STAGING=3000000
   effect from the next queue invocation. Chunks already deferred still wake just after 00:00 UTC.
 - The watchdog's 80% warning is against the 1,600,000 daily limit, not this cap, so a cap above 1,280,000 can
   set it off.
+
+## The affected-backfill recovery cap
+
+The recovery pass of `affected-backfill` (the 02:30 cron while package rows are pending) writes up to ti-api's
+`AFFECTED_RECOVER_DAILY_CAP` a day. Unset, it is 600,000 (`packages/core/src/budget.ts`), the cap the main and
+malicious passes keep. The three passes count each other's writes today, so together they never pass the largest cap.
+ti-api stamps the cap into each recover request; a caller cannot set it.
+
+To set it, put a whole number from 10,000 to 1,280,000 in the owner's gitignored `.env` and deploy that environment
+(staging below; production only with the owner's approval):
+
+```sh
+TI_AFFECTED_RECOVER_DAILY_CAP_STAGING=1000000
+TI_AFFECTED_RECOVER_DAILY_CAP=1000000
+```
+
+- Same rules as the first-load cap: digits only; a bad value falls back to 600,000 and logs `recover_cap_invalid`
+  (without the value); remove the line and redeploy to go back to the default; set it through `.env`, not the
+  dashboard.
+- The maximum is the watchdog's 80% line. Whatever the cap, the pass also stops at
+  `1,280,000 - 200,000 - the meter as it starts`, so it is never what carries a day past the line; steady writes
+  later that day are not stopped and can.
+- It takes effect from the next recover job (the next 02:30 run).

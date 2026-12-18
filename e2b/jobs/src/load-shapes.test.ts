@@ -4,13 +4,20 @@ import { join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
 import { lookupVulnKey } from '@ti/core/r2-keys';
+import type { ParsedRecord } from '@ti/core/types';
 import { LANGUAGE_ECOSYSTEMS } from '@ti/parsers/osv';
 import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { describe, expect, it } from 'vitest';
 import cisaKev from '../../../fixtures/cisa-kev/sample.json';
 import { fixture } from '../../../test/fixtures';
 import { run as bigFile } from './jobs/big-file.ts';
-import { run as firstLoad, inputShape, sandboxLinkDeps } from './jobs/first-load.ts';
+import {
+  fetchUntilPackageCap,
+  run as firstLoad,
+  inputShape,
+  packageUnitsOf,
+  sandboxLinkDeps,
+} from './jobs/first-load.ts';
 import { applyCap, cmpLines, MAX_LIST_DOCS, readChangeList } from './lib/changelist.ts';
 import { fakeApi, fakeCtx, JOB_ID, job, makeTar, noSleep, paxRecord } from './test-support.ts';
 
@@ -725,6 +732,9 @@ describe('package rows in sandbox loads', () => {
       rows: 7, // affected, package_advisories, the record's new_advisory and its 4 fix_refs (2 commits, 2 PRs)
       reason: 'archive',
     });
+    // ti-api turns this note into the pending marker the recovery pass picks up.
+    const note = api.store.get(`jobs/${job().id}/package-drop.json`);
+    expect(JSON.parse(new TextDecoder().decode(note))).toEqual({ rows: 6, reason: 'archive' });
   });
 
   it('a change-list update keeps them', async () => {
@@ -738,14 +748,22 @@ describe('package rows in sandbox loads', () => {
     expect(packageRows(api).map((r) => r.table)).toEqual(['affected', 'package_advisories']);
     expect(newAdvisories(api)).toEqual([]); // a first-load never announces, in any mode
     expect(logs.some((l) => l.msg === 'package rows left to the backfill')).toBe(false);
+    expect(api.store.has(`jobs/${job().id}/package-drop.json`)).toBe(false);
   });
 
-  it('an update over 200,000 units drops them', async () => {
-    const api = fakeApi();
-    const { ctx, logs } = fakeCtx(api);
-    await osvWindow(api);
+  // 18 Dec 2026: 7 of Ubuntu's 8 update jobs went over the cap and dropped every package row (53,829 records stale
+  // or missing on staging). An update now stops short at the cap, with the cursor on the last line it took.
+  const bigWindow = () => {
     const refs = Array.from({ length: 400 }, (_, i) => `Go/GO-2026-${String(i).padStart(4, '0')}`);
-    const list = `${refs.map((r, i) => `2026-11-23T21:${String(i % 60).padStart(2, '0')}:00Z,${r}`).join('\n')}\n`;
+    const entries = refs.map((r, i) => ({
+      time: `2026-11-23T21:${String(i % 60).padStart(2, '0')}:00Z`,
+      ref: r,
+    }));
+    const list = `${entries.map((e) => `${e.time},${e.ref}`).join('\n')}\n`;
+    const sorted = [...entries].sort((a, b) =>
+      a.time === b.time ? (a.ref < b.ref ? -1 : 1) : a.time < b.time ? -1 : 1,
+    );
+    // 200 ranges × 4 units + the package_advisories row (2) = 802 units a document.
     const doc = (ref: string) => {
       const id = ref.slice(3, -5);
       return JSON.stringify({
@@ -758,15 +776,110 @@ describe('package rows in sandbox loads', () => {
         })),
       });
     };
+    return { list, sorted, doc };
+  };
+  const manifestCursorOf = (api: ReturnType<typeof fakeApi>) =>
+    (
+      JSON.parse(new TextDecoder().decode(api.store.get(inboxManifestKey(JOB_ID)))) as {
+        cursor?: { value: string };
+      }
+    ).cursor;
+  const allPackageRows = (api: ReturnType<typeof fakeApi>) =>
+    [...api.store.keys()]
+      .filter((k) => k.startsWith(`inbox/${JOB_ID}/`) && k.endsWith('.ndjson.gz'))
+      .flatMap((k) => lines(api.store.get(k) as Uint8Array))
+      .filter((r) => PACKAGE_TABLES.includes(r.table));
+
+  it('an update over 200,000 units stops short at the cap and keeps every package row it took', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    await osvWindow(api);
+    const { list, sorted, doc } = bigWindow();
     await bigFile(job({ kind: 'big-file', sourceId: 'osv', url: OSV_LIST }), ctx, {
       ...base,
       fetch: osvFetch(list, doc),
     });
-    expect(packageRows(api)).toEqual([]);
-    const dropped = logs.find((l) => l.msg === 'package rows left to the backfill')?.extra;
-    expect(dropped?.reason).toBe('over cap');
-    expect(dropped?.rows).toBeGreaterThan(66_000);
+    const taken = Math.floor(200_000 / 802); // 249
+    const last = sorted[taken - 1] as { time: string; ref: string };
+    expect(manifestCursorOf(api)?.value).toBe(JSON.stringify([last.time, last.ref]));
+    expect(logs.some((l) => l.msg === 'package rows left to the backfill')).toBe(false);
+    expect(allPackageRows(api)).toHaveLength(taken * 201);
+    expect(logs.find((l) => l.msg === 'package units')?.extra).toMatchObject({
+      units: taken * 802,
+      lines: taken,
+      stoppedShort: true,
+    });
   }, 60_000);
+
+  it('the next run carries on from that cursor and finishes the window', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    const { list, sorted, doc } = bigWindow();
+    const taken = Math.floor(200_000 / 802);
+    const last = sorted[taken - 1] as { time: string; ref: string };
+    await request(api, {
+      cursor: pair('2026-11-23T22:00:00Z', 'Go/GO-2026-0001'),
+      from: pair(last.time, last.ref),
+    });
+    await bigFile(job({ kind: 'big-file', sourceId: 'osv', url: OSV_LIST }), ctx, {
+      ...base,
+      fetch: osvFetch(list, doc),
+    });
+    expect(manifestCursorOf(api)).toBeUndefined(); // the whole rest fitted: the target cursor applies
+    expect(allPackageRows(api)).toHaveLength((400 - taken) * 201);
+    expect(logs.find((l) => l.msg === 'package units')?.extra).toMatchObject({
+      lines: 400 - taken,
+      stoppedShort: false,
+    });
+  }, 60_000);
+
+  it('stops before the line that would pass the cap, always takes the first, and steps over oversize lines', async () => {
+    const line = (n: number) => ({ time: `2026-11-23T21:00:0${n}Z`, ref: `r${n}`, ms: 0 });
+    const lines = [line(1), line(2), line(3), line(4)];
+    // A record of `units` package units: `n` ranges × 4 + the package_advisories row (2).
+    const rec = (ranges: number) =>
+      ({
+        source: 'osv',
+        sourceId: 'GO-2026-0001',
+        vulnKey: 'CVE-2026-0001',
+        status: 'active',
+        modified: '2026-11-23T20:00:00Z',
+        affected: Array.from({ length: ranges }, (_, i) => ({
+          ecosystem: 'Go',
+          name: `p${i}`,
+          rangeType: 'SEMVER',
+          fixed: '1.0.0',
+        })),
+      }) as unknown as ParsedRecord;
+    const size: Record<string, number> = { r1: 10, r2: 10, r3: 10, r4: 10 }; // 42 units each
+    const run = async (cap: number, missing: string[] = []) => {
+      const fed: string[] = [];
+      const out = await fetchUntilPackageCap(
+        lines,
+        async (slice, onItem) => {
+          for (const l of slice) if (!missing.includes(l.ref)) onItem({ ref: l.ref, time: l.time, text: '' });
+          return { oversize: missing.length, oversizeRefs: missing };
+        },
+        (item) => [rec(size[item.ref] as number)],
+        (item) => fed.push(item.ref),
+        cap,
+      );
+      return { ...out, fed };
+    };
+    expect(packageUnitsOf([rec(10)])).toBe(42);
+    expect(await run(100)).toMatchObject({
+      fed: ['r1', 'r2'],
+      reached: ['2026-11-23T21:00:02Z', 'r2'],
+      units: 84,
+    });
+    expect(await run(10)).toMatchObject({ fed: ['r1'], reached: ['2026-11-23T21:00:01Z', 'r1'] });
+    expect((await run(1_000)).reached).toBeUndefined();
+    // An oversize line is passed over, so the cursor may sit on it.
+    expect(await run(100, ['r2'])).toMatchObject({
+      fed: ['r1', 'r3'],
+      reached: ['2026-11-23T21:00:03Z', 'r3'],
+    });
+  });
 });
 
 describe('tar-json first load (CPE dictionary feed)', () => {

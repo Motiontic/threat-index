@@ -8,9 +8,11 @@ const JOBS_PATH = '/internal/jobs';
 /** A job on the whole data set (no source): started by the daily crons, see daily-jobs.ts. */
 export interface GlobalJobRequest {
   requestId: string;
-  kind: 'nightly-fold' | 'search-index';
+  kind: 'nightly-fold' | 'search-index' | 'affected-backfill';
   reason: string;
   day?: string;
+  /** `affected-backfill` only: the recovery pass, the one kind of it the cron starts. */
+  only?: 'recover';
 }
 
 /** Asks ti-api (over the service binding) to start an E2B job. Signed with JOB_HMAC_SECRET. */

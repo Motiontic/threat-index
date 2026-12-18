@@ -26,10 +26,15 @@
  * read, to share the day's cap. No dry run. A refresh also re-opens the source in the main pass: when the
  * malicious pass has covered it, set the main state's `completedAt` for it past the refresh's part.
  *
+ * Recovery pass. `{ only: 'recover', jobs?: { <source>: [<job id>, ...] }, dryRun? }` sends, whole and with deletes,
+ * the package rows load jobs left out (./affected-recover.ts). The collector's 02:30 cron starts it on its own while a
+ * pending marker exists.
+ *
  * Recovery. If a run fails after logging `state written`, its chunks may not have been queued. Set that
  * source's `after` back to the run's logged `from`. Every write is idempotent.
  */
 import { gunzipSync } from 'node:zlib';
+import { MAX_RECOVER_DAILY_CAP, MIN_RECOVER_DAILY_CAP, RECOVER_DAILY_CAP } from '@ti/core/budget';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
@@ -61,12 +66,24 @@ export const MAX_SOURCE_BYTES = 8 * 1024 ** 3;
 export const MAX_COPIES = 2_000_000;
 export const STATE_KEY = 'lake/state/affected-backfill/state.json';
 export const MALICIOUS_STATE_KEY = 'lake/state/affected-backfill/malicious.json';
+/** The recovery pass's state (./affected-recover.ts): only its day and `writesToday` matter, for the shared cap. */
+export const RECOVER_STATE_KEY = 'lake/state/affected-backfill/recover.json';
 
 export interface BackfillOptions {
-  only?: 'malicious';
+  /** `recover` runs the recovery pass instead (./affected-recover.ts). */
+  only?: 'malicious' | 'recover';
   /** Source ids; default every package source. */
   sources?: readonly string[];
+  /** `recover` only: load jobs by source, on top of the pending markers. */
+  jobs?: Readonly<Record<string, readonly string[]>>;
+  /** `recover` only: count, write only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv`. */
+  dryRun?: boolean;
+  /** `recover` only, set by ti-api (never the caller): this environment's recovery cap (`AFFECTED_RECOVER_DAILY_CAP`). */
+  dailyWriteCap?: number;
+  /** `recover` only, set by ti-api: today's D1 write meter when the job started. */
+  meterAtStart?: number;
 }
+const JOB_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}(-[0-9]{1,5})?$/;
 
 export interface SourceState {
   after: string | null;
@@ -172,14 +189,14 @@ function ulidTime(id: string): number {
   return t;
 }
 
-interface Copy {
+export interface Copy {
   record: AdvisoryRecord;
   modified: string;
   origin: string; // receipt run id or lake job id: time-ordered ULIDs
   from: 'lake' | 'raw';
 }
 
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Records the malicious pass sends: those whose parsed flag is set by CWE-506 alone. A MAL- id or the OpenSSF
@@ -190,7 +207,7 @@ function asMalicious(a: AdvisoryRecord): AdvisoryRecord | null {
   return a;
 }
 
-function packageSources(only?: readonly string[]): SourceConfig[] {
+export function packageSources(only?: readonly string[]): SourceConfig[] {
   const order = PACKAGE_PARSERS as readonly string[];
   return SOURCES.filter((s) => only === undefined || only.includes(s.id))
     .filter(
@@ -201,32 +218,46 @@ function packageSources(only?: readonly string[]): SourceConfig[] {
     .sort((a, b) => order.indexOf(a.parser as string) - order.indexOf(b.parser as string));
 }
 
-interface History {
+export interface History {
   latest: Map<string, Copy>;
   copies: number;
   oldFormat: number;
   parseFailures: number;
 }
 
-async function loadHistory(
+/**
+ * The newest copy of every record of `source`, from its lake parts and raw receipts. With `origins` (load job ids),
+ * only lake rows those jobs wrote count, and receipts are not read: the recovery pass works on exactly the records
+ * those jobs carried.
+ */
+export async function loadHistory(
   source: SourceConfig,
   parser: ParserModule,
   job: Job,
   ctx: JobContext,
   jobDeps: JobDeps,
+  origins?: ReadonlySet<string>,
 ): Promise<History> {
   const h: History = { latest: new Map(), copies: 0, oldFormat: 0, parseFailures: 0 };
   const lakeFiles: { key: string; size: number }[] = [];
   const rawFiles: { key: string; size: number }[] = [];
   let bytes = 0;
   for await (const o of ctx.api.list(`lake/records/${source.id}/`)) {
+    // Load jobs name their parts `part-<job id>[-p<n>]` (first-load.ts). With `origins`, another job's part is not
+    // downloaded at all; rows are still filtered by `job_id` below.
+    const named =
+      /\/part-([0-9A-HJKMNP-TV-Z]{26}(?:-[0-9]{1,5})?)(?:-p[0-9]+)?\.(?:parquet|ndjson\.gz)$/.exec(
+        o.key,
+      )?.[1];
+    if (origins && named && !origins.has(named)) continue;
     lakeFiles.push(o);
     bytes += o.size;
   }
-  for await (const o of ctx.api.list(`raw/${source.id}/`)) {
-    rawFiles.push(o);
-    bytes += o.size;
-  }
+  if (!origins)
+    for await (const o of ctx.api.list(`raw/${source.id}/`)) {
+      rawFiles.push(o);
+      bytes += o.size;
+    }
   if (bytes > MAX_SOURCE_BYTES)
     throw new Error(`affected-backfill: ${source.id} is over ${MAX_SOURCE_BYTES} bytes`);
 
@@ -261,13 +292,15 @@ async function loadHistory(
         continue;
       }
       if (typeof rec !== 'object' || rec === null || !isAdvisoryRecord(rec as ParsedRecord)) continue;
+      const rowOrigin = typeof row.job_id === 'string' && row.job_id ? row.job_id : origin;
+      if (origins && !origins.has(rowOrigin)) continue;
       const a = rec as AdvisoryRecord;
       if (typeof a.reviewed !== 'boolean') {
         h.copies++;
         h.oldFormat++;
         continue;
       }
-      keep(a, typeof row.job_id === 'string' && row.job_id ? row.job_id : origin, 'lake');
+      keep(a, rowOrigin, 'lake');
     }
   }
 
@@ -328,6 +361,8 @@ export async function backfill(
   limits: BackfillLimits = DEFAULT_LIMITS,
   opts: BackfillOptions = {},
 ): Promise<void> {
+  if (opts.only === 'recover')
+    throw new Error('affected-backfill: the recovery pass is recover(), not backfill()');
   const malicious = opts.only === 'malicious';
   const stateKey = malicious ? MALICIOUS_STATE_KEY : STATE_KEY;
   const now = jobDeps.now ?? (() => new Date());
@@ -347,10 +382,14 @@ export async function backfill(
     state.writesToday = 0;
   }
   const dry = state.countedBy === null;
-  // One daily cap for both passes: each reads the other's state (never writes it).
-  const otherBytes = await ctx.api.getObject(malicious ? STATE_KEY : MALICIOUS_STATE_KEY);
-  const other = otherBytes ? parseState(otherBytes) : null;
-  const otherToday = other && other.day === today ? other.writesToday : 0;
+  // One daily cap for all three passes: each reads the others' state (never writes it). The recovery pass runs from
+  // the 02:30 cron, so a pass started by hand later that day gets only what it left.
+  let otherToday = 0;
+  for (const key of [malicious ? STATE_KEY : MALICIOUS_STATE_KEY, RECOVER_STATE_KEY]) {
+    const bytes = await ctx.api.getObject(key);
+    const other = bytes ? parseState(bytes) : null;
+    if (other && other.day === today) otherToday += other.writesToday;
+  }
   if (opts.sources) {
     const known = new Set(packageSources().map((s) => s.id));
     for (const id of opts.sources)
@@ -530,7 +569,50 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
     throw new Error('affected-backfill: request.json does not parse');
   }
   if (req.only === undefined && req.sources === undefined) return {};
-  if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious"');
+  if (req.only === 'recover') {
+    const out: BackfillOptions = { only: 'recover' };
+    if (req.sources !== undefined) {
+      if (!Array.isArray(req.sources) || !req.sources.every((s) => typeof s === 'string'))
+        throw new Error('affected-backfill: sources must be a list of ids');
+      out.sources = req.sources as string[];
+    }
+    if (req.jobs !== undefined) {
+      const j = req.jobs;
+      if (
+        j === null ||
+        typeof j !== 'object' ||
+        Array.isArray(j) ||
+        !Object.values(j).every(
+          (ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string' && JOB_ID_RE.test(id)),
+        )
+      )
+        throw new Error('affected-backfill: jobs must map source ids to job ids');
+      out.jobs = j as Record<string, string[]>;
+    }
+    if (req.dryRun !== undefined) {
+      if (typeof req.dryRun !== 'boolean') throw new Error('affected-backfill: dryRun must be true or false');
+      out.dryRun = req.dryRun;
+    }
+    if (req.dailyWriteCap !== undefined) {
+      const cap = req.dailyWriteCap;
+      if (
+        typeof cap !== 'number' ||
+        !Number.isSafeInteger(cap) ||
+        cap < MIN_RECOVER_DAILY_CAP ||
+        cap > MAX_RECOVER_DAILY_CAP
+      )
+        throw new Error('affected-backfill: dailyWriteCap is out of range');
+      out.dailyWriteCap = cap;
+    }
+    if (req.meterAtStart !== undefined) {
+      const m = req.meterAtStart;
+      if (typeof m !== 'number' || !Number.isSafeInteger(m) || m < 0)
+        throw new Error('affected-backfill: meterAtStart must be a whole number');
+      out.meterAtStart = m;
+    }
+    return out;
+  }
+  if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious" or "recover"');
   const opts: BackfillOptions = { only: 'malicious' };
   if (req.sources !== undefined) {
     if (!Array.isArray(req.sources) || !req.sources.every((s) => typeof s === 'string'))
@@ -540,5 +622,18 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
   return opts;
 }
 
-export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> =>
-  backfill(job, ctx, jobDeps, DEFAULT_LIMITS, await readOptions(job, ctx));
+export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Promise<void> => {
+  const opts = await readOptions(job, ctx);
+  if (opts.only === 'recover') {
+    const { recover } = await import('./affected-recover.ts');
+    // Requests from before ti-api stamped these keep the old behaviour: the shared 600k cap, no meter check.
+    const limits = { ...DEFAULT_LIMITS, dailyWriteCap: opts.dailyWriteCap ?? RECOVER_DAILY_CAP };
+    return recover(job, ctx, jobDeps, limits, {
+      ...(opts.meterAtStart !== undefined ? { meterAtStart: opts.meterAtStart } : {}),
+      ...(opts.jobs ? { jobs: opts.jobs } : {}),
+      ...(opts.sources ? { sources: opts.sources } : {}),
+      ...(opts.dryRun !== undefined ? { dryRun: opts.dryRun } : {}),
+    });
+  }
+  return backfill(job, ctx, jobDeps, DEFAULT_LIMITS, opts);
+};

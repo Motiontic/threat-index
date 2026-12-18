@@ -63,3 +63,15 @@ export function lakeKey(table: string, sourceId: string, year: number, part: num
 export function sitemapKey(): string {
   return 'sitemap.xml';
 }
+
+/**
+ * Where the recovery pass of `affected-backfill` finds load jobs whose package rows were left out:
+ * lake/state/affected-backfill/pending/. Written by ti-api when such a job completes, removed by the pass once
+ * every record the job carried has its package rows.
+ */
+export const PENDING_PACKAGE_PREFIX = 'lake/state/affected-backfill/pending/';
+
+/** lake/state/affected-backfill/pending/<source>/<jobId>.json */
+export function pendingPackageKey(sourceId: string, jobId: string): string {
+  return `${PENDING_PACKAGE_PREFIX}${sourceId}/${jobId}.json`;
+}

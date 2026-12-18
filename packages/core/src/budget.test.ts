@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRST_LOAD_DAILY_CAP,
   MAX_FIRST_LOAD_DAILY_CAP,
+  MAX_RECOVER_DAILY_CAP,
   MIN_FIRST_LOAD_DAILY_CAP,
+  MIN_RECOVER_DAILY_CAP,
   parseFirstLoadCap,
+  parseRecoverCap,
+  RECOVER_DAILY_CAP,
   releaseWrites,
   reserveWrites,
   secondsUntilUtcMidnight,
@@ -67,6 +71,35 @@ describe('parseFirstLoadCap', () => {
   });
   it.each([5_000_000, true, {}])('a non-string %j fails closed to the default', (raw) => {
     expect(parseFirstLoadCap(raw)).toEqual({ cap: FIRST_LOAD_DAILY_CAP, invalid: true });
+  });
+});
+
+describe('parseRecoverCap', () => {
+  // protects=the recovery pass's per-environment cap (owner: about 1,000,000 a day); fails_when=a typo or a value
+  // over the watchdog line is used; no_claim=the pass's own stop short of the line (affected-recover.test.ts)
+  it('unset or empty is 600,000, not invalid', () => {
+    for (const raw of [undefined, null, ''])
+      expect(parseRecoverCap(raw)).toEqual({ cap: RECOVER_DAILY_CAP, invalid: false });
+    expect(RECOVER_DAILY_CAP).toBe(600_000);
+  });
+  it('a plain whole number up to the watchdog line is used', () => {
+    expect(parseRecoverCap('1000000')).toEqual({ cap: 1_000_000, invalid: false });
+    expect(parseRecoverCap(String(MIN_RECOVER_DAILY_CAP)).cap).toBe(MIN_RECOVER_DAILY_CAP);
+    expect(MAX_RECOVER_DAILY_CAP).toBe(1_280_000);
+    expect(parseRecoverCap(String(MAX_RECOVER_DAILY_CAP)).cap).toBe(MAX_RECOVER_DAILY_CAP);
+  });
+  it.each([
+    '0',
+    '+1000000',
+    '1,000,000',
+    '1e6',
+    ' 1000000',
+    String(MIN_RECOVER_DAILY_CAP - 1),
+    String(MAX_RECOVER_DAILY_CAP + 1),
+    '3000000',
+    1_000_000,
+  ])('a bad value %j fails closed to 600,000', (raw) => {
+    expect(parseRecoverCap(raw)).toEqual({ cap: RECOVER_DAILY_CAP, invalid: true });
   });
 });
 
