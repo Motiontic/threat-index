@@ -151,14 +151,17 @@ export function sourceHealth(source: HealthSource, input: HealthInput, now: Date
   if (!jobNewer && run?.status === 'failed')
     return out('failing', `last run failed: ${run.error ?? 'no error recorded'}`);
 
+  // A deferred latest run (paced by the GitHub budget, or held back by the planner) says so: a behind source is
+  // waiting its turn, not silently stale.
+  const deferred = !jobNewer && run?.status === 'deferred' ? `; latest run deferred: ${run.error ?? ''}` : '';
   if (lagMs === null) {
     if (jobNewer && job && ACTIVE_JOB.has(job.status)) return out('behind', 'first load in progress');
-    return out('behind', `no successful sync in the last ${HEALTH_WINDOW_DAYS} days`);
+    return out('behind', `no successful sync in the last ${HEALTH_WINDOW_DAYS} days${deferred}`);
   }
   if (lagMs > targetMs)
     return out(
       'behind',
-      `last successful sync ${Math.round(lagMs / HOUR)} h ago (target ${Math.round(targetMs / HOUR)} h)`,
+      `last successful sync ${Math.round(lagMs / HOUR)} h ago (target ${Math.round(targetMs / HOUR)} h)${deferred}`,
     );
   if (source.storedOnly) return out('stored', 'synced within its target; stored, but no page shows it yet');
   return out('live', 'synced within its target');
