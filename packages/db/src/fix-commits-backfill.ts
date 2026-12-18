@@ -122,20 +122,37 @@ export function execD1(exec: Exec, db: string): D1Database {
   } as unknown as D1Database;
 }
 
-export interface SourceCounts {
-  /** Keys with a row of this source whose `fix_commits` would change. A key with two sources counts in both. */
-  keys: number;
+export interface Gains {
+  /** `fix_commits` rows written (new or changed). */
   upserts: number;
-  deletes: number;
+  /** Of those, rows with no stored row before. */
+  newRows: number;
+  /** Rows that become gold, or silver, and were not that grade (or better) before. */
+  gold: number;
+  silver: number;
+  /** Rows whose grade drops (gold to silver or none, silver to none). */
+  downgraded: number;
 }
 
-export interface BackfillPlan {
+export interface SourceCounts extends Gains {
+  /** Keys with a row of this source whose `fix_commits` would change. A key with two sources counts in both. */
+  keys: number;
+  /** This source's `fix_refs` rows that have no `fix_commits` row now and get one from this run. */
+  refsDerived: number;
+}
+
+export interface BackfillPlan extends Gains {
   keysRead: number;
   keys: string[];
-  upserts: number;
   deletes: number;
+  /** Per source of the `fix_refs` naming each row; a row named by two sources counts in both. */
   bySource: Record<string, SourceCounts>;
 }
+
+const bare = (repo: string) => repo.replace(/\.git$/, '');
+const commitOf = (r: { repo: string; ref: string }) => `${bare(r.repo)} ${r.ref}`;
+const GRADE_RANK: Record<string, number> = { gold: 2, silver: 1 };
+const rank = (g: string | null | undefined) => (g ? (GRADE_RANK[g] ?? 0) : 0);
 
 /** Runs `fn` over `items` with at most `n` running at once; results in item order. */
 async function pool<T, R>(items: readonly T[], n: number, fn: (t: T, i: number) => Promise<R>): Promise<R[]> {
@@ -188,17 +205,42 @@ export async function planBackfill(
 }
 
 export function summarise(keysRead: number, plans: readonly FixCommitPlanFor[]): BackfillPlan {
-  const out: BackfillPlan = { keysRead, keys: [], upserts: 0, deletes: 0, bySource: {} };
+  const zero = (): Gains => ({ upserts: 0, newRows: 0, gold: 0, silver: 0, downgraded: 0 });
+  const out: BackfillPlan = { keysRead, keys: [], deletes: 0, bySource: {}, ...zero() };
+  const counts = (source: string): SourceCounts => {
+    const c = out.bySource[source] ?? { keys: 0, refsDerived: 0, ...zero() };
+    out.bySource[source] = c;
+    return c;
+  };
   for (const p of plans) {
     out.keys.push(p.key);
-    out.upserts += p.upserts.length;
     out.deletes += p.deletes.length;
-    for (const s of p.sources) {
-      const c = out.bySource[s] ?? { keys: 0, upserts: 0, deletes: 0 };
-      out.bySource[s] = c;
-      c.keys++;
-      c.upserts += p.upserts.length;
-      c.deletes += p.deletes.length;
+    for (const source of p.sources) counts(source).keys++;
+    const stored = new Map(p.stored.map((r) => [commitOf(r), r]));
+    const upserted = new Set<string>();
+    for (const u of p.upserts) {
+      const c = commitOf(u);
+      upserted.add(c);
+      const before = stored.get(c);
+      const g: Gains = {
+        upserts: 1,
+        newRows: before ? 0 : 1,
+        gold: u.grade === 'gold' && rank(before?.grade) < 2 ? 1 : 0,
+        silver: u.grade === 'silver' && rank(before?.grade) < 1 ? 1 : 0,
+        downgraded: rank(u.grade) < rank(before?.grade) ? 1 : 0,
+      };
+      const naming = new Set(p.refs.filter((r) => commitOf(r) === c).map((r) => r.source));
+      for (const t of [out, ...[...naming].map(counts)]) {
+        t.upserts += g.upserts;
+        t.newRows += g.newRows;
+        t.gold += g.gold;
+        t.silver += g.silver;
+        t.downgraded += g.downgraded;
+      }
+    }
+    for (const r of p.refs) {
+      const c = commitOf(r);
+      if (!stored.has(c) && upserted.has(c)) counts(r.source).refsDerived++;
     }
   }
   return out;

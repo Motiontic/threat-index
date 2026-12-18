@@ -106,11 +106,13 @@ function makeExec(target) {
 
 function printCounts(label, plan) {
   console.log(
-    `${label}: ${plan.keysRead} keys read, ${plan.keys.length} to derive, ${plan.upserts} upserts, ${plan.deletes} deletes`,
+    `${label}: ${plan.keysRead} keys read, ${plan.keys.length} to derive; ${plan.upserts} upserts (${plan.newRows} new), ${plan.deletes} deletes; gold +${plan.gold}, silver +${plan.silver}, downgraded ${plan.downgraded}`,
   );
-  console.log('source\tkeys\tupserts\tdeletes');
+  console.log('source\tkeys\trefs_derived\tupserts\tnew_rows\tgold+\tsilver+\tdowngraded');
   for (const [s, c] of Object.entries(plan.bySource).sort(([a], [b]) => (a < b ? -1 : 1)))
-    console.log(`${s}\t${c.keys}\t${c.upserts}\t${c.deletes}`);
+    console.log(
+      `${s}\t${c.keys}\t${c.refsDerived}\t${c.upserts}\t${c.newRows}\t${c.gold}\t${c.silver}\t${c.downgraded}`,
+    );
 }
 
 async function printMissing(b, dbs, label) {

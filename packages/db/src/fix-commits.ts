@@ -108,6 +108,9 @@ export interface FixCommitPlanFor {
   deletes: object[];
   /** The sources of the key's `fix_refs` rows (for counts; the derive itself does not use them). */
   sources: string[];
+  /** What the plan was made from: the key's `fix_refs` and stored `fix_commits` rows (for the backfill's counts). */
+  refs: FixRefRow[];
+  stored: FixCommitRow[];
 }
 
 /**
@@ -137,14 +140,16 @@ async function planRound(db: D1Database, vulnKeys: readonly string[]): Promise<F
     const storedBy = group(stored?.results ?? []);
     for (const key of part) {
       const keyRefs = (refsBy.get(key) ?? []) as unknown as FixRefRow[];
-      const plan = deriveFixCommits(
-        key,
-        keyRefs,
-        (storedBy.get(key) ?? []) as unknown as FixCommitRow[],
-        STAMP,
-      );
+      const keyStored = (storedBy.get(key) ?? []) as unknown as FixCommitRow[];
+      const plan = deriveFixCommits(key, keyRefs, keyStored, STAMP);
       if (plan.upserts.length + plan.deletes.length > 0)
-        plans.push({ key, ...plan, sources: [...new Set(keyRefs.map((r) => r.source))].sort() });
+        plans.push({
+          key,
+          ...plan,
+          sources: [...new Set(keyRefs.map((r) => r.source))].sort(),
+          refs: keyRefs,
+          stored: keyStored,
+        });
     }
   }
   return plans;

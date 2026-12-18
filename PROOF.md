@@ -45,22 +45,26 @@ Spec: `SPEC.md`. Dispatch task_866585603c5c.
 `node scripts/fix-commits-derive.mjs --env staging` (dry run), then `--apply`. It runs the Workers' own derive
 against the remote D1 through `wrangler d1 execute --remote`: same grading, guards and steady D1 meter.
 
-Before (18 Dec 2026, dry run): 63,426 vuln keys with `fix_refs` read; 1,183 would change, 3,062 upserts, 0 deletes.
+**Before** (dry run, 18 Dec 2026 ~14:00 UTC): 63,433 vuln keys with `fix_refs` read; 1,190 keys would change: 3,076
+`fix_commits` upserts (2,848 new rows, the rest re-graded or with new evidence), 0 deletes; gold +1,385, silver
++438, no grade lowered.
 
-| source                 | keys | upserts | deletes |
-| ---------------------- | ---: | ------: | ------: |
-| cve-list               |  710 |   1,927 |       0 |
-| github-advisory-db     |  145 |     324 |       0 |
-| github-repo-advisories |  449 |   1,080 |       0 |
-| nvd                    |   65 |     135 |       0 |
-| osv                    |   98 |     205 |       0 |
+| source                 | keys | fix_refs derived | upserts | new rows | gold + | silver + |
+| ---------------------- | ---: | ---------------: | ------: | -------: | -----: | -------: |
+| cve-list               |  717 |            1,925 |   1,941 |    1,925 |  1,385 |      433 |
+| github-advisory-db     |  145 |               39 |     248 |       39 |      0 |        0 |
+| github-repo-advisories |  449 |              872 |   1,078 |      872 |      0 |        0 |
+| nvd                    |   65 |                9 |      91 |        9 |      0 |        5 |
+| osv                    |   98 |                6 |     145 |        6 |      0 |        0 |
 
-A key with rows from two sources counts in both. Rough check, `fix_refs` rows with no `fix_commits` row for the
-same vuln, repo and ref (some rightly derive none, e.g. a host with no commit page):
+A row named by two sources counts in both. "fix_refs derived": that source's `fix_refs` rows with no `fix_commits`
+row now that get one. The rough SQL check (`fix_refs` rows with no `fix_commits` row for the same vuln, repo and
+ref) read cve-list 1,925, github-repo-advisories 872, github-advisory-db 39, nvd 10, osv 6, matching the hand-check
+table of PR #105 (cve-list was 1,878 there, 1,385 of them gold; rows have arrived since). The one nvd row left
+rightly derives none: a pull request on `git.spip.net` (CVE-2026-33549, `pr:131`), a host with no known pull-request
+page, so no row is stored (docs/fix-commits.md).
 
-| source                 | fix_refs | no fix_commits, before | after |
-| ---------------------- | -------: | ---------------------: | ----: |
-AFTER_TABLE_PLACEHOLDER
+**After:** AFTER_PLACEHOLDER
 
 ## Risk
 

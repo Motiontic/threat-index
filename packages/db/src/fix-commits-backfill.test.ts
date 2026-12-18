@@ -78,26 +78,51 @@ describe('execD1', () => {
 });
 
 describe('summarise', () => {
-  it('counts keys, upserts and deletes per source; a key with two sources counts in both', () => {
+  const row = (repo: string, ref: string, grade: string | null) =>
+    ({ vuln_key: 'CVE-1', repo, ref, grade }) as never;
+  const ref = (source: string, repo: string, r: string) =>
+    ({ source, repo, ref: r, vuln_key: 'CVE-1' }) as never;
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+  const C = 'c'.repeat(40);
+
+  it('counts new rows, grade gains and derived fix_refs per naming source', () => {
     const plan = summarise(10, [
       {
         key: 'CVE-1',
-        upserts: [{} as never, {} as never],
+        // A: new and gold (cve-list, nvd). B: stored with no grade, now silver (repo advisories). C: silver to none.
+        upserts: [
+          row('https://x/o/r.git', A, 'gold'),
+          row('https://github.com/o/r', B, 'silver'),
+          row('https://github.com/o/r', C, null),
+        ],
         deletes: [],
-        sources: ['github-repo-advisories', 'osv'],
+        sources: ['cve-list', 'github-repo-advisories', 'nvd'],
+        refs: [
+          ref('cve-list', 'https://x/o/r', A),
+          ref('nvd', 'https://x/o/r.git', A),
+          ref('github-repo-advisories', 'https://github.com/o/r', B),
+          ref('github-repo-advisories', 'https://github.com/o/r', C),
+        ],
+        stored: [row('https://github.com/o/r', B, null), row('https://github.com/o/r', C, 'silver')],
       },
-      { key: 'CVE-2', upserts: [], deletes: [{}], sources: ['cve-list'] },
+      { key: 'CVE-2', upserts: [], deletes: [{}], sources: ['osv'], refs: [], stored: [] },
     ]);
-    expect(plan).toEqual({
-      keysRead: 10,
-      keys: ['CVE-1', 'CVE-2'],
-      upserts: 2,
-      deletes: 1,
-      bySource: {
-        'cve-list': { keys: 1, upserts: 0, deletes: 1 },
-        'github-repo-advisories': { keys: 1, upserts: 2, deletes: 0 },
-        osv: { keys: 1, upserts: 2, deletes: 0 },
+    expect(plan).toMatchObject({ keysRead: 10, keys: ['CVE-1', 'CVE-2'], deletes: 1 });
+    expect(plan).toMatchObject({ upserts: 3, newRows: 1, gold: 1, silver: 1, downgraded: 1 });
+    expect(plan.bySource).toEqual({
+      'cve-list': { keys: 1, refsDerived: 1, upserts: 1, newRows: 1, gold: 1, silver: 0, downgraded: 0 },
+      nvd: { keys: 1, refsDerived: 1, upserts: 1, newRows: 1, gold: 1, silver: 0, downgraded: 0 },
+      'github-repo-advisories': {
+        keys: 1,
+        refsDerived: 0,
+        upserts: 2,
+        newRows: 0,
+        gold: 0,
+        silver: 1,
+        downgraded: 1,
       },
+      osv: { keys: 1, refsDerived: 0, upserts: 0, newRows: 0, gold: 0, silver: 0, downgraded: 0 },
     });
   });
 });
