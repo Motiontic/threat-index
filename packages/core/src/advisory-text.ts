@@ -182,8 +182,8 @@ export function linkMentions(
           ? 'fix'
           : null;
     for (const s of sentences(line)) {
-      let cues: SentenceCues | null = null;
-      const role = (pos: number) => roleAt((cues ??= cuesOf(s.text, selfIds)), pos, heading);
+      const cues = cuesOf(s.text, selfIds);
+      const role = (pos: number) => roleAt(cues, pos, heading);
       for (const m of s.text.matchAll(URL_RE)) {
         const url = m[0].replace(/[.,;:!?*_~]+$/, '');
         put(`u ${url}`, { url, role: role(m.index as number) });

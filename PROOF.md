@@ -7,11 +7,11 @@ links are read from the advisory text, and how they are graded, at the root. Evi
 
 ## Results
 
-| Set | Before | After | Correct fixes moved below medium |
-| --- | --- | --- | --- |
-| **#105's 100 rows** (same seed 2026121901, settled verdicts) | 75 / 100 = **0.750** [0.657, 0.825] | 72 / 75 = **0.960** [0.889, 0.986] | 3 of 75 (References-list links, now `low`) |
-| **Holdout**: 120 advisories not in the sample, two fresh blind judges, 78/78 agreement | ≈ 0.82 (estimated) | kept rows 49 / 50 = **0.980** [0.895, 0.996] | 2 of the 26 rows no longer medium (5 before the Remediation-heading rule) |
-| **Bench**, 120 GHSA-only bugs | 95 exact fixes served | 80 | **1** (the other 14 are wrong bench labels: both judges said N) |
+| Set                                                                                    | Before                              | After                                        | Correct fixes moved below medium                                          |
+| -------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
+| **#105's 100 rows** (same seed 2026121901, settled verdicts)                           | 75 / 100 = **0.750** [0.657, 0.825] | 72 / 75 = **0.960** [0.889, 0.986]           | 3 of 75 (References-list links, now `low`)                                |
+| **Holdout**: 120 advisories not in the sample, two fresh blind judges, 78/78 agreement | ≈ 0.82 (estimated)                  | kept rows 49 / 50 = **0.980** [0.895, 0.996] | 2 of the 26 rows no longer medium (5 before the Remediation-heading rule) |
+| **Bench**, 120 GHSA-only bugs                                                          | 95 exact fixes served               | 80                                           | **1** (the other 14 are wrong bench labels: both judges said N)           |
 
 - **On the 100 rows, the 22 N rows are all gone.** The 3 companion commits (P) stay, because the advisory lists them
   under "Fix".
@@ -50,7 +50,7 @@ links are read from the advisory text, and how they are graded, at the root. Evi
   as `ref_fix`. The one-repo rule no longer lifts it. Other sources are unchanged.
 - **`packages/patterns/src/repo-advisories.ts`.**
   - It reads fix PRs first, never context PRs, and keeps `merged_at`.
-  - It skips PR reads only when the text names an own-repo commit *as the fix*.
+  - It skips PR reads only when the text names an own-repo commit _as the fix_.
   - `RULES_VERSION = 2`: an older cursor keeps its place but forgets the per-repo marks, so every repo is listed
     once more and stored advisories are parsed again.
 - **`docs/fix-commits.md`.** The repository-advisory rule.
