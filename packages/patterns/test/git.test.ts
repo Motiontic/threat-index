@@ -219,21 +219,167 @@ describe('git', () => {
     expect(r2.items).toHaveLength(2);
   });
 
-  it('fetch: still capped after narrowing is a big-file hand-off', async () => {
+  /** GET /repos/{repo}/commits/{sha}: its parents and one page of COMMIT_PAGE (50) files. */
+  function commitPages(
+    all: Array<{ filename: string; status: string }>,
+    parents = [{ sha: SHA_A }],
+    link?: string,
+  ) {
+    return (req: { url: string }) => {
+      const page = Number(new URL(req.url).searchParams.get('page') ?? '1');
+      return new Response(JSON.stringify({ parents, files: all.slice((page - 1) * 50, page * 50) }), {
+        headers: link ? { link } : {},
+      });
+    };
+  }
+  const commitRe = (sha: string) =>
+    new RegExp(`^${API.replace(/[./]/g, '\\$&')}/commits/${sha}\\?per_page=50&page=`);
+  const contentsRe = (sha: string) =>
+    new RegExp(`^${API.replace(/[./]/g, '\\$&')}/contents/cves/.*\\.json\\?ref=${sha}$`);
+
+  it('fetch: still capped after narrowing pages the commit file list through the API, in the Worker', async () => {
     const first = 'c'.repeat(40);
-    const h = makeCtx({
+    // 120 files: 3 pages of 50, 50, 20. Every 10th file is not data and is skipped.
+    const all = files(120).map((f, i) => (i % 10 === 9 ? { ...f, filename: `docs/n${i}.md` } : f));
+    const routes = [
+      route(commitsUrl, reply(SHA_B)),
+      route(compareRe(), pagedCompare(files(300), [{ sha: first }, { sha: SHA_B }])),
+      route(compareRe(first), pagedCompare(files(300), [{ sha: first }])),
+      route(commitRe(first), commitPages(all)),
+      route(contentsRe(first), reply(record, 200, { 'content-type': 'application/vnd.github.raw' })),
+    ];
+    const h = makeCtx({ source, cursor: at(SHA_A), credentials: { github: 'ghp_SECRET' }, routes });
+    const r1 = await fetch(h.ctx);
+    expect(r1.heavy).toBeUndefined();
+    // Page 1 holds 45 data files; a step reads 40 of them and stops at the 41st (position 44).
+    expect(r1.items).toHaveLength(40);
+    expect(r1.items[0]?.id).toBe(all[0]?.filename);
+    expect(r1.more).toBe(true);
+    expect(JSON.parse(cursorOf(r1).value)).toEqual({
+      base: SHA_A,
+      head: first,
+      done: 44,
+      tip: false,
+      commit: true,
+    });
+    // Every request is on api.github.com with the token: the list, and each file through the contents API.
+    for (const q of h.requests) {
+      expect(new URL(q.url).host).toBe('api.github.com');
+      expect(q.headers.authorization).toBe('Bearer ghp_SECRET');
+    }
+    expect(ids(h).filter((u) => u.includes(`/commits/${first}?`))).toEqual([
+      `${API}/commits/${first}?per_page=50&page=1`,
+    ]);
+
+    // Resumes mid-page from the saved cursor without looking the head up or comparing again.
+    const h2 = makeCtx({ source, cursor: r1.nextCursor, credentials: { github: 'ghp_SECRET' }, routes });
+    const r2 = await fetch(h2.ctx);
+    expect(r2.items.map((i) => i.id)).toEqual(
+      all
+        .slice(44, 50)
+        .filter((_, i) => i !== 5)
+        .map((f) => f.filename),
+    );
+    expect(ids(h2).some((u) => u.includes('/compare/') || u === commitsUrl)).toBe(false);
+    expect(JSON.parse(cursorOf(r2).value)).toMatchObject({ done: 50, commit: true });
+
+    // Page 2 (45 data files: 40 now, 5 next), then the last page (18), then the commit is finished.
+    const r3 = await fetch(
+      makeCtx({ source, cursor: r2.nextCursor, credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r3.items).toHaveLength(40);
+    const r4 = await fetch(
+      makeCtx({ source, cursor: r3.nextCursor, credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r4.items).toHaveLength(5);
+    expect(JSON.parse(cursorOf(r4).value)).toMatchObject({ done: 100, commit: true });
+    const r5 = await fetch(
+      makeCtx({ source, cursor: r4.nextCursor, credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r5.items).toHaveLength(18);
+    // The narrowed commit is done: the next run goes on from it toward the branch head.
+    expect(r5.more).toBe(true);
+    expect(JSON.parse(cursorOf(r5).value)).toEqual({ base: first, head: first, done: 0, tip: false });
+    const seen = [r1, r2, r3, r4, r5].flatMap((r) => r.items.map((i) => i.id));
+    expect(seen).toEqual(all.filter((f) => f.filename.endsWith('.json')).map((f) => f.filename));
+  });
+
+  it('fetch: one commit at the branch head over the compare cap settles at the head when its list is read', async () => {
+    const routes = [
+      route(commitsUrl, reply(SHA_B)),
+      route(compareRe(), pagedCompare(files(300), [{ sha: SHA_B }])),
+      route(commitRe(SHA_B), commitPages(files(30))),
+      route(contentsRe(SHA_B), reply(record)),
+    ];
+    const r = await fetch(
+      makeCtx({ source, cursor: at(SHA_A), credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r.items).toHaveLength(30);
+    expect(r).toMatchObject({ more: false, nextCursor: at(SHA_B) });
+  });
+
+  it('fetch: the archive stays the fallback when base is not the parent, or the commit has more than 2,950 files', async () => {
+    const first = 'c'.repeat(40);
+    const base = [
+      route(commitsUrl, reply(SHA_B)),
+      route(compareRe(), pagedCompare(files(300), [{ sha: first }, { sha: SHA_B }])),
+      route(compareRe(first), pagedCompare(files(300), [{ sha: first }])),
+    ];
+    const merge = makeCtx({
       source,
       cursor: at(SHA_A),
-      routes: [
-        route(commitsUrl, reply(SHA_B)),
-        route(compareRe(), pagedCompare(files(300), [{ sha: first }, { sha: SHA_B }])),
-        route(compareRe(first), pagedCompare(files(300), [{ sha: first }])),
-      ],
+      routes: [...base, route(commitRe(first), commitPages(files(50), [{ sha: 'd'.repeat(40) }]))],
     });
-    const r = await fetch(h.ctx);
-    expect(r.items).toEqual([]);
-    expect(r.heavy?.kind).toBe('big-file');
-    expect(r.nextCursor).toEqual(at(first));
+    const r1 = await fetch(merge.ctx);
+    expect(r1.items).toEqual([]);
+    expect(r1.heavy).toMatchObject({
+      kind: 'big-file',
+      url: `https://github.com/CVEProject/cvelistV5/archive/${first}.tar.gz`,
+    });
+    expect(r1.nextCursor).toEqual(at(first));
+
+    const link = `<${API}/commits/${first}?per_page=50&page=2>; rel="next", <${API}/commits/${first}?per_page=50&page=60>; rel="last"`;
+    const huge = makeCtx({
+      source,
+      cursor: at(SHA_A),
+      routes: [...base, route(commitRe(first), commitPages(files(50), [{ sha: SHA_A }], link))],
+    });
+    const r2 = await fetch(huge.ctx);
+    expect(r2.heavy?.kind).toBe('big-file');
+    expect(r2.heavy?.reason).toContain('more than 2950 files');
+    expect(ids(huge).some((u) => u.includes('/contents/'))).toBe(false);
+  });
+
+  it('fetch: an oversize file inside a big commit is handed off alone and the commit cursor moves past it', async () => {
+    const all = files(3);
+    const big = all[0]?.filename ?? '';
+    const routes = [
+      route(commitsUrl, reply(SHA_B)),
+      route(compareRe(), pagedCompare(files(300), [{ sha: SHA_B }])),
+      route(commitRe(SHA_B), commitPages(all)),
+      route(
+        new RegExp(`${big.replace(/[./]/g, '\\$&')}\\?ref=`),
+        reply('x'.repeat(20), 200, { 'content-length': String(6 * 1024 * 1024) }),
+      ),
+      route(contentsRe(SHA_B), reply(record)),
+    ];
+    const r1 = await fetch(
+      makeCtx({ source, cursor: at(SHA_A), credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r1.items).toEqual([]);
+    expect(r1.heavy).toMatchObject({ kind: 'big-file', sourceId: 'cve-list' });
+    expect(JSON.parse(cursorOf(r1).value)).toEqual({
+      base: SHA_A,
+      head: SHA_B,
+      done: 1,
+      tip: true,
+      commit: true,
+    });
+    const r2 = await fetch(
+      makeCtx({ source, cursor: r1.nextCursor, credentials: { github: 'ghp_SECRET' }, routes }).ctx,
+    );
+    expect(r2.items.map((i) => i.id)).toEqual([all[1]?.filename, all[2]?.filename]);
+    expect(r2).toMatchObject({ more: false, nextCursor: at(SHA_B) });
   });
 
   it('fetch: a file over the size limit is handed off after the items before it', async () => {

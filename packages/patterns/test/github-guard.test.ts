@@ -285,6 +285,33 @@ describe('GitHub hosts in request()', () => {
     expect(gh.requests).toHaveLength(1);
   });
 
+  // protects=pacing is not a failure (18 Dec 2026, OpenSSF at the hourly cap): a refusal the guard explains as the
+  // hour's cap or this source's share fails as `github-deferred` (the collector ends the run and keeps the cursor);
+  // a refusal for a stop, or one the guard cannot explain, stays `github-budget`; nothing is sent either way;
+  // fails_when=a pacing refusal reads as a stop or a stop as pacing, or a refused request reaches fetch;
+  // no_claim=how the collector ends the run (apps/collector/test/step.workers.test.ts).
+  it('a refusal for the hourly cap, the source share or the file pool is github-deferred; a stop is github-budget', async () => {
+    for (const [why, code] of [
+      ['source-share', 'github-deferred'],
+      ['file-pool', 'github-deferred'],
+      ['hour-cap', 'github-deferred'],
+      ['stopped', 'github-budget'],
+      [undefined, 'github-budget'],
+    ] as const) {
+      resetGithubProcessState();
+      const h = makeCtx({ source, routes: [route(API, reply('{}'))] });
+      h.ctx.githubGuard = {
+        reserve: async () => false,
+        record: async () => {},
+        ...(why ? { refusal: async () => why } : {}),
+      };
+      const err = await failure(request(h.ctx, API));
+      expect(err.code, String(why)).toBe(code);
+      expect(err.retryable, String(why)).toBe(false);
+      expect(h.requests, String(why)).toHaveLength(0);
+    }
+  });
+
   // protects=AC16: a redirect from any host to a GitHub host is reserved like a direct request;
   // fails_when=a redirect reaches raw.githubusercontent.com without a reservation;
   // no_claim=requests made outside http.ts (none in patterns; checked by source-rules.test.ts).

@@ -457,6 +457,55 @@ describe('runStep', () => {
     expect((await getRun(body.runId))?.status).toBe('skipped');
   });
 
+  // protects=the 18 Dec 2026 staging case: OpenSSF's run failed when the GitHub hourly cap refused it. A pacing
+  // refusal (github-deferred: the hour's cap or this source's share) ends the run without failing it; the cursor
+  // stays where the last committed step left it, so the next run resumes there; nothing more is queued;
+  // fails_when=the run is marked failed, the message is retried, the cursor moves or is lost, or a continuation
+  // is sent; no_claim=which requests the guard refuses (packages/core and packages/patterns tests).
+  it('a github-deferred refusal ends the run (ok after progress, skipped before) and keeps the saved cursor', async () => {
+    const jobs = fakeJobs();
+    const env = { ...E, JOBS: jobs.queue };
+    const c1 = cursor('t1-mid');
+    const first = msgBody('cisa-kev');
+    let page = 0;
+    const deferred = () =>
+      Object.assign(new Error("github-deferred: this source's GitHub share for the hour is used (1000)"), {
+        code: 'github-deferred',
+        retryable: false,
+      });
+    const deps = mkDeps({
+      patternFor: () => ({
+        check: async () => 'changed',
+        fetch: async () => {
+          if (page++ === 0) return result({ nextCursor: c1, more: true });
+          throw deferred();
+        },
+      }),
+      loadParser: async () => ({ parse: () => [kevRecord] }),
+    });
+    expect(await runStep(first, 1, env, deps)).toEqual({ ack: true, status: 'ok' });
+    expect(await getCursor('cisa-kev')).toMatchObject({ value: 't1-mid' });
+    expect(await runStep(jobs.sent[0], 1, env, deps)).toEqual({ ack: true, status: 'ok' });
+    expect(jobs.sent).toHaveLength(1);
+    const run = await getRun(first.runId);
+    expect(run).toMatchObject({ status: 'ok' });
+    expect(String(run?.error)).toMatch(/share for the hour.*continues on the next run from the saved cursor/);
+    expect(await getCursor('cisa-kev')).toMatchObject({ value: 't1-mid' });
+
+    // Refused on the first step: nothing synced, so the run is skipped, not ok and not failed.
+    const second = msgBody('cve-list');
+    const none = mkDeps({
+      patternFor: () => ({
+        check: async () => {
+          throw deferred();
+        },
+        fetch: async () => result(),
+      }),
+    });
+    expect(await runStep(second, 1, E, none)).toEqual({ ack: true, status: 'skipped' });
+    expect((await getRun(second.runId))?.status).toBe('skipped');
+  });
+
   it('pattern errors follow `retryable`: cancelled retries, http is permanent', async () => {
     const failing = (code: string, retryable: boolean) =>
       mkDeps({

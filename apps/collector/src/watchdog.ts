@@ -1,6 +1,6 @@
 import { EmailMessage } from 'cloudflare:email';
 import { D1_DAILY_WRITE_LIMIT, EMAIL_DAILY_CAP, utcDay } from '@ti/core/budget';
-import { githubUsage } from '@ti/core/github-budget';
+import { githubUsage, pruneGithubSourceBudget } from '@ti/core/github-budget';
 import { canIngest } from '@ti/core/licence';
 import { jobPrefix } from '@ti/core/r2-keys';
 import { readSourceSettings, UNKNOWN_FIELDS_PREFIX } from '@ti/core/settings';
@@ -203,6 +203,8 @@ async function budgetUse(env: Env, now: Date): Promise<Finding[]> {
 
 /** Each active GitHub host stop, or an hour today that reached the hourly cap. Both carry today's count. */
 async function githubUse(env: Env, now: Date): Promise<Finding[]> {
+  // Old per-source shares are only history; the share reads the current hour. A failed prune is retried tomorrow.
+  await pruneGithubSourceBudget(env.DB_CONTROL, now).catch(() => 0);
   // A failing GitHub meter read never stops the rest of the watchdog; it is reported as a finding instead.
   const u = await githubUsage(env.DB_CONTROL, now).catch(() => null);
   if (!u)

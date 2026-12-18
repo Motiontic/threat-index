@@ -1,6 +1,10 @@
 import {
   ALL_GITHUB_HOSTS,
+  GITHUB_FILE_POOL,
+  GITHUB_HOURLY_CAP,
   GITHUB_MAX_IN_FLIGHT,
+  GITHUB_SOURCE_HOURLY_SHARE,
+  type GithubRefusal,
   type GithubStop,
   githubStopFor,
   githubStopKeyOf,
@@ -313,11 +317,27 @@ async function githubBefore(ctx: PatternContext, host: string): Promise<void> {
     // Fail closed: no reservation, no request.
     throw new PatternError('github-budget: could not reserve a GitHub request', 'github-budget', { cause });
   }
-  if (!ok)
+  if (!ok) {
+    let why: GithubRefusal = 'stopped';
+    try {
+      why = (await ctx.githubGuard.refusal?.(now, host)) ?? 'stopped';
+    } catch {
+      // Unknown: treated as a stop, the stricter reading.
+    }
+    if (why === 'stopped')
+      throw new PatternError(
+        `github-budget: GitHub request to ${host} refused (${host} stopped)`,
+        'github-budget',
+      );
     throw new PatternError(
-      `github-budget: GitHub request to ${host} refused (hourly cap reached or ${host} stopped)`,
-      'github-budget',
+      why === 'source-share'
+        ? `github-deferred: this source's GitHub share for the hour is used (${GITHUB_SOURCE_HOURLY_SHARE})`
+        : why === 'file-pool'
+          ? `github-deferred: the sources' GitHub file reads for the hour are used (${GITHUB_FILE_POOL})`
+          : `github-deferred: the GitHub hourly cap is reached (${GITHUB_HOURLY_CAP})`,
+      'github-deferred',
     );
+  }
 }
 
 /**

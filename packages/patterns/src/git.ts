@@ -29,6 +29,18 @@ const DATA_EXTENSIONS = new Set(['json', 'csv', 'md', 'xml', 'yaml', 'yml', 'txt
 /** GitHub's compare lists at most this many files. */
 const COMPARE_FILE_CAP = 300;
 const COMPARE_PAGE = 100;
+/**
+ * The commit API lists one commit's files, with their patches, this many to a page. 50 keeps a page of patches well
+ * under the 5 MiB a Worker reads.
+ */
+const COMMIT_PAGE = 50;
+/**
+ * The commit API lists at most 3,000 files of a commit, so its list can be cut there: 60 pages of 50. A list that
+ * reaches the 60th page (2,951 files or more) cannot be told apart from a cut one, so such a commit goes to the
+ * archive. Reading stops at COMMIT_MAX_PAGES - 1 pages (2,950 files).
+ */
+const COMMIT_MAX_PAGES = 60;
+const COMMIT_MAX_FILES = (COMMIT_MAX_PAGES - 1) * COMMIT_PAGE;
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 
@@ -37,6 +49,11 @@ interface Mid {
   head: string;
   done: number;
   tip: boolean;
+  /**
+   * `base...head` is one commit with more files than compare lists (COMPARE_FILE_CAP): its files are paged from
+   * the commit API (commitStep) and `done` counts positions in that list, not allowed files.
+   */
+  commit?: true;
 }
 
 interface CompareFile {
@@ -72,7 +89,13 @@ function readMid(cursor: Cursor | null): Mid | null {
   if (!cursor) return null;
   const o = tryJsonObject(cursor.value);
   if (!o || typeof o.base !== 'string' || typeof o.head !== 'string') return null;
-  return { base: o.base, head: o.head, done: Number(o.done) || 0, tip: o.tip !== false };
+  return {
+    base: o.base,
+    head: o.head,
+    done: Number(o.done) || 0,
+    tip: o.tip !== false,
+    ...(o.commit === true ? { commit: true as const } : {}),
+  };
 }
 
 const midCursor = (m: Mid): Cursor => ({ kind: 'commit', value: JSON.stringify(m) });
@@ -114,6 +137,7 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
   let tip = true;
   if (mid && mid.head !== mid.base) {
     ({ base, head, done, tip } = mid);
+    if (mid.commit) return commitStep(ctx, cfg, base, head, done, tip);
   } else {
     base = mid ? mid.base : (ctx.cursor?.value ?? null);
     const res = await headSha(ctx, repo, branch, base ? `"${base}"` : undefined);
@@ -162,12 +186,10 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
         });
       cmp = narrowed;
     }
-    if ((cmp.files?.length ?? 0) >= COMPARE_FILE_CAP)
-      return heavyResult(ctx, settled(head), {
-        kind: 'big-file',
-        url: archive(repo, head),
-        reason: `more than ${COMPARE_FILE_CAP} files changed between ${base.slice(0, 7)} and ${head.slice(0, 7)}`,
-      });
+    // One commit with more files than compare lists: page them from the commit API and read each through the
+    // contents API, in the Worker, through the GitHub guard. Until 19 Dec 2026 this handed E2B the whole repo's
+    // archive (cvelistV5: 230.6 MB from anonymous codeload), which got a 429 on staging at 03:00 on 18 Dec.
+    if ((cmp.files?.length ?? 0) >= COMPARE_FILE_CAP) return commitStep(ctx, cfg, base, head, 0, tip);
   }
 
   const allowed = (cmp.files ?? [])
@@ -178,7 +200,38 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
     .filter((f) => f.status !== 'unchanged');
   const window = allowed.slice(done, done + MAX_ITEMS_PER_STEP);
 
-  const parts: ReceiptPart[] = [];
+  const read = await readFiles(ctx, repo, head, window, `${API}/repos/${repo}/compare/${base}...${head}`);
+  if (read.oversize) {
+    // A single file over the limit: the job handles it, and the cursor moves past it.
+    return heavyResult(ctx, advance(base, head, done + 1, tip, allowed.length), read.oversize);
+  }
+  const { items, parts, count } = read;
+
+  const nextDone = done + count;
+  const nextCursor = advance(base, head, nextDone, tip, allowed.length);
+  return {
+    items,
+    receipt: buildReceipt(ctx, parts),
+    nextCursor,
+    // A mid-run cursor (more files, or a narrowed range that resumes) means call again.
+    more: nextCursor.value.startsWith('{'),
+  };
+}
+
+type HeavyRequest = Parameters<typeof heavyResult>[2];
+
+/**
+ * Reads `window` (in order) at `head`: a removed file has no text, every other one is read through `request`
+ * (the contents API when a token is held). Stops at the step's byte budget. A first file over the size limit
+ * comes back as `oversize`, the big-file request for it. `listUrl` names the listing in the receipt.
+ */
+async function readFiles(
+  ctx: PatternContext,
+  repo: string,
+  head: string,
+  window: readonly CompareFile[],
+  listUrl: string,
+): Promise<{ items: RawItem[]; parts: ReceiptPart[]; count: number; oversize: HeavyRequest | null }> {
   const downloaded = await mapUntilTooLarge(
     window,
     async (f) => {
@@ -218,16 +271,20 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
 
   const count = downloaded.done.length;
   if (downloaded.big !== null && count === 0) {
-    // A single file over the limit: the job handles it, and the cursor moves past it.
     const f = window[0] as CompareFile;
-    const next = advance(base, head, done + 1, tip, allowed.length);
-    return heavyResult(ctx, next, {
-      kind: 'big-file',
-      url: fillTemplate(`${RAW}/${repo}/${head}/{path}`, { path: f.filename }),
-      reason: `${f.filename} is over the size limit`,
-    });
+    return {
+      items: [],
+      parts: [],
+      count: 0,
+      oversize: {
+        kind: 'big-file',
+        url: fillTemplate(`${RAW}/${repo}/${head}/{path}`, { path: f.filename }),
+        reason: `${f.filename} is over the size limit`,
+      },
+    };
   }
 
+  const parts: ReceiptPart[] = [];
   const items: RawItem[] = downloaded.done.map(({ file, part }) => {
     if (part) parts.push(part);
     return { id: file.path, body: file };
@@ -236,9 +293,9 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
     items.length > 0 &&
     items.some((i) => (i.body as GitFile).status === 'removed' || (i.body as GitFile).text === null)
   ) {
-    // Removed files come from the compare response, so it is part of the receipt.
+    // Removed files come from the listing (compare or commit), so it is part of the receipt.
     parts.unshift({
-      url: `${API}/repos/${repo}/compare/${base}...${head}`,
+      url: listUrl,
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
@@ -250,14 +307,107 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
       }),
     });
   }
+  return { items, parts, count, oversize: null };
+}
 
-  const nextDone = done + count;
-  const nextCursor = advance(base, head, nextDone, tip, allowed.length);
+interface CommitDoc {
+  parents?: Array<{ sha: string }>;
+  files?: CompareFile[];
+}
+
+/**
+ * One step over a single commit `base...head` whose files compare cannot list (COMPARE_FILE_CAP or more): reads
+ * one page of the commit's file list (GET /repos/{repo}/commits/{head}, COMMIT_PAGE files a page) from position
+ * `done`, then up to MAX_ITEMS_PER_STEP allowed files of it through readFiles. Every request goes through the
+ * GitHub guard and the token's budget: about one list page per step plus one request per data file. Falls back
+ * to the archive (E2B) only when the range is not that one commit (base is not its parent) or the commit has
+ * more than COMMIT_MAX_FILES (2,950) files, whose list the API may cut at 3,000. On cvelistV5, 170 commits in the 24 hours to
+ * 18 Dec 2026 19:00 UTC had at most about 900 files each.
+ */
+async function commitStep(
+  ctx: PatternContext,
+  cfg: ReturnType<typeof config>,
+  base: string,
+  head: string,
+  done: number,
+  tip: boolean,
+): Promise<PatternResult> {
+  const { repo } = cfg;
+  const archiveInstead = (why: string) =>
+    heavyResult(ctx, settled(head), {
+      kind: 'big-file',
+      url: archive(repo, head),
+      reason: why.slice(0, 200),
+    });
+  const page = Math.floor(done / COMMIT_PAGE) + 1;
+  const tooMany = `${head.slice(0, 7)} has more than ${COMMIT_MAX_FILES} files (the commit API lists 3,000 at most)`;
+  if (page >= COMMIT_MAX_PAGES) return archiveInstead(tooMany);
+  const listUrl = `${fillTemplate(`${API}/repos/${repo}/commits/{head}`, { head })}?per_page=${COMMIT_PAGE}&page=${page}`;
+  let res: HttpResult;
+  try {
+    res = await request(ctx, listUrl, { accept: 'application/vnd.github+json', auth: auth(ctx) });
+  } catch (err) {
+    if (
+      err instanceof PatternError &&
+      (err.code === 'too-large' || (err.code === 'http' && err.status === 422))
+    )
+      return archiveInstead(`the file list of ${head.slice(0, 7)} cannot be read in a Worker`);
+    throw err;
+  }
+  const doc = parseJson<CommitDoc>(res.text, 'commit');
+  if (page === 1) {
+    if (!(doc.parents ?? []).some((p) => p.sha === base))
+      return archiveInstead(
+        `more than ${COMPARE_FILE_CAP} files between ${base.slice(0, 7)} and ${head.slice(0, 7)}`,
+      );
+    const last = /[?&]page=(\d+)>;\s*rel="last"/.exec(res.headers.get('link') ?? '');
+    if (last && Number(last[1]) >= COMMIT_MAX_PAGES) return archiveInstead(tooMany);
+  }
+  const files = doc.files ?? [];
+  const offset = done - (page - 1) * COMMIT_PAGE;
+  const rest = files.slice(offset);
+  const lastPage = files.length < COMMIT_PAGE;
+  // Allowed files of this page from `done`, each with its position in the commit's list.
+  const picked: Array<{ f: CompareFile; at: number }> = [];
+  let end = done + rest.length;
+  for (let i = 0; i < rest.length; i++) {
+    const f = rest[i] as CompareFile;
+    const ext = f.filename.split('.').pop()?.toLowerCase() ?? '';
+    if (
+      f.status === 'unchanged' ||
+      !DATA_EXTENSIONS.has(ext) ||
+      !cfg.include.some((re) => re.test(f.filename))
+    )
+      continue;
+    if (picked.length === MAX_ITEMS_PER_STEP) {
+      end = done + i;
+      break;
+    }
+    picked.push({ f, at: done + i });
+  }
+
+  const nextAt = (at: number): Cursor => {
+    if (lastPage && at >= done + rest.length) {
+      if (tip) return settled(head);
+      return midCursor({ base: head, head, done: 0, tip: false });
+    }
+    return midCursor({ base, head, done: at, tip, commit: true });
+  };
+
+  const read = await readFiles(
+    ctx,
+    repo,
+    head,
+    picked.map((p) => p.f),
+    listUrl,
+  );
+  if (read.oversize) return heavyResult(ctx, nextAt((picked[0]?.at ?? done) + 1), read.oversize);
+  const reached = read.count < picked.length ? (picked[read.count]?.at ?? end) : end;
+  const nextCursor = nextAt(reached);
   return {
-    items,
-    receipt: buildReceipt(ctx, parts),
+    items: read.items,
+    receipt: buildReceipt(ctx, read.parts),
     nextCursor,
-    // A mid-run cursor (more files, or a narrowed range that resumes) means call again.
     more: nextCursor.value.startsWith('{'),
   };
 }

@@ -91,6 +91,7 @@ const NEVER_WRITTEN = new Set([
   'github_budget',
   'github_stop',
   'github_host_stop',
+  'github_source_budget',
   'fix_reach_spend',
 ]);
 

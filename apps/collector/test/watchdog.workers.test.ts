@@ -113,6 +113,22 @@ describe('runWatchdog', () => {
     );
   });
 
+  // protects=github_source_budget does not grow without end (#95 review); fails_when=a share row older than three
+  // days survives the daily watchdog, or a current one is deleted.
+  it('deletes per-source GitHub shares older than three days', async () => {
+    await E.DB_CONTROL.batch([
+      E.DB_CONTROL.prepare(
+        "INSERT INTO github_source_budget (hour, source_id, requests) VALUES ('2026-11-01T09', 'cve-list', 5)",
+      ),
+      E.DB_CONTROL.prepare(
+        "INSERT INTO github_source_budget (hour, source_id, requests) VALUES (?1, 'cve-list', 5)",
+      ).bind(ago(HOUR).toISOString().slice(0, 13)),
+    ]);
+    await runWatchdog(E, deps());
+    const left = await E.DB_CONTROL.prepare('SELECT hour FROM github_source_budget').all<{ hour: string }>();
+    expect(left.results.map((r) => r.hour)).toEqual([ago(HOUR).toISOString().slice(0, 13)]);
+  });
+
   it('a fake OPS_EMAIL gets exactly one message, with the headers the spec lists', async () => {
     await seedAll();
     const sent: { from: string; to: string; raw: string }[] = [];

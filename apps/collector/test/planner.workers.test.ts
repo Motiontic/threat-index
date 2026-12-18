@@ -1,7 +1,7 @@
 import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { beforeEach, describe, expect, it } from 'vitest';
 import worker from '../src/index';
-import { CADENCE_BY_CRON, dueSources, plan } from '../src/planner';
+import { CADENCE_BY_CRON, CONTINUE_CRON, dueSources, plan } from '../src/planner';
 import { E, fakeJobs, HOUR, NOW, reset, seedCursor, seedRun } from './helpers';
 
 const CRON = '0 */3 * * *';
@@ -62,6 +62,30 @@ describe('dueSources', () => {
       expect((await dueSources(E, cron, NOW)).map((d) => d.source.id)).not.toContain('epss');
     }
     expect(await ids()).toContain('cisa-vulnrichment'); // has a git pull now; never run
+  });
+
+  it('the hourly continue cron plans only a paused git run: a mid-range cursor after a success, none failed or running', async () => {
+    const cont = async () => (await dueSources(E, CONTINUE_CRON, NOW)).map((d) => d.source.id);
+    const mid = JSON.stringify({ base: 'a'.repeat(40), head: 'b'.repeat(40), done: 40, tip: true });
+    expect(await cont()).toEqual([]); // nothing never run, nothing settled
+    await seedRun('r1', 'openssf-malicious-packages', new Date(NOW.getTime() - 1 * HOUR), 'ok');
+    await seedCursor('openssf-malicious-packages', { kind: 'commit', value: 'a'.repeat(40) });
+    expect(await cont()).toEqual([]); // settled at a SHA: waits for its cadence
+    await seedCursor('openssf-malicious-packages', { kind: 'commit', value: mid });
+    const due = await dueSources(E, CONTINUE_CRON, NOW);
+    expect(due.map((d) => d.source.id)).toEqual(['openssf-malicious-packages']);
+    expect(due[0]?.from).toEqual({ kind: 'commit', value: mid });
+    // A deferred run before any progress is 'skipped': it still goes on next hour from the saved cursor.
+    await seedRun('r2', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.5 * HOUR), 'skipped');
+    expect(await cont()).toEqual(['openssf-malicious-packages']);
+    await seedRun('r3', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.2 * HOUR), 'running');
+    expect(await cont()).toEqual([]);
+    await seedRun('r4', 'openssf-malicious-packages', new Date(NOW.getTime() - 0.1 * HOUR), 'failed');
+    expect(await cont()).toEqual([]);
+    // A non-git source with a JSON-looking cursor is never continued here.
+    await seedRun('r5', 'osv', new Date(NOW.getTime() - 1 * HOUR), 'ok');
+    await seedCursor('osv', { kind: 'timestamp', value: '{"x":1}' });
+    expect(await cont()).toEqual([]);
   });
 
   it('the nightly cron has no sources', async () => {

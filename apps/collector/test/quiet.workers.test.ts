@@ -69,6 +69,15 @@ describe('a source on its first pass', () => {
     expect(quietOf(written)).toEqual(['first_load', 'first_load']);
   });
 
+  it('after only an ok run paced by the GitHub guard, the source is still on its first pass', async () => {
+    await seedRun('r-old', SOURCE, new Date(NOW.getTime() - 3_600_000), 'ok', {
+      error:
+        "github-deferred: this source's GitHub share for the hour is used (1000); continues on the next run from the saved cursor (after 3 steps)",
+    });
+    const { written } = await step(2);
+    expect(quietOf(written)).toEqual(['first_load', 'first_load']);
+  });
+
   it('after an unchanged run, rows alert', async () => {
     await seedRun('r-old', SOURCE, new Date(NOW.getTime() - 3_600_000), 'unchanged');
     const { written } = await step(1);

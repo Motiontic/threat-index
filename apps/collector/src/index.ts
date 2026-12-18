@@ -53,7 +53,7 @@ export default {
           log: logLine,
           userAgent: env.USER_AGENT || DEFAULT_USER_AGENT,
           ...(env.GITHUB_TOKEN ? { githubToken: env.GITHUB_TOKEN } : {}),
-          githubGuard: githubGuardFor(env.DB_CONTROL),
+          githubGuard: githubGuardFor(env.DB_CONTROL, 'fix-reach'),
         });
       } catch (err) {
         errors.push(err);
