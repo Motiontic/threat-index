@@ -1,4 +1,4 @@
-import { SOURCE_BY_ID } from '@ti/sources/registry';
+import { SOURCE_BY_ID, SOURCES } from '@ti/sources/registry';
 import { beforeEach, describe, expect, it } from 'vitest';
 import worker from '../src/index';
 import {
@@ -7,6 +7,7 @@ import {
   dueSources,
   FIRST_RUN_HEAVY_PER_TICK,
   HELD_REASON,
+  isHeavySource,
   plan,
   planSources,
 } from '../src/planner';
@@ -118,6 +119,68 @@ describe('dueSources', () => {
     expect(held.map((s) => s.id).sort()).toEqual(
       firstRuns.filter((id) => !due.some((d) => d.source.id === id)).sort(),
     );
+  });
+
+  // protects=a daily GitHub source's first pass goes on each hour; fails_when=it waits a day (isDue) after its run
+  // stopped at the GitHub hour (github-repo-advisories, 18 Dec 2026: repo 166 of 225 at 12:30 UTC, next run 19 Dec).
+  it('the hourly continue cron also resumes a non-git first pass that stopped at the GitHub hour, from its cursor', async () => {
+    const id = 'github-repo-advisories';
+    const src = SOURCE_BY_ID.get(id);
+    expect(src?.pattern).not.toBe('git');
+    expect(src && isHeavySource(src)).toBe(false);
+    expect(src?.cadence).toBe('daily');
+    const cont = async () => (await dueSources(E, CONTINUE_CRON, NOW)).map((d) => d.source.id);
+    const paced = (steps: number) =>
+      `github-deferred: the GitHub hourly cap is reached (4000); continues on the next run from the saved cursor (after ${steps} steps)`;
+    const cursor = { kind: 'version' as const, value: '{"v":2,"at":166,"r":{}}' };
+    await seedRun('g1', id, new Date(NOW.getTime() - 2.5 * HOUR), 'ok', { error: paced(97) });
+    expect(await cont()).not.toContain(id); // no cursor to go on from
+    await seedCursor(id, cursor);
+    // The daily tick a few hours later does not start it: its last success is too young.
+    expect((await dueSources(E, '45 14 * * *', NOW)).map((d) => d.source.id)).not.toContain(id);
+    const due = await dueSources(E, CONTINUE_CRON, NOW);
+    expect(due.map((d) => d.source.id)).toContain(id);
+    expect(due.find((d) => d.source.id === id)?.from).toEqual(cursor);
+    // A continued run paced before any progress ends 'deferred' (step.ts): it still goes on the next hour.
+    await seedRun('g2', id, new Date(NOW.getTime() - 1.5 * HOUR), 'deferred', { error: paced(0) });
+    expect(await cont()).toContain(id);
+    // A run still running, a failed run, or a stop at the step limit is not continued here.
+    await seedRun('g3', id, new Date(NOW.getTime() - 0.3 * HOUR), 'running');
+    expect(await cont()).not.toContain(id);
+    await seedRun('g4', id, new Date(NOW.getTime() - 0.2 * HOUR), 'failed', { error: 'HTTP 500' });
+    expect(await cont()).not.toContain(id);
+    await seedRun('g5', id, new Date(NOW.getTime() - 0.1 * HOUR), 'ok', {
+      error: 'step limit reached (500)',
+    });
+    expect(await cont()).not.toContain(id);
+  });
+
+  it('the hourly continue cron does not resume a non-git source that finished a pass, or one plan() held back', async () => {
+    const id = 'github-repo-advisories';
+    const cont = async () => (await dueSources(E, CONTINUE_CRON, NOW)).map((d) => d.source.id);
+    const paced =
+      'github-deferred: the GitHub hourly cap is reached (4000); continues on the next run (after 4 steps)';
+    await seedCursor(id, { kind: 'version', value: '{"v":2,"at":3,"r":{}}' });
+    await seedRun('p1', id, new Date(NOW.getTime() - 30 * HOUR), 'ok'); // a finished pass
+    await seedRun('p2', id, new Date(NOW.getTime() - 2 * HOUR), 'ok', { error: paced });
+    expect(await cont()).not.toContain(id); // a later pass waits for its daily tick
+    await reset();
+    await seedCursor(id, { kind: 'version', value: '{"v":2,"at":3,"r":{}}' });
+    await seedRun('p3', id, new Date(NOW.getTime() - 2 * HOUR), 'ok', { error: paced });
+    expect(await cont()).toContain(id); // the same run during a first pass goes on
+    // plan()'s `deferred` row (HELD_REASON) is a source that did not start, not one GitHub paced.
+    await seedRun('p4', id, new Date(NOW.getTime() - 1 * HOUR), 'deferred', { error: HELD_REASON });
+    expect(await cont()).not.toContain(id);
+    // The real held case: a heavy non-git source with no success, a cursor, and plan()'s deferred row.
+    const heavy = SOURCES.find((s) => s.pattern !== 'git' && isHeavySource(s) && s.pull && !s.loadedBy);
+    expect(heavy).toBeDefined();
+    const hid = heavy?.id as string;
+    await seedCursor(hid, { kind: 'timestamp', value: 't0' });
+    await seedRun('p5', hid, new Date(NOW.getTime() - 1 * HOUR), 'deferred', { error: HELD_REASON });
+    expect(await cont()).not.toContain(hid);
+    // Even with a success and a GitHub pacing stop, a heavy source is left to its own jobs.
+    await seedRun('p6', hid, new Date(NOW.getTime() - 0.8 * HOUR), 'ok', { error: paced });
+    expect(await cont()).not.toContain(hid);
   });
 
   it('the nightly cron has no sources', async () => {
