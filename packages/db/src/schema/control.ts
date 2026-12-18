@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 /**
  * ti_control: sources, bookmarks, runs, E2B jobs, budget meter
@@ -96,3 +96,14 @@ export const fixReachSpend = sqliteTable('fix_reach_spend', {
   paused: integer('paused').notNull().default(0),
   updatedAt: text('updated_at'),
 });
+
+/** migrations/control/0006_github_source_share.sql. Written only by packages/core/src/github-budget.ts. */
+export const githubSourceBudget = sqliteTable(
+  'github_source_budget',
+  {
+    hour: text('hour').notNull(),
+    sourceId: text('source_id').notNull(),
+    requests: integer('requests').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.hour, t.sourceId] })],
+);

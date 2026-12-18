@@ -1,5 +1,12 @@
 import { env } from 'cloudflare:workers';
-import { GITHUB_HOURLY_CAP, githubUsage, recordGithubResponse, reserveGithub } from '@ti/core/github-budget';
+import {
+  GITHUB_HOURLY_CAP,
+  GITHUB_SOURCE_HOURLY_SHARE,
+  githubRefusal,
+  githubUsage,
+  recordGithubResponse,
+  reserveGithub,
+} from '@ti/core/github-budget';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 const db = env.DB_CONTROL;
@@ -20,10 +27,34 @@ beforeEach(async () => {
     db.prepare('DELETE FROM github_budget'),
     db.prepare('DELETE FROM github_stop'),
     db.prepare('DELETE FROM github_host_stop'),
+    db.prepare('DELETE FROM github_source_budget'),
   ]);
 });
 
 describe('github guard on real D1 (control 0003, 0004)', () => {
+  // protects=the 18 Dec 2026 starvation (OpenSSF took all 4,000 of hour 00), on real SQL (control 0006): a reader
+  // is held to its share even when its reservations race, a refused call is not counted (changes() in the batch),
+  // and other readers keep reserving; fails_when=a reader passes GITHUB_SOURCE_HOURLY_SHARE, the reader's count
+  // differs from what was granted, or another reader is refused; no_claim=the http.ts outcome (patterns tests).
+  it('holds a reader to its share under parallel reservations, and others keep reserving', async () => {
+    const OSSF = 'openssf-malicious-packages';
+    const tries = GITHUB_SOURCE_HOURLY_SHARE + 40;
+    const results = await Promise.all(Array.from({ length: tries }, () => reserveGithub(db, NOW, API, OSSF)));
+    expect(results.filter(Boolean)).toHaveLength(GITHUB_SOURCE_HOURLY_SHARE);
+    const mine = await db
+      .prepare('SELECT requests FROM github_source_budget WHERE hour = ?1 AND source_id = ?2')
+      .bind('2026-12-04T10', OSSF)
+      .first<{ requests: number }>();
+    expect(mine?.requests).toBe(GITHUB_SOURCE_HOURLY_SHARE);
+    expect(await requests()).toBe(GITHUB_SOURCE_HOURLY_SHARE);
+    expect(await githubRefusal(db, NOW, API, OSSF)).toBe('source-share');
+    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(true);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    expect(await requests()).toBe(GITHUB_SOURCE_HOURLY_SHARE + 2);
+    await recordGithubResponse(db, 429, new Headers(), NOW, undefined, API);
+    expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('stopped');
+  });
+
   // protects=AC14 on real SQL: the cap UPDATE stops at 4,000 even when many reservations race;
   // fails_when=parallel reservations pass the cap, or the count ends above 4,000;
   // no_claim=behaviour across separate D1 replicas (D1 has one primary that serialises writes).

@@ -10,8 +10,21 @@ export const CADENCE_BY_CRON: Record<string, SourceConfig['cadence'][]> = {
   '45 14 * * *': ['daily'],
   '30 2 * * *': [], // plans no source: the nightly fold and search index start from daily-jobs.ts
   '0 5 * * 1': ['weekly', 'monthly', 'quarterly'],
-  '20 * * * *': [], // plans no source: fix commit reachability (fix-reach.ts)
+  '20 * * * *': [], // fix commit reachability (fix-reach.ts); also continues paused git runs (CONTINUE_CRON)
 };
+
+/**
+ * The hourly cron that also continues a paused git run: a git source whose saved cursor is mid-range (its last run
+ * used its share of the GitHub hour, github-deferred, or hit the step limit) goes on from that cursor each hour
+ * instead of waiting for its next cadence tick. On 18 Dec 2026 OpenSSF's backlog took the whole hour 00 cap; with
+ * GITHUB_SOURCE_HOURLY_SHARE it now takes at most 1,000 an hour and resumes the next hour from where it stopped.
+ */
+export const CONTINUE_CRON = '20 * * * *';
+
+/** A git cursor saved in the middle of a range ({base, head, done, ...}), not a settled commit SHA. */
+export function isMidCursor(c: { kind: string; value: string | null } | undefined): boolean {
+  return c?.kind === 'commit' && (c.value ?? '').startsWith('{');
+}
 
 export { CADENCE_MS };
 
@@ -71,12 +84,16 @@ export async function dueSources(
 ): Promise<DueSource[]> {
   const cadences = CADENCE_BY_CRON[cron] ?? [];
   const firstRunTick = cron === FIRST_RUN_CRON;
+  const continueTick = cron === CONTINUE_CRON;
   // On the 3-hourly tick a source that can be fetched (it has a pull config) is also a candidate whatever
   // its cadence; the success check below keeps it out once it has had a first success.
   // A source loaded by a daily job never gets a step: it would only be skipped.
   const candidates = SOURCES.filter(
     (s) =>
-      s.loadedBy === undefined && (cadences.includes(s.cadence) || (firstRunTick && s.pull !== undefined)),
+      s.loadedBy === undefined &&
+      (cadences.includes(s.cadence) ||
+        (firstRunTick && s.pull !== undefined) ||
+        (continueTick && s.pattern === 'git')),
   );
   if (candidates.length === 0) return [];
 
@@ -123,10 +140,16 @@ export async function dueSources(
       if (age < hold) continue;
     }
     const last = success.get(source.id);
-    if (!inCadence && last) continue; // off-cadence candidates are only here for a first run
-    if (!isDue(source.cadence, last ? new Date(last) : null, at)) continue;
-    if (!last && isHeavySource(source)) firstRunHeavy.push(source);
     const c = cursors.get(source.id);
+    if (continueTick && !inCadence) {
+      // Only a paused run goes on here: a mid-range cursor and a success behind it (a first load stays on
+      // FIRST_RUN_CRON). A failed run waits for its cadence tick, so a broken source is not retried every hour.
+      if (!last || !isMidCursor(c) || run?.status === 'failed') continue;
+    } else {
+      if (!inCadence && last) continue; // off-cadence candidates are only here for a first run
+      if (!isDue(source.cadence, last ? new Date(last) : null, at)) continue;
+      if (!last && isHeavySource(source)) firstRunHeavy.push(source);
+    }
     const from: Cursor | null = c
       ? { kind: c.kind, value: c.value ?? '', ...(c.etag === null ? {} : { etag: c.etag }) }
       : null;

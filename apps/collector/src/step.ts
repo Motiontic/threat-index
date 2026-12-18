@@ -12,7 +12,7 @@ import { SOURCE_BY_ID, type SourceConfig } from '@ti/sources/registry';
 import { retryDelaySeconds } from './backoff';
 import type { StepDeps } from './deps';
 import { DEFAULT_USER_AGENT, type Env, type JobMessage, MAX_STEPS_PER_RUN, parseJobMessage } from './env';
-import { describeError, isNotConfigured, isPermanent, PermanentError } from './errors';
+import { describeError, isGithubDeferred, isNotConfigured, isPermanent, PermanentError } from './errors';
 import { linkDeps } from './link-deps';
 import { writeReceipt } from './receipt';
 import { isSecSource, secUserAgent } from './user-agent';
@@ -186,6 +186,22 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
     if (isNotConfigured(err)) {
       await finishRun(env, msg, deps, 'skipped', notConfiguredReason(source));
       return { ack: true, status: 'skipped' };
+    }
+    // Paced, not broken: this source's GitHub share for the hour (or the hour's cap) is used. Every earlier step's
+    // cursor is committed, so the next run resumes exactly there. Only this step's reads are lost (at most 40 files).
+    if (isGithubDeferred(err)) {
+      const status = msg.step > 0 ? 'ok' : 'skipped';
+      await finishRun(
+        env,
+        msg,
+        deps,
+        status,
+        `${describeError(err).replace(/^PatternError: /, '')}; continues on the next run from the saved cursor (after ${msg.step} steps)`.slice(
+          0,
+          500,
+        ),
+      );
+      return { ack: true, status };
     }
     throw err;
   }
@@ -384,7 +400,8 @@ function patternContext(source: SourceConfig, msg: JobMessage, env: Env, deps: S
     runId: msg.runId,
     credentials,
     // Every request to a GitHub host is reserved in ti_control first (hourly cap, stop on 429 and rate-limit 403s).
-    githubGuard: githubGuardFor(env.DB_CONTROL),
+    // Each source is held to its own share of the hourly cap (GITHUB_SOURCE_HOURLY_SHARE).
+    githubGuard: githubGuardFor(env.DB_CONTROL, source.id),
   };
 }
 

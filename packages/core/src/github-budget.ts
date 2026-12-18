@@ -28,6 +28,14 @@ import { utcDay } from './budget';
  * of 5,000 left). GitHub's own budget is guarded separately by GITHUB_STOP_AT_REMAINING.
  */
 export const GITHUB_HOURLY_CAP = 4000;
+/**
+ * The most one reader (a source, or a job such as `fix-reach`) may reserve in one UTC hour: a quarter of the cap.
+ * On 18 Dec 2026 OpenSSF's backlog took all 4,000 requests of hour 00 and the reachability tick got none. With
+ * this share one reader leaves at least 3,000 for the rest, and it is still three times the busiest steady need
+ * of any one source (about 300 changed files a cycle on cvelistV5). A reader past its share stops for the hour and
+ * resumes from its saved cursor on its next run.
+ */
+export const GITHUB_SOURCE_HOURLY_SHARE = 1000;
 export const GITHUB_MAX_IN_FLIGHT = 2;
 export const GITHUB_STOP_AT_REMAINING = 0.2;
 
@@ -121,10 +129,18 @@ export function githubStopKeyOf(url: string): string | null {
 /** A host name safe to store and print: what githubHostOf and githubStopKeyOf return. */
 const HOST_SHAPE = /^[a-z0-9.-]{1,100}$/;
 
+/**
+ * Why a reservation was refused: the hour's cap, the reader's own share of it (both pace the reader: it resumes
+ * later), or a stop on the host (a real GitHub refusal).
+ */
+export type GithubRefusal = 'hour-cap' | 'source-share' | 'stopped';
+
 /** The calls http.ts makes. The collector builds one over DB_CONTROL with `githubGuardFor`. */
 export interface GithubGuard {
   /** False means the request to `host` must not be sent. */
   reserve(now: Date, host: string): Promise<boolean>;
+  /** After a refused `reserve`: why. A guard without it is read as `stopped`. */
+  refusal?(now: Date, host: string): Promise<GithubRefusal>;
   /** `body` is a short piece of an error response's body, when one was read. `host` answered. */
   record(status: number, headers: Headers, now: Date, body: string | undefined, host: string): Promise<void>;
 }
@@ -267,23 +283,62 @@ function meterGuardWrites(db: D1Database, n: number, now: Date): D1PreparedState
 
 /**
  * Reserves one GitHub request to `host` for this UTC hour. False, and nothing counted, while that host has an
- * active stop or when the hour already has GITHUB_HOURLY_CAP (one cap across every host). The check and the
- * count are one UPDATE, so two Workers can never both take the last slot.
+ * active stop, when the hour already has GITHUB_HOURLY_CAP (one cap across every host), or, when `reader` is given,
+ * when that reader already has GITHUB_SOURCE_HOURLY_SHARE this hour. The checks and the counts are one batch (one
+ * D1 transaction), so two Workers can never both take the last slot.
  */
-export async function reserveGithub(db: D1Database, now: Date, host: string): Promise<boolean> {
+export async function reserveGithub(
+  db: D1Database,
+  now: Date,
+  host: string,
+  reader?: string,
+): Promise<boolean> {
   const hour = utcHour(now);
-  const [, res] = await db.batch([
+  const who = reader?.slice(0, 100) ?? null;
+  const [, , res] = await db.batch([
     db.prepare('INSERT INTO github_budget (hour) VALUES (?1) ON CONFLICT (hour) DO NOTHING').bind(hour),
+    db
+      .prepare(
+        'INSERT INTO github_source_budget (hour, source_id) SELECT ?1, ?2 WHERE ?2 IS NOT NULL ON CONFLICT DO NOTHING',
+      )
+      .bind(hour, who),
     db
       .prepare(
         `UPDATE github_budget SET requests = requests + 1
          WHERE hour = ?1 AND requests + 1 <= ?2
-           AND NOT EXISTS (SELECT 1 FROM github_host_stop WHERE host IN (?4, '*') AND until > ?3)`,
+           AND NOT EXISTS (SELECT 1 FROM github_host_stop WHERE host IN (?4, '*') AND until > ?3)
+           AND (?5 IS NULL OR (SELECT requests FROM github_source_budget WHERE hour = ?1 AND source_id = ?5) + 1 <= ?6)`,
       )
-      .bind(hour, GITHUB_HOURLY_CAP, now.toISOString(), host),
-    meterGuardWrites(db, RESERVE_WRITES, now),
+      .bind(hour, GITHUB_HOURLY_CAP, now.toISOString(), host, who, GITHUB_SOURCE_HOURLY_SHARE),
+    // Counts the reader only when the statement above reserved (changes() is that UPDATE's row count).
+    db
+      .prepare(
+        'UPDATE github_source_budget SET requests = requests + 1 WHERE hour = ?1 AND source_id = ?2 AND changes() > 0',
+      )
+      .bind(hour, who),
+    meterGuardWrites(db, RESERVE_WRITES + (who ? 2 : 0), now),
   ]);
   return (res?.meta.changes ?? 0) > 0;
+}
+
+/** Why `reserveGithub` refused: a stop first (a real refusal), then the reader's share, then the hour's cap. */
+export async function githubRefusal(
+  db: D1Database,
+  now: Date,
+  host: string,
+  reader?: string,
+): Promise<GithubRefusal> {
+  const hour = utcHour(now);
+  const row = await db
+    .prepare(
+      `SELECT EXISTS (SELECT 1 FROM github_host_stop WHERE host IN (?2, '*') AND until > ?3) AS stopped,
+         (SELECT requests FROM github_source_budget WHERE hour = ?1 AND source_id = ?4) AS mine`,
+    )
+    .bind(hour, host, now.toISOString(), reader?.slice(0, 100) ?? null)
+    .first<{ stopped: number; mine: number | null }>();
+  if (row?.stopped) return 'stopped';
+  if ((row?.mine ?? 0) >= GITHUB_SOURCE_HOURLY_SHARE) return 'source-share';
+  return 'hour-cap';
 }
 
 /**
@@ -334,10 +389,14 @@ export async function recordGithubResponse(
   return stop;
 }
 
-/** The guard http.ts calls, over ti_control. */
-export function githubGuardFor(db: D1Database): GithubGuard {
+/**
+ * The guard http.ts calls, over ti_control. `reader` (a source id, or a job's key such as `fix-reach`) is held to
+ * GITHUB_SOURCE_HOURLY_SHARE an hour.
+ */
+export function githubGuardFor(db: D1Database, reader?: string): GithubGuard {
   return {
-    reserve: (now, host) => reserveGithub(db, now, host),
+    reserve: (now, host) => reserveGithub(db, now, host, reader),
+    refusal: (now, host) => githubRefusal(db, now, host, reader),
     record: async (status, headers, now, body, host) => {
       await recordGithubResponse(db, status, headers, now, body, host);
     },

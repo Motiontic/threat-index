@@ -380,7 +380,7 @@ class GithubChecker {
       return { status: res.status, text: res.text };
     } catch (err) {
       const { code, status } = codeOf(err);
-      if (code === 'github-budget' || code === 'rate-limited')
+      if (code === 'github-budget' || code === 'github-deferred' || code === 'rate-limited')
         throw new GithubStopped((err as Error).message.slice(0, 200));
       if (code === 'http' && status !== undefined) {
         if (status === 404 || status === 422 || REPO_GONE.has(status)) return { status, text: '' };

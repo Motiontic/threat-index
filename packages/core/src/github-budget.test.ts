@@ -3,9 +3,11 @@ import {
   GITHUB_CONTENTS_KEY,
   GITHUB_HOURLY_CAP,
   GITHUB_MAX_IN_FLIGHT,
+  GITHUB_SOURCE_HOURLY_SHARE,
   GITHUB_STOP_AT_REMAINING,
   githubGuardFor,
   githubHostOf,
+  githubRefusal,
   githubStopFor,
   githubStopKeyOf,
   githubUsage,
@@ -36,6 +38,10 @@ class FakeD1 {
   hours = new Map<string, HourRow>();
   /** github_host_stop, by host. */
   stops = new Map<string, StopRow>();
+  /** github_source_budget, by `hour|source`. */
+  shares = new Map<string, number>();
+  /** changes() of the last write, as SQLite keeps it per connection. */
+  lastChanges = 0;
   statements = 0;
   metered = 0;
 
@@ -63,6 +69,12 @@ class FakeD1 {
 
   exec(sql: string, a: unknown[]): { results: Record<string, unknown>[]; meta: { changes: number } } {
     this.statements++;
+    const out = this.exec1(sql, a);
+    if (!sql.startsWith('SELECT')) this.lastChanges = out.meta.changes;
+    return out;
+  }
+
+  exec1(sql: string, a: unknown[]): { results: Record<string, unknown>[]; meta: { changes: number } } {
     const none = { results: [], meta: { changes: 0 } };
     const one = { results: [], meta: { changes: 1 } };
     if (sql === 'INSERT INTO github_budget (hour) VALUES (?1) ON CONFLICT (hour) DO NOTHING') {
@@ -71,16 +83,41 @@ class FakeD1 {
       this.hours.set(hour, { requests: 0, rate_remaining: null, rate_limit: null });
       return one;
     }
+    if (
+      sql.startsWith('INSERT INTO github_source_budget (hour, source_id) SELECT ?1, ?2 WHERE ?2 IS NOT NULL')
+    ) {
+      const [hour, who] = a as [string, string | null];
+      if (who === null || this.shares.has(`${hour}|${who}`)) return none;
+      this.shares.set(`${hour}|${who}`, 0);
+      return one;
+    }
     if (sql.startsWith('UPDATE github_budget SET requests = requests + 1')) {
-      const [hour, cap, now, host] = a as [string, number, string, string];
+      const [hour, cap, now, host, who, share] = a as [string, number, string, string, string | null, number];
       const row = this.hours.get(hour);
       const stopped = [host, '*'].some((k) => {
         const s = this.stops.get(k);
         return s !== undefined && s.until > now;
       });
-      if (!row || row.requests + 1 > cap || stopped) return none;
+      const mine = who === null ? 0 : (this.shares.get(`${hour}|${who}`) ?? 0);
+      if (!row || row.requests + 1 > cap || stopped || (who !== null && mine + 1 > share)) return none;
       row.requests++;
       return one;
+    }
+    if (sql.startsWith('UPDATE github_source_budget SET requests = requests + 1')) {
+      const [hour, who] = a as [string, string | null];
+      const key = `${hour}|${who}`;
+      if (who === null || !this.shares.has(key) || this.lastChanges <= 0) return none;
+      this.shares.set(key, (this.shares.get(key) ?? 0) + 1);
+      return one;
+    }
+    if (sql.startsWith('SELECT EXISTS (SELECT 1 FROM github_host_stop')) {
+      const [hour, host, now, who] = a as [string, string, string, string | null];
+      const stopped = [host, '*'].some((k) => {
+        const s = this.stops.get(k);
+        return s !== undefined && s.until > now;
+      });
+      const mine = who === null ? null : (this.shares.get(`${hour}|${who}`) ?? null);
+      return { results: [{ stopped: stopped ? 1 : 0, mine }], meta: { changes: 0 } };
     }
     if (sql.startsWith('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)')) {
       this.metered += a[1] as number;
@@ -185,6 +222,35 @@ describe('reserveGithub', () => {
     expect(f.hours.get('2026-12-04T10')?.requests).toBe(4000);
     expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API)).toBe(true);
     expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
+  });
+
+  // protects=the 18 Dec 2026 staging starvation: OpenSSF took all 4,000 requests of hour 00. A reader is held to
+  // GITHUB_SOURCE_HOURLY_SHARE an hour, refusals are not counted against it, other readers still reserve, and the
+  // share resets the next hour; fails_when=one reader passes its share, a refused call is counted, or another reader
+  // is refused because of it; no_claim=the real SQL (packages/db/test/github-budget.workers.test.ts).
+  it('holds each reader to its hourly share, and says why a reservation was refused', async () => {
+    const { f, db } = fake();
+    const OSSF = 'openssf-malicious-packages';
+    for (let i = 0; i < GITHUB_SOURCE_HOURLY_SHARE; i++)
+      expect(await reserveGithub(db, NOW, API, OSSF)).toBe(true);
+    expect(await reserveGithub(db, NOW, API, OSSF)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW, OSSF)).toBe(false);
+    expect(f.shares.get(`2026-12-04T10|${OSSF}`)).toBe(GITHUB_SOURCE_HOURLY_SHARE);
+    expect(await githubRefusal(db, NOW, API, OSSF)).toBe('source-share');
+    // Everyone else still has the rest of the hour.
+    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(true);
+    expect(await reserveGithub(db, NOW, API, 'fix-reach')).toBe(true);
+    expect(await reserveGithub(db, NOW, API)).toBe(true);
+    expect(f.hours.get('2026-12-04T10')?.requests).toBe(GITHUB_SOURCE_HOURLY_SHARE + 3);
+    // Next hour: a new share.
+    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API, OSSF)).toBe(true);
+    // The hour's cap and a stop give their own reasons.
+    for (let i = 0; f.hours.get('2026-12-04T10')?.requests !== GITHUB_HOURLY_CAP; i++)
+      await reserveGithub(db, NOW, API, `filler-${i % 4}`);
+    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(false);
+    expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('hour-cap');
+    await recordGithubResponse(db, 429, h({}), NOW, undefined, API);
+    expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('stopped');
   });
 
   // protects=AC14: a rate-limit 403 stops requests to the host that answered until the next UTC midnight, across
