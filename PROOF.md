@@ -5,7 +5,7 @@ Staging wrote about 2.0 M D1 units on 18 Dec 2026 (PR #100 §9). Two of the writ
 - **Ubuntu.** Every package range was re-sent whenever a record changed.
 - **CVE List.** A re-sent archive load was metered in full, though D1 changed nothing.
 
-This PR stops both. The first PR of two: the second makes update jobs stop short at the package cap instead of
+This PR stops both. The first PR of two: the second, #102, makes update jobs stop short at the package cap instead of
 dropping package rows (see Risk).
 
 ## Before and after, on real feed records
@@ -119,7 +119,7 @@ restarted. Recovery comes after the second PR (see Risk).
 - **Races.** Versions only grow, so a row judged a no-op stays one. An `affected` row that changes between the read
   and the write is still sent on the next record update.
 - **Not fixed here.** Update jobs still drop package rows over the cap; 53,829 Ubuntu records have stale or missing
-  package data now (table above). The second PR makes those jobs stop short with the cursor at the last whole
+  package data now (table above). #102 makes those jobs stop short with the cursor at the last whole
   record; recovery runs after it is deployed. The CVE List narrowing (#100 open item 1) is unchanged.
 - No migration, no new route, no secret.
 
