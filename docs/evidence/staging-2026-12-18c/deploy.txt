@@ -1,0 +1,22 @@
+wrangler-config: TI_FIRST_LOAD_DAILY_CAP_STAGING is unset, dropped the entries that use it
+✅ No migrations to apply!
+✅ No migrations to apply!
+✅ No migrations to apply!
+✅ No migrations to apply!
+✅ No migrations to apply!
+✅ No migrations to apply!
+Uploaded ti-loader-staging (9.95 sec)
+Current Version ID: d5629d32-9213-4057-af30-dae08701affc
+Uploaded ti-notify-staging (10.87 sec)
+Current Version ID: 4edea29c-74c7-4859-8238-84d4d7b83578
+env.AFFECTED_RECOVER_DAILY_CAP ("1000000")                                       Environment Variable      
+Uploaded ti-api-staging (11.55 sec)
+Current Version ID: c874dd6e-f79b-423c-a81c-6724a29c4534
+Uploaded ti-collector-staging (11.35 sec)
+Current Version ID: 8b4067a5-33eb-42ca-a5d8-e7f5d6cb0ca1
+Uploaded ti-mcp-staging (8.39 sec)
+Current Version ID: 5b571d65-f22e-4515-8ffe-61ab2a7f051c
+Uploaded ti-web-staging (10.74 sec)
+Current Version ID: 981a8141-2c19-42c8-9ab4-87545eb7b06d
+✓ https://ti-api-staging.intraface.workers.dev/v1/health is healthy
+✓ https://ti-web-staging.intraface.workers.dev/ is serving HTML
