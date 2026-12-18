@@ -168,17 +168,40 @@ async function pool<T, R>(items: readonly T[], n: number, fn: (t: T, i: number) 
   return out;
 }
 
-/** Every vuln key with `fix_refs`, optionally only those with a row of `source`, in key order. */
-export async function fixRefKeys(db: D1Database, source?: string, page = 20_000): Promise<string[]> {
+/**
+ * Every vuln key with `fix_refs`, in key order: only those with a row of `source` when given, and none that has a row
+ * of an `exclude` source. A derive reads every `fix_refs` row of a key, so leaving a source out leaves out every key
+ * it names, other sources' rows of those keys included.
+ */
+export async function fixRefKeys(
+  db: D1Database,
+  opts: { source?: string; exclude?: readonly string[] } = {},
+  page = 20_000,
+): Promise<string[]> {
   const keys: string[] = [];
+  const exclude = opts.exclude ?? [];
   let after = '';
   for (;;) {
-    const where = [`vuln_key > ?1`, ...(source ? ['source = ?2'] : [])].join(' AND ');
-    const stmt = db.prepare(
-      `SELECT DISTINCT vuln_key FROM fix_refs WHERE ${where} ORDER BY vuln_key LIMIT ${page}`,
-    );
-    const rows = (await (source ? stmt.bind(after, source) : stmt.bind(after)).all<{ vuln_key: string }>())
-      .results;
+    const params: unknown[] = [after];
+    const where = ['vuln_key > ?1'];
+    if (opts.source) {
+      params.push(opts.source);
+      where.push(`source = ?${params.length}`);
+    }
+    if (exclude.length > 0) {
+      params.push(JSON.stringify(exclude));
+      where.push(
+        `vuln_key NOT IN (SELECT vuln_key FROM fix_refs WHERE source IN (SELECT value FROM json_each(?${params.length})))`,
+      );
+    }
+    const rows = (
+      await db
+        .prepare(
+          `SELECT DISTINCT vuln_key FROM fix_refs WHERE ${where.join(' AND ')} ORDER BY vuln_key LIMIT ${page}`,
+        )
+        .bind(...params)
+        .all<{ vuln_key: string }>()
+    ).results;
     for (const r of rows) keys.push(r.vuln_key);
     if (rows.length < page) return keys;
     after = rows[rows.length - 1]?.vuln_key as string;

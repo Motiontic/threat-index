@@ -26,7 +26,7 @@ affected the same way.
 
 ## Backfill
 
-`scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--apply]`, from a laptop with wrangler
+`scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]`, from a laptop with wrangler
 logged in. It runs the same derive (bundled with esbuild) against the remote D1 through `wrangler d1 execute
 --remote` (`packages/db/src/fix-commits-backfill.ts`: a D1 adapter that inlines bound values as SQL literals).
 
@@ -36,6 +36,10 @@ logged in. It runs the same derive (bundled with esbuild) against the remote D1 
 - `--apply` derives the planned keys, 100 per call, then plans them again (expect 0) and prints the counts after.
 - Writes are metered in `ti_control.budget` (steady). Idempotent: a second run plans nothing; a run that dies part
   way is run again.
+- `--exclude-source` leaves out every key that has a row of that source (a derive reads all of a key's rows).
+- Per source it reports the `fix_refs` rows that get a `fix_commits` row, new rows, and gold and silver gained.
+- Run `--apply` from `main` after merge, never from the PR branch. The first staging apply leaves out
+  github-repo-advisories (its extraction is being tightened in a separate PR).
 - Production only with the owner's approval.
 
 ## Tests (each fails on main's code)

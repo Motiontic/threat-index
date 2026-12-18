@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Exec, execD1, inlineParams, sqlLiteral, summarise } from './fix-commits-backfill';
+import { type Exec, execD1, fixRefKeys, inlineParams, sqlLiteral, summarise } from './fix-commits-backfill';
 
 describe('sqlLiteral', () => {
   it('quotes strings with doubled quotes and maps the other types', () => {
@@ -74,6 +74,26 @@ describe('execD1', () => {
   it('refuses a result count that does not match the statements', async () => {
     const d1 = execD1(async () => [], 'x');
     await expect(d1.prepare('SELECT 1').run()).rejects.toThrow(/1 statements sent, 0 results/);
+  });
+});
+
+describe('fixRefKeys', () => {
+  it('pages by key and leaves out every key an excluded source names', async () => {
+    const sqls: string[] = [];
+    const pages = [[{ vuln_key: 'A' }, { vuln_key: 'B' }], [{ vuln_key: 'C' }]];
+    const d1 = execD1(async (_db, sql) => {
+      sqls.push(sql);
+      return [{ results: pages.shift() ?? [] }];
+    }, 'x');
+    expect(await fixRefKeys(d1, { source: 'cve-list', exclude: ['github-repo-advisories'] }, 2)).toEqual([
+      'A',
+      'B',
+      'C',
+    ]);
+    expect(sqls[0]).toBe(
+      "SELECT DISTINCT vuln_key FROM fix_refs WHERE vuln_key > '' AND source = 'cve-list' AND vuln_key NOT IN (SELECT vuln_key FROM fix_refs WHERE source IN (SELECT value FROM json_each('[\"github-repo-advisories\"]'))) ORDER BY vuln_key LIMIT 2",
+    );
+    expect(sqls[1]).toContain("vuln_key > 'B'");
   });
 });
 

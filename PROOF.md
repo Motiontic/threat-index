@@ -21,12 +21,13 @@ Spec: `SPEC.md`. Dispatch task_866585603c5c.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, tsc, pure unit tests): exit 0; 196 files, 2,352 tests passed, 5 skipped.
+- `pnpm build` (Biome, check-no-fetch, tsc, pure unit tests): exit 0; 196 files, 2,353 tests passed, 5 skipped.
   - `scripts/fix-refs-write-paths.test.ts`: only `write.ts` and `fix-commits.ts` reach the plain writer, no module
     writes `fix_refs` with its own SQL, and the loader and the collector import `writeRows` from `@ti/db/write`.
   - `packages/db/src/fix-commits-backfill.test.ts`: literal inlining (quotes, numbered and bare placeholders, `?`
     inside literals, a JSON value holding quotes and semicolons, missing or unused values refused), the adapter
-    (one call per batch, results in order, `first`), per-source counts.
+    (one call per batch, results in order, `first`), key selection with `--exclude-source`, per-source counts
+    (new rows, gold and silver gained, grades lowered, `fix_refs` derived).
 - Workers tests (Witness `make ci`), one per write path:
   - `packages/db/test/write-fix-commits.workers.test.ts` (`writeRows`): a steady write of `fix_refs` leaves the
     derived row; a second source raises the grade; a delete removes it; the same rows again derive nothing; the
@@ -38,7 +39,10 @@ Spec: `SPEC.md`. Dispatch task_866585603c5c.
   code. Witness [`MTI-20`](https://app.witness.motiontic.com/d/MTI-20) on it: build failed, `Failed Tests 6`: the
   five `writeRows` tests that expect a derived row, a `fixes` result or a metered derive, and the collector step
   test. (The deferred and no-`fix_refs` cases pass on old code too, as they should.)
-- Witness on the fix: CI_GREEN_PLACEHOLDER
+- Witness on the fix: [`MTI-20`](https://app.witness.motiontic.com/d/MTI-20) attempt 3 (`153bf18`): `witness/deploy`
+  pass. (Attempt 2 failed: PROOF.md held an unformatted placeholder table that Biome rejects, and the web smoke
+  check reported `ti-api answered 500 for /v1/entries/CVE-1900-0500`, a stub that answers 500 on purpose; this PR
+  touches nothing in `apps/web`, and attempt 3 passed.)
 
 ## Backfill (staging)
 
@@ -64,7 +68,29 @@ table of PR #105 (cve-list was 1,878 there, 1,385 of them gold; rows have arrive
 rightly derives none: a pull request on `git.spip.net` (CVE-2026-33549, `pr:131`), a host with no known pull-request
 page, so no row is stored (docs/fix-commits.md).
 
-**After:** AFTER_PLACEHOLDER
+**First apply (not run yet).** Order: Witness green, review, merge, then apply from `main`, leaving out
+github-repo-advisories (its refs measured 0.750 precision in #105; a separate PR tightens that extraction, and they
+are derived after it lands):
+
+```sh
+node scripts/fix-commits-derive.mjs --env staging --exclude-source github-repo-advisories          # dry run
+node scripts/fix-commits-derive.mjs --env staging --exclude-source github-repo-advisories --apply
+```
+
+Its dry run (18 Dec 2026): 449 of 63,433 keys left out (every key a github-repo-advisories row names); 741 keys to
+derive, 1,996 upserts (1,976 new), 0 deletes; gold +1,385, silver +438. Leaving those keys out costs the other
+sources nothing: every row of theirs that needs deriving is still covered.
+
+| source             | keys | fix_refs derived | upserts | new rows | gold + | silver + |
+| ------------------ | ---: | ---------------: | ------: | -------: | -----: | -------: |
+| cve-list           |  717 |            1,925 |   1,941 |    1,925 |  1,385 |      433 |
+| github-advisory-db |   15 |               39 |      42 |       39 |      0 |        0 |
+| nvd                |    7 |                9 |      12 |        9 |      0 |        5 |
+| osv                |   15 |                6 |      25 |        6 |      0 |        0 |
+
+`--apply` prints the plan left after it (expect 0) and the rough check again; the after counts go in the evidence
+of the apply. Note: once this is deployed, a collector run that writes github-repo-advisories `fix_refs` derives
+them, as it should for every source; holding that source back fully means landing its extraction fix first.
 
 ## Risk
 

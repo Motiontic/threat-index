@@ -2,8 +2,10 @@
 // loader derived fix_commits; the collector's in-Worker steps wrote fix_refs and stopped. Dry run by default; `--apply`
 // writes. Runs from a laptop where wrangler is logged in (like scripts/quiet-old-changes.mjs); not in a loop sandbox.
 //
-//   node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--apply]
+//   node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]
 //
+// `--exclude-source` leaves out every vuln key that has a fix_refs row of that source (a derive reads all of a key's
+// rows, so the other sources' rows of those keys wait too); the plan prints how many keys that skips.
 // It runs the Workers' own derive (packages/db/src/fix-commits.ts: same guards, grading and D1 meter), bundled with
 // esbuild, against the remote D1 through `wrangler d1 execute --remote` (packages/db/src/fix-commits-backfill.ts).
 // The dry run reads every vuln key with fix_refs (or only those with a row of `--source`), plans each, and prints per
@@ -23,16 +25,20 @@ import { loadDotEnv, ROOT } from './wrangler-config.mjs';
 const DATABASES = ['ti_control', 'ti_advisories'];
 
 function parseArgs(argv) {
-  const out = { env: null, apply: false, source: null };
+  const out = { env: null, apply: false, source: null, exclude: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--apply') out.apply = true;
     else if (argv[i] === '--env') out.env = argv[++i] ?? null;
     else if (argv[i] === '--source') out.source = argv[++i] ?? null;
-    else throw new Error(`unknown argument ${argv[i]}`);
+    else if (argv[i] === '--exclude-source') {
+      const id = argv[++i];
+      if (!id) throw new Error('--exclude-source needs a source id');
+      out.exclude.push(id);
+    } else throw new Error(`unknown argument ${argv[i]}`);
   }
   if (out.env !== 'staging' && out.env !== 'production')
     throw new Error(
-      'usage: node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--apply]',
+      'usage: node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]',
     );
   return out;
 }
@@ -123,7 +129,7 @@ async function printMissing(b, dbs, label) {
 }
 
 async function main() {
-  const { env: target, apply, source } = parseArgs(process.argv.slice(2));
+  const { env: target, apply, source, exclude } = parseArgs(process.argv.slice(2));
   loadDotEnv();
   const b = await loadBackfill();
   const exec = makeExec(target);
@@ -133,7 +139,13 @@ async function main() {
   };
 
   await printMissing(b, dbs, 'before');
-  const keys = await b.fixRefKeys(dbs.ti_advisories, source ?? undefined);
+  const keys = await b.fixRefKeys(dbs.ti_advisories, { source: source ?? undefined, exclude });
+  if (exclude.length > 0) {
+    const all = await b.fixRefKeys(dbs.ti_advisories, { source: source ?? undefined });
+    console.log(
+      `excluding ${exclude.join(', ')}: ${all.length - keys.length} of ${all.length} keys left out`,
+    );
+  }
   const plan = await b.planBackfill(dbs, keys, { progress });
   printCounts(`${target} plan`, plan);
   if (!apply) {
