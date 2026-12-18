@@ -41,7 +41,8 @@ const KNOWN = new Set<string>([
   'subdomain_name',
 ]);
 
-const ENTRY_ID = /^\d{2}(\.\d{2}){2,3}$/;
+/** `01.01.00` up to `101.01.02.03.04.05` in V5 (17 Dec 2026): two or three digits, then two to five more parts. */
+const ENTRY_ID = /^\d{2,3}(\.\d{2}){2,5}$/;
 const DOMAIN = /^[1-9]$/;
 const SUBDOMAIN = /^([1-9])\.([1-9]|X)$/;
 

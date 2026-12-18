@@ -138,6 +138,14 @@ describe('mit-ai-risk parser', () => {
         subdomain_name: 'Privacy',
       }),
       row({ ...base, entry_id: 'bad', name: 'Bad id' }),
+      row({
+        ...base,
+        entry_id: '101.01.02.03.04.05',
+        name: 'Deep',
+        subdomain_code: '2.1',
+        subdomain_name: 'Privacy',
+      }),
+      row({ ...base, entry_id: '01.01.01.01.01.01.01', name: 'Too deep' }),
       row({ ...base, entry_id: '05.02.00', name: '   ' }),
       row({
         ...base,
@@ -149,11 +157,12 @@ describe('mit-ai-risk parser', () => {
       row({ ...base, entry_id: '05.04.00', name: 'A group', entry_type: 'group', is_risk: 'FALSE' }),
     ].join('\n');
     const out = parseMitAiRisk(csv);
-    expect(out.skipped).toBe(3);
+    expect(out.skipped).toBe(4);
     expect(out.records.map((r) => [r.id, r.parent ?? null])).toEqual([
       ['AIR-2', null],
       ['AIR-2.1', 'AIR-2'],
       ['AIR-05.01.00', 'AIR-2.1'],
+      ['AIR-101.01.02.03.04.05', 'AIR-2.1'],
       ['AIR-05.03.00', null],
     ]);
   });

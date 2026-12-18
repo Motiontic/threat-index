@@ -3,11 +3,11 @@
 Builds the two licence-`on` sources from the plan in #96 (`docs/plans/unbuilt-sources.md`, measured live on 18 Dec
 2026). This PR includes the plan commit; merging #96 first or this alone gives the same tree.
 
-| Source           | Before      | After                                                                                                    |
-| ---------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
-| `cpe-dictionary` | `not-built` | `since` on the CPE API (~1,400 names/day); first load from the 86 MB daily feed in E2B                   |
-| `mit-ai-risk`    | `not-built` | `heavy`, monthly; sheet id read from airisk.mit.edu/risks; 3,400 risks + 7 domains + 32 subdomains in V5 |
-| `uk-ico`         | `not-built` | `not-built`, now with the reason: ico.org.uk answers a Cloudflare challenge (403) to every path          |
+| Source           | Before      | After                                                                                                     |
+| ---------------- | ----------- | --------------------------------------------------------------------------------------------------------- |
+| `cpe-dictionary` | `not-built` | `since` on the CPE API (~1,400 names/day); first load from the 86 MB daily feed in E2B                    |
+| `mit-ai-risk`    | `not-built` | `heavy`, monthly; sheet id read from airisk.mit.edu/risks; 3,400 risks, 7 domains and 31 subdomains in V5 |
+| `uk-ico`         | `not-built` | `not-built`, now with the reason: ico.org.uk answers a Cloudflare challenge (403) to every path           |
 
 ## What changed
 
@@ -32,13 +32,18 @@ Builds the two licence-`on` sources from the plan in #96 (`docs/plans/unbuilt-so
   `packages/linker/src/map/cpe-product.test.ts`, `packages/patterns/test/heavy.test.ts` (`heavyUrl`),
   `e2b/jobs/src/load-shapes.test.ts` (`tar-json`: rows written; failures write no inbox),
   `apps/collector/test/pure.test.ts` (`isHeavySource`).
+- **Full-data checks** (run locally on the real downloads, not committed): the MIT parser on the whole V5 export
+  (2.8 MB) gives 3,438 records (7 domains, 31 subdomains, 3,400 risks), 0 skipped, no unknown columns. This
+  caught ids with three-digit documents and up to six parts (1,118 risks) that the first id rule dropped. The CPE
+  parser on 57,984 real names from the feed gives 7,760 products (of 8,155 distinct; 95% named), skips 3,813 names
+  whose title lacks the version, finds 469 renames, in 102 ms.
 - Fixtures are trimmed real data (`fixtures/*/SOURCE.md` says what was cut); nothing hand-written.
 - Workers tests (`make ci` on Witness): the schema test picks up `cpe_products` from the migration; the
   first-run coverage test changed as above.
 - Not run: the staging round trip (needs deploy). After merge, check on /sources that `cpe-dictionary` starts a
   `first-load` job and `mit-ai-risk` a `big-file` job, and `SELECT COUNT(*) FROM cpe_products` (expect roughly
   230,000, estimated from a 66k-name sample) and `SELECT COUNT(*) FROM techniques WHERE framework = 'airisk'`
-  (expect 3,439 for V5).
+  (expect 3,438 for V5).
 
 ## Risk
 
