@@ -1,0 +1,102 @@
+{
+ "tier": "gold",
+ "population": 112264,
+ "population_sha256": "c6441f8117ae9d52a5bee6c2fb365b28751abdeee15cb60b61962fb1a3988ba6",
+ "seed": 2026121801,
+ "n": 100,
+ "verdict_scheme": "Y fix, P partial/companion, N not the fix, U cannot tell; strict precision = Y/(n-U)",
+ "agreement": 100,
+ "cohen_kappa": null,
+ "judge1": {
+  "counts": {
+   "Y": 100,
+   "P": 0,
+   "N": 0,
+   "U": 0
+  },
+  "judged": 100,
+  "strict_precision_Y": 1.0,
+  "wilson95_strict": [
+   0.963,
+   1
+  ],
+  "lenient_precision_YP": 1.0,
+  "wilson95_lenient": [
+   0.963,
+   1
+  ]
+ },
+ "judge2": {
+  "counts": {
+   "Y": 100,
+   "P": 0,
+   "N": 0,
+   "U": 0
+  },
+  "judged": 100,
+  "strict_precision_Y": 1.0,
+  "wilson95_strict": [
+   0.963,
+   1
+  ],
+  "lenient_precision_YP": 1.0,
+  "wilson95_lenient": [
+   0.963,
+   1
+  ]
+ },
+ "both_judges_Y": {
+  "k": 100,
+  "n": 100,
+  "precision": 1.0,
+  "wilson95": [
+   0.963,
+   1
+  ]
+ },
+ "by_origin": {
+  "cna_git": {
+   "n": 100,
+   "judge1": {
+    "counts": {
+     "Y": 100,
+     "P": 0,
+     "N": 0,
+     "U": 0
+    },
+    "judged": 100,
+    "strict_precision_Y": 1.0,
+    "wilson95_strict": [
+     0.963,
+     1
+    ],
+    "lenient_precision_YP": 1.0,
+    "wilson95_lenient": [
+     0.963,
+     1
+    ]
+   },
+   "judge2": {
+    "counts": {
+     "Y": 100,
+     "P": 0,
+     "N": 0,
+     "U": 0
+    },
+    "judged": 100,
+    "strict_precision_Y": 1.0,
+    "wilson95_strict": [
+     0.963,
+     1
+    ],
+    "lenient_precision_YP": 1.0,
+    "wilson95_lenient": [
+     0.963,
+     1
+    ]
+   }
+  }
+ },
+ "disagreements": [],
+ "not_fix_rows": []
+}
