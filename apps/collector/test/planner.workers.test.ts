@@ -184,20 +184,23 @@ describe('plan', () => {
     const { queue } = fakeJobs();
     const notify: unknown[] = [];
     const env = { ...E, JOBS: queue, NOTIFY: { send: async (m: unknown) => notify.push(m) } } as never;
+    let n = 0;
+    // Unique ids: plan() also writes a `deferred` run row (keyed by id) for each held source.
     await plan({ cron: '0 5 * * 1', scheduledTime: NOW.getTime() } as ScheduledController, env, {
-      newId: () => 'x',
+      newId: () => `x${n++}`,
     });
     expect(notify).toHaveLength(0);
   });
 
   it('sends in chunks of at most 100', async () => {
     const sizes: number[] = [];
+    let n = 0;
     const JOBS = { sendBatch: async (m: unknown[]) => void sizes.push(m.length) } as never;
     await plan(
       { cron: CRON, scheduledTime: NOW.getTime() } as ScheduledController,
       { ...E, JOBS, NOTIFY: { send: async () => {} } } as never,
       {
-        newId: () => 'id',
+        newId: () => `id${n++}`,
       },
     );
     expect(sizes.every((n) => n <= 100)).toBe(true);
