@@ -1,0 +1,140 @@
+{
+ "shuffle_seed": 2026121905,
+ "rows": [
+  {
+   "row": "b0",
+   "ids": [
+    "GHSA-39rw-p6gr-5xrr"
+   ],
+   "repo": "https://github.com/zereight/gitlab-mcp",
+   "fix": "2533b9718d72459a29d10ba84683cd9d8fa0b4d7",
+   "fetch_error": false
+  },
+  {
+   "row": "b1",
+   "ids": [
+    "GHSA-8jjw-xqg5-7pvx"
+   ],
+   "repo": "https://github.com/ruvnet/ruflo",
+   "fix": "c0f205629bce59f2054dd3ecc96c5d0ae78aabd1",
+   "fetch_error": false
+  },
+  {
+   "row": "b2",
+   "ids": [
+    "GHSA-8jjw-xqg5-7pvx"
+   ],
+   "repo": "https://github.com/ruvnet/ruflo",
+   "fix": "d3cd2e2871b31f43afd94b496f7efee95fd784a7",
+   "fetch_error": false
+  },
+  {
+   "row": "b3",
+   "ids": [
+    "GHSA-3p7v-c5jp-v6x6"
+   ],
+   "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+   "fix": "3b601b5b577f403b4cb43ecb62d3b00308361ccb",
+   "fetch_error": false
+  },
+  {
+   "row": "b4",
+   "ids": [
+    "GHSA-ccjq-25j8-m4ph"
+   ],
+   "repo": "https://github.com/zzet/gortex",
+   "fix": "eb3237d1acaf3938d68ce2d42417ddd9f2ab91b4",
+   "fetch_error": false
+  },
+  {
+   "row": "b5",
+   "ids": [
+    "GHSA-v279-9wq4-63rm"
+   ],
+   "repo": "https://github.com/zereight/gitlab-mcp",
+   "fix": "26a5c90749358873a0b1ccca874d3a6e8c4e81d2",
+   "fetch_error": false
+  },
+  {
+   "row": "b6",
+   "ids": [
+    "GHSA-2hjm-frj2-hrmg"
+   ],
+   "repo": "https://github.com/mobile-next/mobile-mcp",
+   "fix": "36060d3cfb33646db25f00573b5597daba268aef",
+   "fetch_error": false
+  },
+  {
+   "row": "b7",
+   "ids": [
+    "GHSA-3whj-m8jj-x97q"
+   ],
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "fix": "77d1bf3fead66701101664a928615fb61a8188c9",
+   "fetch_error": false
+  },
+  {
+   "row": "b8",
+   "ids": [
+    "GHSA-48j5-hj63-c82c"
+   ],
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "fix": "15563b3474736bbea0c3a784fbbfc1d22583b376",
+   "fetch_error": false
+  },
+  {
+   "row": "b9",
+   "ids": [
+    "GHSA-9v4w-3mqh-6vmm"
+   ],
+   "repo": "https://github.com/stacklok/toolhive",
+   "fix": "39d0d14cd280b7bcad87f5163e4044f1eebbf982",
+   "fetch_error": false
+  },
+  {
+   "row": "b10",
+   "ids": [
+    "GHSA-f3r7-67gq-3pp6"
+   ],
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "fix": "0697ac0c50498c6dfab56badca246ac04070f62d",
+   "fetch_error": false
+  },
+  {
+   "row": "b11",
+   "ids": [
+    "GHSA-cvhc-p56v-qm9r"
+   ],
+   "repo": "https://github.com/stacklok/toolhive",
+   "fix": "29b8d00b7176cd9822f599bcfbc2e3bc3b323d7e",
+   "fetch_error": false
+  },
+  {
+   "row": "b12",
+   "ids": [
+    "GHSA-rr94-3mff-76gg"
+   ],
+   "repo": "https://github.com/zereight/gitlab-mcp",
+   "fix": "132cc0ad504d07c85f6d457abadf8ae5b4de8dac",
+   "fetch_error": false
+  },
+  {
+   "row": "b13",
+   "ids": [
+    "GHSA-w9jh-qh9x-rm6m"
+   ],
+   "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+   "fix": "d79e8a2dab14e2e6c71558b759b214cac2c09674",
+   "fetch_error": false
+  },
+  {
+   "row": "b14",
+   "ids": [
+    "GHSA-gjf9-fcgx-692v"
+   ],
+   "repo": "https://github.com/pinepaper/mcp-server",
+   "fix": "1eca4ce5f66a987fbcbca6924f9283602387c526",
+   "fetch_error": false
+  }
+ ]
+}

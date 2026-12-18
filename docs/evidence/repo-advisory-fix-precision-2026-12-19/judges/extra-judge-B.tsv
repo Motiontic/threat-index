@@ -1,0 +1,1 @@
+x0	N	This is #1383, which limits GitHub-token org namespaces to org Owners; the advisory is about DNS/HTTP domain auth accepting github.io Pages sites (fixed in #1506), and this diff does not touch domain auth.

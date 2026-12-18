@@ -1,0 +1,1252 @@
+[
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-pw4f-pq6v-x57r",
+  "vuln_key": "GHSA-pw4f-pq6v-x57r",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "9594b04de86728cfee8112d52f1eb0f3203032e6",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-94h5-jw58-qqq8",
+  "vuln_key": "GHSA-94h5-jw58-qqq8",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "64bc599e11a3f527c989ab2c1c3cc378d34ab5b4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-x2x3-p8j2-63mx",
+  "vuln_key": "GHSA-x2x3-p8j2-63mx",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "66471391c0b86f1fe31e9a28402aeb71d4d1bc2d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-rg7q-q2cr-372q",
+  "vuln_key": "GHSA-rg7q-q2cr-372q",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "cb27607c77e4bcca586181038d7a33281710e5d2",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-xrj8-9g8p-mc7v",
+  "vuln_key": "GHSA-xrj8-9g8p-mc7v",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "d766e90bb824f1d0dcc98401a412ef954dfd31c5",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "0xjacky/nginx-ui GHSA-gp79-j356-rr7m",
+  "vuln_key": "GHSA-gp79-j356-rr7m",
+  "repo": "https://github.com/0xjacky/nginx-ui",
+  "sha": "1b022804ea20e99053f1a0514416c851f1f34d1d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-h5v4-gc85-2p5h",
+  "vuln_key": "GHSA-h5v4-gc85-2p5h",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "c3d6a11f32bb1fbb1bbb61b08918df5a0f9ac030",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-755w-xm7c-8fw8",
+  "vuln_key": "GHSA-755w-xm7c-8fw8",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "5446cf6108fb8f937040c6fbb4e24b6e8e8d0d50",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-hff9-fvp5-7x9m",
+  "vuln_key": "GHSA-hff9-fvp5-7x9m",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "af9dae207b8b0d4add639e6c617d54d8519f1018",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-xxvq-65p5-xcrf",
+  "vuln_key": "GHSA-xxvq-65p5-xcrf",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-cg28-7f9h-4j75",
+  "vuln_key": "GHSA-cg28-7f9h-4j75",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-5j5q-c3r2-298h",
+  "vuln_key": "GHSA-5j5q-c3r2-298h",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "5b23d8bee9204e5d0e34771ed36a0bbb845e8d09",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-9g2j-vjjw-539h",
+  "vuln_key": "GHSA-9g2j-vjjw-539h",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "a8917c3d76ebce457b7ce5d3ca5a9d1f5a8bd8bc",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-93q2-jfg5-f97j",
+  "vuln_key": "GHSA-93q2-jfg5-f97j",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "8984ca1ae718a06cf53ad9cbbdd1d705e0091eb5",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-2ppj-7w59-8p6f",
+  "vuln_key": "GHSA-2ppj-7w59-8p6f",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "af1ff3597325e0e69993fe700deaf162c575f748",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-rh85-mrgh-3hgh",
+  "vuln_key": "GHSA-rh85-mrgh-3hgh",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "dffb391766237a491ac365ae114bf5d76146f4d8",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-rh85-mrgh-3hgh",
+  "vuln_key": "GHSA-rh85-mrgh-3hgh",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "2c0e9f4dc9b8bbc16b77fa9554286c13cd775362",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-j8w6-4c4p-p8h8",
+  "vuln_key": "GHSA-j8w6-4c4p-p8h8",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "8c8ee7bbf629faf7533f44e731bc6e60bd439611",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-j8w6-4c4p-p8h8",
+  "vuln_key": "GHSA-j8w6-4c4p-p8h8",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "f6c3a51560bca201a3ff28a3e657c7dda3f9f038",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-rfqq-7prc-qrr3",
+  "vuln_key": "GHSA-rfqq-7prc-qrr3",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "1787358eaea20ed9bd8cc69a70b84d293ae3e58d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-rfqq-7prc-qrr3",
+  "vuln_key": "GHSA-rfqq-7prc-qrr3",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "e57f84bff2d4a81ac2c07e1a25e65738575c300b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-r6wp-jq6v-4r39",
+  "vuln_key": "GHSA-r6wp-jq6v-4r39",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "6e552f6c1d871720336529edd8d2372b435770ff",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-r6wp-jq6v-4r39",
+  "vuln_key": "GHSA-r6wp-jq6v-4r39",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "eb8aeb975ee07d1e17a935d775d80b8afd616723",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-fg5q-m34g-pg2j",
+  "vuln_key": "GHSA-fg5q-m34g-pg2j",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "3161ae3fa1f4b53879f4aceadb3fa0462275832c",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "agentfront/frontmcp GHSA-fg5q-m34g-pg2j",
+  "vuln_key": "GHSA-fg5q-m34g-pg2j",
+  "repo": "https://github.com/agentfront/frontmcp",
+  "sha": "77aee913dad361a573ec9d26030865eb5566e2a6",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "bitbonsai/mcpvault GHSA-97wj-cq79-2crq",
+  "vuln_key": "GHSA-97wj-cq79-2crq",
+  "repo": "https://github.com/bitbonsai/mcpvault",
+  "sha": "adda8609be73fd5b3adaa14430b43c40c5cbfb18",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "doobidoo/mcp-memory-service GHSA-2mw6-h564-86wv",
+  "vuln_key": "GHSA-2mw6-h564-86wv",
+  "repo": "https://github.com/doobidoo/mcp-memory-service",
+  "sha": "c5796d8907ceeb1040e5506ec96e43c211069908",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "homeassistant-ai/ha-mcp GHSA-prrg-fp57-vcx4",
+  "vuln_key": "GHSA-prrg-fp57-vcx4",
+  "repo": "https://github.com/homeassistant-ai/ha-mcp",
+  "sha": "e11421c904ac5a4b24699d6444a8bd75b36bfe8b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "mobile-next/mobile-mcp GHSA-2hjm-frj2-hrmg",
+  "vuln_key": "GHSA-2hjm-frj2-hrmg",
+  "repo": "https://github.com/mobile-next/mobile-mcp",
+  "sha": "36060d3cfb33646db25f00573b5597daba268aef",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-48j5-hj63-c82c",
+  "vuln_key": "GHSA-48j5-hj63-c82c",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "15563b3474736bbea0c3a784fbbfc1d22583b376",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-3jqg-r5pp-rmp2",
+  "vuln_key": "GHSA-3jqg-r5pp-rmp2",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "a8370070a19e5dc11a8a50ba3d69543e5d9de2e2",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-3jqg-r5pp-rmp2",
+  "vuln_key": "GHSA-3jqg-r5pp-rmp2",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "571e2b3dd8606b46cd59f6d31bdfa9b514bbd137",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-v38p-wf49-hx2j",
+  "vuln_key": "GHSA-v38p-wf49-hx2j",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "a8370070a19e5dc11a8a50ba3d69543e5d9de2e2",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-3whj-m8jj-x97q",
+  "vuln_key": "GHSA-3whj-m8jj-x97q",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "77d1bf3fead66701101664a928615fb61a8188c9",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "modelcontextprotocol/servers GHSA-f3r7-67gq-3pp6",
+  "vuln_key": "GHSA-f3r7-67gq-3pp6",
+  "repo": "https://github.com/modelcontextprotocol/servers",
+  "sha": "0697ac0c50498c6dfab56badca246ac04070f62d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "nousresearch/hermes-agent GHSA-rfch-f32v-386j",
+  "vuln_key": "CVE-2026-153028",
+  "repo": "https://github.com/nousresearch/hermes-agent",
+  "sha": "99e244aed41bf0e158a2151bf722a8c7dbb3a290",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "oaslananka/kicad-mcp-pro GHSA-w9jh-qh9x-rm6m",
+  "vuln_key": "GHSA-w9jh-qh9x-rm6m",
+  "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+  "sha": "d79e8a2dab14e2e6c71558b759b214cac2c09674",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "oaslananka/kicad-mcp-pro GHSA-r998-943j-x5rg",
+  "vuln_key": "GHSA-r998-943j-x5rg",
+  "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+  "sha": "efb123dc96f8e496d0c5498751e3d2c4db058e4e",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "oaslananka/kicad-mcp-pro GHSA-3p7v-c5jp-v6x6",
+  "vuln_key": "GHSA-3p7v-c5jp-v6x6",
+  "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+  "sha": "3b601b5b577f403b4cb43ecb62d3b00308361ccb",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "oaslananka/kicad-mcp-pro GHSA-w265-gpx3-297m",
+  "vuln_key": "GHSA-w265-gpx3-297m",
+  "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+  "sha": "b10972d9a667b1d7847a3814ae7772dabc8cfc22",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "oaslananka/kicad-mcp-pro GHSA-w4vf-f435-9982",
+  "vuln_key": "GHSA-w4vf-f435-9982",
+  "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+  "sha": "d9062bf83986a1168752df60870289d99fb73e4d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-x6v6-fg8x-997h",
+  "vuln_key": "GHSA-x6v6-fg8x-997h",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "823ee72d76bcbeeff4a30cbb5a9a04ae63fc0359",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-rqfc-q7j9-5v59",
+  "vuln_key": "GHSA-rqfc-q7j9-5v59",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-h6vq-3549-mppq",
+  "vuln_key": "GHSA-h6vq-3549-mppq",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-jw77-57v9-jmcm",
+  "vuln_key": "GHSA-jw77-57v9-jmcm",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-m3m2-42jg-grrv",
+  "vuln_key": "GHSA-m3m2-42jg-grrv",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "omnigent-ai/omnigent GHSA-v3vj-mch3-x6c2",
+  "vuln_key": "GHSA-v3vj-mch3-x6c2",
+  "repo": "https://github.com/omnigent-ai/omnigent",
+  "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "opena2a-org/agent-identity-management GHSA-3hvp-fmvj-6gwx",
+  "vuln_key": "GHSA-3hvp-fmvj-6gwx",
+  "repo": "https://github.com/opena2a-org/agent-identity-management",
+  "sha": "a1f428de58c165172129efa8ddbb55a82167fedf",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "opena2a-org/agent-identity-management GHSA-638x-gwq7-xfh7",
+  "vuln_key": "GHSA-638x-gwq7-xfh7",
+  "repo": "https://github.com/opena2a-org/agent-identity-management",
+  "sha": "cd83c3aafe35da6fb9e4adc674ba1e74cc988f0e",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pinepaper/mcp-server GHSA-gjf9-fcgx-692v",
+  "vuln_key": "GHSA-gjf9-fcgx-692v",
+  "repo": "https://github.com/pinepaper/mcp-server",
+  "sha": "fc8fc610bebb6c15cf9ac9c4c080d3503e3f884c",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "pinepaper/mcp-server GHSA-gjf9-fcgx-692v",
+  "vuln_key": "GHSA-gjf9-fcgx-692v",
+  "repo": "https://github.com/pinepaper/mcp-server",
+  "sha": "1eca4ce5f66a987fbcbca6924f9283602387c526",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "pinepaper/mcp-server GHSA-358q-9p38-qcfh",
+  "vuln_key": "GHSA-358q-9p38-qcfh",
+  "repo": "https://github.com/pinepaper/mcp-server",
+  "sha": "d9ab649563744d7a8a95aab077a5995d9afc2471",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-cx77-j6h8-3382",
+  "vuln_key": "GHSA-cx77-j6h8-3382",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "d136b4ce681ceeaf68529fbf17b8bc276592740d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-25fp-988j-w29f",
+  "vuln_key": "GHSA-25fp-988j-w29f",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "8b6b0fd181850d1eae539c9166a7f5b352cbaa63",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-75j5-qp3x-mx37",
+  "vuln_key": "GHSA-75j5-qp3x-mx37",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "271ea4cd5e0e21ae306e3768af8fc4dd1b928298",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-75j5-qp3x-mx37",
+  "vuln_key": "GHSA-75j5-qp3x-mx37",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "9365b94ce2c2a8a0f3cce310445308530e178320",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-r3r9-3mrh-x966",
+  "vuln_key": "GHSA-r3r9-3mrh-x966",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "093062c6655682a20ff0814b468e0e877263d494",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-2h5x-4qc8-3x27",
+  "vuln_key": "GHSA-2h5x-4qc8-3x27",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "8f8eda64dc00a04661b2d136dfb9415fc4b26800",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "pipeboard-co/meta-ads-mcp GHSA-prmg-4fr3-mm6x",
+  "vuln_key": "GHSA-prmg-4fr3-mm6x",
+  "repo": "https://github.com/pipeboard-co/meta-ads-mcp",
+  "sha": "d5eaceeb00edb5a71c7432bb437bef120cc65bb6",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "qwed-ai/qwed-mcp GHSA-qj7c-h9rh-qppc",
+  "vuln_key": "GHSA-qj7c-h9rh-qppc",
+  "repo": "https://github.com/qwed-ai/qwed-mcp",
+  "sha": "a7b90a4affbfb4ae61fd4ff67df36a42f0db95a3",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "qwed-ai/qwed-mcp GHSA-425c-p25c-qxwh",
+  "vuln_key": "GHSA-425c-p25c-qxwh",
+  "repo": "https://github.com/qwed-ai/qwed-mcp",
+  "sha": "a7b90a4affbfb4ae61fd4ff67df36a42f0db95a3",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-8jjw-xqg5-7pvx",
+  "vuln_key": "GHSA-8jjw-xqg5-7pvx",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "c0f205629bce59f2054dd3ecc96c5d0ae78aabd1",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-8jjw-xqg5-7pvx",
+  "vuln_key": "GHSA-8jjw-xqg5-7pvx",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "d3cd2e2871b31f43afd94b496f7efee95fd784a7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-vqpp-qh58-2p7h",
+  "vuln_key": "GHSA-vqpp-qh58-2p7h",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "5048deda7554884b2801c493ee8702c9a41ad5ac",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-hmmg-9p82-2m6q",
+  "vuln_key": "GHSA-hmmg-9p82-2m6q",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "1c8757edc40d6fed49e70c73997ebf732c78faa4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-6rwv-52g2-vx7j",
+  "vuln_key": "GHSA-6rwv-52g2-vx7j",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "5048deda7554884b2801c493ee8702c9a41ad5ac",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-v68m-49gm-5hgw",
+  "vuln_key": "GHSA-v68m-49gm-5hgw",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "6104acc82e01ffa007ea06511769ec58a1f8c5a8",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-6m52-2492-94jj",
+  "vuln_key": "GHSA-6m52-2492-94jj",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "9936abe8b5650a7edc92708e314bb9b8337a7b79",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-824f-vf3p-849w",
+  "vuln_key": "GHSA-824f-vf3p-849w",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "9936abe8b5650a7edc92708e314bb9b8337a7b79",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "ruvnet/ruflo GHSA-ccc6-8rp2-chc3",
+  "vuln_key": "GHSA-ccc6-8rp2-chc3",
+  "repo": "https://github.com/ruvnet/ruflo",
+  "sha": "9936abe8b5650a7edc92708e314bb9b8337a7b79",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-qgr6-m6g8-63qq",
+  "vuln_key": "GHSA-qgr6-m6g8-63qq",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1859e88baabd37d8e7d3b8d4426744c237762e4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-jjhf-886r-pccg",
+  "vuln_key": "GHSA-jjhf-886r-pccg",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1859e88baabd37d8e7d3b8d4426744c237762e4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-xf3j-28v3-fhvf",
+  "vuln_key": "GHSA-xf3j-28v3-fhvf",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1859e88baabd37d8e7d3b8d4426744c237762e4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-m325-rv4q-mmjj",
+  "vuln_key": "GHSA-m325-rv4q-mmjj",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1859e88baabd37d8e7d3b8d4426744c237762e4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-h7j8-jj3w-3gp2",
+  "vuln_key": "GHSA-h7j8-jj3w-3gp2",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1859e88baabd37d8e7d3b8d4426744c237762e4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-h9fp-f6qf-fmpr",
+  "vuln_key": "GHSA-h9fp-f6qf-fmpr",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "ce0dac3c3125d8b2783b6cc355756127a27922e7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-4pw6-597w-4j25",
+  "vuln_key": "GHSA-4pw6-597w-4j25",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "5fc000343d5869f0092f42e4d548d58ce92ae7bd",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-4r28-jcfr-r78w",
+  "vuln_key": "GHSA-4r28-jcfr-r78w",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "75b21e13e61d31b6a87f80a3df5d1a5243d3f1ba",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-wgqf-vfvv-wmhj",
+  "vuln_key": "GHSA-wgqf-vfvv-wmhj",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "75b21e13e61d31b6a87f80a3df5d1a5243d3f1ba",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-q4q6-4xfw-224v",
+  "vuln_key": "GHSA-q4q6-4xfw-224v",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "75b21e13e61d31b6a87f80a3df5d1a5243d3f1ba",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-7m75-mmpr-wqq3",
+  "vuln_key": "GHSA-7m75-mmpr-wqq3",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "75b21e13e61d31b6a87f80a3df5d1a5243d3f1ba",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-w2fh-g3gq-fvc7",
+  "vuln_key": "GHSA-w2fh-g3gq-fvc7",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "02de4472662799f08ebd5eb5be8ac7bdc2ddc7c6",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-858p-q236-46cr",
+  "vuln_key": "GHSA-858p-q236-46cr",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "9b7d4c95923cf06abe98df4dc101b476ed28e204",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-8897-39j8-v2vj",
+  "vuln_key": "GHSA-8897-39j8-v2vj",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "52c9eae3b0a66f65cad9ffe39eb9774eb6b51afc",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-7rgx-7xr4-6477",
+  "vuln_key": "GHSA-7rgx-7xr4-6477",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "dc94d1eb56298e04e0db088651e896eac5dac4ad",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-8qj8-f76p-xf5w",
+  "vuln_key": "GHSA-8qj8-f76p-xf5w",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f7c9ecac6f9644971e5a28301b60cdaaeaf8b9d7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-w6cj-3vhw-q9rf",
+  "vuln_key": "GHSA-w6cj-3vhw-q9rf",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f7c9ecac6f9644971e5a28301b60cdaaeaf8b9d7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-hc9p-68ww-45mh",
+  "vuln_key": "GHSA-hc9p-68ww-45mh",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f7c9ecac6f9644971e5a28301b60cdaaeaf8b9d7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-f4f9-h94c-wvhh",
+  "vuln_key": "GHSA-f4f9-h94c-wvhh",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f7c9ecac6f9644971e5a28301b60cdaaeaf8b9d7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-q8fw-8mjr-p9wm",
+  "vuln_key": "GHSA-q8fw-8mjr-p9wm",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "57855c7943a61e52fa47005e5e66227b6e574dfc",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-3576-85q7-6443",
+  "vuln_key": "GHSA-3576-85q7-6443",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "57855c7943a61e52fa47005e5e66227b6e574dfc",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-c7h4-7rxx-c2hx",
+  "vuln_key": "GHSA-c7h4-7rxx-c2hx",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "5eec3c1fc83000149b326020a47cb780784dd187",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-4mgw-7qqx-rj4x",
+  "vuln_key": "GHSA-4mgw-7qqx-rj4x",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "28940525338be4f90a56a8174f518b9cc983d47d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-pf3h-hxvg-m8r7",
+  "vuln_key": "GHSA-pf3h-hxvg-m8r7",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "428d1a86c35217eaae680d2b2bdd7cfef4ae534d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-3974-rq5x-v6v9",
+  "vuln_key": "GHSA-3974-rq5x-v6v9",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "428d1a86c35217eaae680d2b2bdd7cfef4ae534d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-2mfg-fvvw-wj5q",
+  "vuln_key": "GHSA-2mfg-fvvw-wj5q",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "16401ebf20d429e92c1bbd107825413be8d3cdc0",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-cwhf-53mc-cj8r",
+  "vuln_key": "GHSA-cwhf-53mc-cj8r",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "16401ebf20d429e92c1bbd107825413be8d3cdc0",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-cgg3-5gq9-jpxf",
+  "vuln_key": "GHSA-cgg3-5gq9-jpxf",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "16401ebf20d429e92c1bbd107825413be8d3cdc0",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-cgm3-w5h4-frc8",
+  "vuln_key": "GHSA-cgm3-w5h4-frc8",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "16401ebf20d429e92c1bbd107825413be8d3cdc0",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-h582-3r24-g272",
+  "vuln_key": "GHSA-h582-3r24-g272",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "2c64604080046c56ad5a1e5119c3e0adcbe35f1f",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-c827-8866-c56c",
+  "vuln_key": "GHSA-c827-8866-c56c",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "c23a57b4056acc6cf839165e3c396ea6c6008674",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-7947-r4v3-h8mh",
+  "vuln_key": "GHSA-7947-r4v3-h8mh",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "b49f8089dfc270503db0ff91d0315530379df980",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-rg4x-jrvc-6fgc",
+  "vuln_key": "GHSA-rg4x-jrvc-6fgc",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "3791c23a8861eebd85c621063250b1bfccf3c724",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-c56p-2gfh-vppf",
+  "vuln_key": "GHSA-c56p-2gfh-vppf",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "f1aea002a7f9016154f918ebfb424e658d2d81ea",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-34qc-h764-pqrj",
+  "vuln_key": "GHSA-34qc-h764-pqrj",
+  "repo": "https://github.com/siyuan-note/siyuan",
+  "sha": "034f11a4d3b4719960d3ec975b9adf4c501ba79b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "siyuan-note/siyuan GHSA-m6pq-4377-39fx",
+  "vuln_key": "GHSA-m6pq-4377-39fx",
+  "repo": "https://github.com/siyuan-note/siyuan-harmony",
+  "sha": "515dd0048b1e537a81367ec0a81d22f151638395",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-cvhc-p56v-qm9r",
+  "vuln_key": "GHSA-cvhc-p56v-qm9r",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "29b8d00b7176cd9822f599bcfbc2e3bc3b323d7e",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-9v4w-3mqh-6vmm",
+  "vuln_key": "GHSA-9v4w-3mqh-6vmm",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "39d0d14cd280b7bcad87f5163e4044f1eebbf982",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-9v4w-3mqh-6vmm",
+  "vuln_key": "GHSA-9v4w-3mqh-6vmm",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "8a05eddd5cca1a34c5f96dc83c83d41cf7eb899b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-7pf9-83c6-cx2w",
+  "vuln_key": "GHSA-7pf9-83c6-cx2w",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "63f32f3e5dea1bd62b29162d33000f6a0da6e661",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-wm2j-ch74-276r",
+  "vuln_key": "GHSA-wm2j-ch74-276r",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "2c48f39580cbeb3bd1fbcae1d4087760e2d5b300",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-cppv-wvj3-6r9j",
+  "vuln_key": "GHSA-cppv-wvj3-6r9j",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "183978d7b8abe69d0583454e1a7d38e39226d27d",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "stacklok/toolhive GHSA-cppv-wvj3-6r9j",
+  "vuln_key": "GHSA-cppv-wvj3-6r9j",
+  "repo": "https://github.com/stacklok/toolhive",
+  "sha": "0c253225fc4199263194e8a07e616a4b76644fd0",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "sylphxai/anymd GHSA-f3xw-ff5r-rj7c",
+  "vuln_key": "GHSA-f3xw-ff5r-rj7c",
+  "repo": "https://github.com/sylphxai/pdf-reader-mcp",
+  "sha": "df4aa80c29d61dc1248e3801b5f78206e8719bb3",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "xorbitsai/inference GHSA-v43j-w7xm-2vwh",
+  "vuln_key": "GHSA-v43j-w7xm-2vwh",
+  "repo": "https://github.com/xorbitsai/inference",
+  "sha": "d458fcbf233a79334b25c66b714ac1cbc1ffef0b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "xorbitsai/inference GHSA-v43j-w7xm-2vwh",
+  "vuln_key": "GHSA-v43j-w7xm-2vwh",
+  "repo": "https://github.com/xorbitsai/inference",
+  "sha": "2ab499eb81d4544e8144e24cbb044b9618793328",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "xorbitsai/inference GHSA-2gq8-2q98-6w29",
+  "vuln_key": "GHSA-2gq8-2q98-6w29",
+  "repo": "https://github.com/xorbitsai/inference",
+  "sha": "4d36eb85f1dd6de653e0afc037e9b5a91906397e",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "xorbitsai/inference GHSA-h97g-6mc6-66hm",
+  "vuln_key": "GHSA-h97g-6mc6-66hm",
+  "repo": "https://github.com/xorbitsai/inference",
+  "sha": "250a5a459d6d04a3afa3402e2223cb60996369a3",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "xorbitsai/inference GHSA-3jw7-r8gq-5ggj",
+  "vuln_key": "GHSA-3jw7-r8gq-5ggj",
+  "repo": "https://github.com/xorbitsai/inference",
+  "sha": "90c3b59e86fc95530e0adbe459c0fd0ea567ea1b",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ },
+ {
+  "advisory": "zcaceres/markdownify-mcp GHSA-qr56-5hj5-j4g7",
+  "vuln_key": "GHSA-qr56-5hj5-j4g7",
+  "repo": "https://github.com/zcaceres/markdownify-mcp",
+  "sha": "f7bc9752a30cd154a59c4015d74de786cd02a0e9",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "zcaceres/markdownify-mcp GHSA-wp59-q6fv-34rx",
+  "vuln_key": "GHSA-wp59-q6fv-34rx",
+  "repo": "https://github.com/zcaceres/markdownify-mcp",
+  "sha": "f7bc9752a30cd154a59c4015d74de786cd02a0e9",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "zereight/gitlab-mcp GHSA-39rw-p6gr-5xrr",
+  "vuln_key": "GHSA-39rw-p6gr-5xrr",
+  "repo": "https://github.com/zereight/gitlab-mcp",
+  "sha": "2533b9718d72459a29d10ba84683cd9d8fa0b4d7",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "zereight/gitlab-mcp GHSA-v279-9wq4-63rm",
+  "vuln_key": "GHSA-v279-9wq4-63rm",
+  "repo": "https://github.com/zereight/gitlab-mcp",
+  "sha": "26a5c90749358873a0b1ccca874d3a6e8c4e81d2",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "zereight/gitlab-mcp GHSA-rr94-3mff-76gg",
+  "vuln_key": "GHSA-rr94-3mff-76gg",
+  "repo": "https://github.com/zereight/gitlab-mcp",
+  "sha": "132cc0ad504d07c85f6d457abadf8ae5b4de8dac",
+  "confidence": "medium",
+  "kinds": [
+   "ref_other"
+  ]
+ },
+ {
+  "advisory": "zzet/gortex GHSA-ccjq-25j8-m4ph",
+  "vuln_key": "GHSA-ccjq-25j8-m4ph",
+  "repo": "https://github.com/zzet/gortex",
+  "sha": "eb3237d1acaf3938d68ce2d42417ddd9f2ab91b4",
+  "confidence": "medium",
+  "kinds": [
+   "ref_web"
+  ]
+ }
+]

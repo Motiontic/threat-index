@@ -79,6 +79,11 @@ describe('advisory text links', () => {
       role('## Remediation\n\n[PR #7457](https://github.com/own/tool/pull/7457), in 0.14.0.')[7457],
     ).toBe('fix');
     expect(role('## Suggested remediation\n\nSee #7457.')).toEqual({});
+    expect(
+      role(
+        '### Affected versions and remediation\n\n[Owner-role change](https://github.com/own/tool/pull/1383)',
+      )[1383],
+    ).toBe('ambiguous');
     // A deployed revision is not the fix itself, and fenced code is skipped.
     const sha = 'a'.repeat(40);
     expect(

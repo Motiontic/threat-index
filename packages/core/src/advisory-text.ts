@@ -60,9 +60,12 @@ const DEPLOY_CUE = /\b(?:deploy(?:ed|ment)?|revision)\b/gi;
  */
 const CONTEXT_CUE =
   /\b(?:introduc\w*|root[ -]cause|regress\w*|incomplete|until|originally|original|earlier|previous(?:ly)?|prior|sibling|precedent|mirror\w*|nearest|was added|added in|found during|caused by|predates?|v\d+'s fix)\b/i;
-/** A heading over the fix: Fix, Fixed in, Fix commits, Patches, Resolution, Mitigation, Remediation. */
+/**
+ * A heading over the fix: Fix, Fixed in, Fix commits, Patches, Resolution anywhere in it; Remediation or Mitigation
+ * only as its first word ("Affected versions and remediation" also covers the bug's history).
+ */
 const FIX_HEADING =
-  /^#{1,6}\s.*\b(?:fix(?:e[sd])?|fix commits?|patch(?:e[sd]|es)?|resolution|resolved|mitigation|remediation)\b/i;
+  /^#{1,6}\s+(?:.*\b(?:fix(?:e[sd])?|fix commits?|patch(?:e[sd]|es)?|resolution|resolved)\b|\W*(?:remediation|mitigation)\b)/i;
 /** A reporter's advice, not what the maintainers shipped ("Suggested remediation", "Recommended fix"). */
 const ADVICE_HEADING = /^#{1,6}\s.*\b(?:suggest\w*|recommend\w*|propos\w*)\b/i;
 /** A heading about the bug's history: a link under it that its sentence does not call the fix is context. */

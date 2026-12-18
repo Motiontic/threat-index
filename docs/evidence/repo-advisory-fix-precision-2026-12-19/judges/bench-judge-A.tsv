@@ -1,0 +1,15 @@
+b0	N	This is the #567 redaction for get_project and update_project; it never touches update_default_branch, which is the remaining path the advisory names.
+b1	N	Adds Host/Origin guards to the @claude-flow/mcp transports (#4510), which the advisory says do not cover the separate ruvocal mcp-bridge express server.
+b2	N	Copies the same guard into @claude-flow/shared (#4517), which the advisory says does not cover the ruvocal mcp-bridge server.
+b3	N	Hardens pcb_3d_render output publishing, not the get_board_stats output symlink in board_stats.py.
+b4	N	Unrelated merge adding a standardcompute LLM gateway preset; it does not gate repo-local index.transforms.
+b5	N	This is the commit that introduced modify mode and its deleteTools list; it does not add the stop/cancel/unprotect tools the advisory names.
+b6	N	PR #377 only resolves symlinks on the allowed roots and allows hyphens in package names; it fixes neither the final-component symlink nor the cwd-as-root gap.
+b7	N	Fixes Windows junctions inside a Git directory, not the configured root's .git pointer self-validation.
+b8	N	Adds the mode-preserving chmod on the temp path; this introduces the path-based chmod the race exploits rather than binding operations to the temp inode.
+b9	N	PR #6304 is the earlier partial fix (authz filter and the unrecognized-mime branch) that the advisory says left the JSON and SSE branches and the request direction open.
+b10	N	This fixes GHSA-3whj (root .git pointer) by pinning git dirs; it does not stop the configured root path from being swapped for a symlink to another repository.
+b11	N	PR #5826 is the commit that hardcoded blockPrivateIPs=false in createOAuthConfigFromOIDCWithClient, so it introduced the gap rather than fixing it.
+b12	N	PR #700 is the commit that introduced reading the cwd .npmrc registry and token for the version check.
+b13	N	This is the earlier kicad_cli and dotenv hardening (the 4.21.3 fix), which the advisory says left the java and docker executables bare.
+b14	Y	The advisory's listed follow-up fix sanitizes the platform label with fileLabel at the remaining ad-export and parallel-film file-name sinks.

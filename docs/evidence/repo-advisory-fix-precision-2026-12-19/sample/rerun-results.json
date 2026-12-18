@@ -1,0 +1,1217 @@
+{
+ "before": {
+  "n": 100,
+  "Y": 75,
+  "strict_precision": 0.75,
+  "wilson95": [
+   0.657,
+   0.825
+  ]
+ },
+ "after": {
+  "served_rows": 75,
+  "Y": 72,
+  "strict_precision": 0.96,
+  "wilson95": [
+   0.889,
+   0.986
+  ],
+  "non_Y_served": [
+   [
+    "r46",
+    "P",
+    "companion-commit-listed-as-fix"
+   ],
+   [
+    "r79",
+    "P",
+    "companion-commit-listed-as-fix"
+   ],
+   [
+    "r81",
+    "P",
+    "companion-commit-listed-as-fix"
+   ]
+  ]
+ },
+ "correct_rows_below_medium": [
+  [
+   "r21",
+   "low"
+  ],
+  [
+   "r27",
+   "low"
+  ],
+  [
+   "r84",
+   "low"
+  ]
+ ],
+ "failures_removed": 22,
+ "old_rules_reproduce_staging_confidence": 98,
+ "rows": [
+  {
+   "row": "r0",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r1",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "text-#N-not-a-PR",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r2",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_other"
+   ]
+  },
+  {
+   "row": "r3",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r4",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "low",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r5",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r6",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r7",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r8",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "text-#N-not-a-PR",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r9",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r10",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r11",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r12",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r13",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r14",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r15",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r16",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r17",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r18",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "text-#N-not-a-PR",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r19",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r20",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r21",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_other"
+   ]
+  },
+  {
+   "row": "r22",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r23",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r24",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r25",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r26",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r27",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_other"
+   ]
+  },
+  {
+   "row": "r28",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r29",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r30",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r31",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r32",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r33",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r34",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r35",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r36",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r37",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "text-#N-not-a-PR",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r38",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r39",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "text-#N-not-a-PR",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r40",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r41",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r42",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r43",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r44",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r45",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r46",
+   "kind": "ref_other",
+   "settled": "P",
+   "error_type": "companion-commit-listed-as-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r47",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r48",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r49",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r50",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r51",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r52",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r53",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r54",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r55",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r56",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r57",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r58",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r59",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r60",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r61",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r62",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r63",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r64",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r65",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r66",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r67",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r68",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r69",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r70",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r71",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r72",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "low",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r73",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r74",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r75",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r76",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_other"
+   ]
+  },
+  {
+   "row": "r77",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r78",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r79",
+   "kind": "ref_other",
+   "settled": "P",
+   "error_type": "companion-commit-listed-as-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r80",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r81",
+   "kind": "ref_other",
+   "settled": "P",
+   "error_type": "companion-commit-listed-as-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r82",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r83",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r84",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_other"
+   ]
+  },
+  {
+   "row": "r85",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r86",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r87",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r88",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r89",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r90",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r91",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r92",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r93",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r94",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r95",
+   "kind": "ref_other",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r96",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-origin-or-context",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r97",
+   "kind": "ref_web",
+   "settled": "Y",
+   "error_type": "",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "medium",
+   "new_kinds": [
+    "ref_fix"
+   ]
+  },
+  {
+   "row": "r98",
+   "kind": "ref_other",
+   "settled": "N",
+   "error_type": "PR-named-as-earlier-or-sibling-fix",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "absent",
+   "new_kinds": []
+  },
+  {
+   "row": "r99",
+   "kind": "ref_web",
+   "settled": "N",
+   "error_type": "deploy-revision-link",
+   "staging_confidence": "medium",
+   "old_rules": "medium",
+   "new_rules": "low",
+   "new_kinds": [
+    "ref_web"
+   ]
+  }
+ ]
+}

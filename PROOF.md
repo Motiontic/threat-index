@@ -1,65 +1,93 @@
-# PROOF: vcdb never planned on 18 Dec (planner window and first-run cap), deferred runs leave a record
+# PROOF: a repository advisory's link is a fix only when its text says so
 
-Spec: `SPEC.md`. Dispatch task_acdde6800e2d.
+Follows #105. That blind hand check measured the fix commits `github-repo-advisories` adds at strict precision
+**0.750** (Wilson 95% LB **0.657**), and `GET /v1/fixes` serves them by default as `medium`. This PR tightens how
+links are read from the advisory text, and how they are graded, at the root. Evidence:
+`docs/evidence/repo-advisory-fix-precision-2026-12-19/`.
 
-## Cause (staging, read with `wrangler d1 execute ti_control_staging --remote`, SELECTs only)
+## Results
 
-- vcdb runs: `unchanged` 15 Dec 14:46:25, `failed` 16 Dec 14:46:55 and 17 Dec 14:46:15 (`github-budget: GitHub
-  request refused (hourly cap reached or stop active)`), then nothing on 18 Dec. Its cursor was last moved 10 Dec.
-- `apps/collector/src/planner.ts:116` and `:126-129` (old, `0754a9c`): successes were read only from `since = at - 2 * max cadence` on, which is 2 days on
-  the daily cron. At 18 Dec 14:45 the 15 Dec 14:46 success was just outside it, so vcdb had no `last`, and
-  `planner.ts:159` (`if (!last && isHeavySource(source)) firstRunHeavy.push(source)`) put it in the first-run heavy
-  cap (`FIRST_RUN_HEAVY_PER_TICK` = 2, least recently attempted first, `planner.ts:168-177`).
-- The three candidates on the 18 Dec daily tick: cpe-dictionary (never succeeded; last attempt 17 Dec 14:45:35.1),
-  trickest-cve (success 15 Dec, failed 16 and 17 Dec, the same window miss; last attempt 17 Dec 14:45:35.8) and vcdb
-  (17 Dec 14:46:15). vcdb was the latest, so it was the one dropped; staging shows cpe-dictionary and trickest-cve
-  started at 14:45 and no vcdb row. A capped source got no message and no row (`plan`, old `planner.ts:181-190`).
-- Not #95: it changed the GitHub guard, not the planner. The 16 and 17 Dec failures were the old all-host stop
-  (`github_stop` row after a 429, until midnight; `github_budget` hour 14 shows 0 requests on both days). Licence
-  `ask` is not gating (`canIngest('ask')` is true and vcdb has no KV override), and the cursor is a settled SHA.
+| Set | Before | After | Correct fixes moved below medium |
+| --- | --- | --- | --- |
+| **#105's 100 rows** (same seed 2026121901, settled verdicts) | 75 / 100 = **0.750** [0.657, 0.825] | 72 / 75 = **0.960** [0.889, 0.986] | 3 of 75 (References-list links, now `low`) |
+| **Holdout**: 120 advisories not in the sample, two fresh blind judges, 78/78 agreement | ≈ 0.82 (estimated) | kept rows 49 / 50 = **0.980** [0.895, 0.996] | 2 of the 26 rows no longer medium (5 before the Remediation-heading rule) |
+| **Bench**, 120 GHSA-only bugs | 95 exact fixes served | 80 | **1** (the other 14 are wrong bench labels: both judges said N) |
+
+- **On the 100 rows, the 22 N rows are all gone.** The 3 companion commits (P) stay, because the advisory lists them
+  under "Fix".
+- **Bench.** The bench marked some links the advisory text names as something else as fixes. Examples are
+  "Introduced in `132cc0a` (#700)", "main at `eb3237d`" (an affected version) and "a remaining path from PR #567".
+  Both blind judges said N on 14 of the 15 the new rules stop serving.
+- **The sample numbers are in-sample.** The rules were written from its failures, so the holdout is the fair
+  number.
+- **One rule came after the holdout.** A heading that starts with "Remediation" or "Mitigation" counts as a Fix
+  heading. It was added after the holdout was judged, and the evidence README §3 says so.
+  - Its first form also lifted one more row (GHSA-6whf `2bc37b1999`, under "Affected versions and remediation"),
+    which both judges said was N.
+  - The final form changes only 3 holdout rows, all judged Y, and nothing on the sample or the bench.
+
+## Why 58 of the 120 bench GHSA-only bugs are not in staging
+
+- **57 are in repos the first pass has not reached yet.** The source has had one run, 18 Dec 12:01–12:30 UTC. It
+  ended `github-deferred` at the GitHub hourly cap after 97 steps, with the cursor at repo 166 of 225. The 57 bugs
+  sit in 12 of the 59 repos left; 21 of them are in `siyuan-note/siyuan`. The source is `daily` (14:45 UTC) and
+  carries on from its cursor.
+- **1 is GHSA-rfch** (hermes-agent). Its repo was passed and the advisory handed on. It names CVE-2026-153028,
+  which has no record in staging yet, so the linker's CVE-keyed rule keeps it out of D1. It loads once CVE List
+  publishes the CVE. This is by design.
+- **None** is off the watchlist or skipped. The bench's `siyuan-harmony` row is published in `siyuan-note/siyuan`.
 
 ## What changed
 
-- `apps/collector/src/planner.ts:144-151`: the last-success query has no window, so only a source that has never succeeded
-  counts as a first run. `planSources` returns `{ due, held }` (`dueSources` keeps its signature). `plan` (`:209-233`) writes a
-  `deferred` run (tick time, error `HELD_REASON`) for every due source the heavy cap holds back.
-- `packages/core/src/control.ts`: new run status `deferred`.
-- `apps/collector/src/step.ts:197`: a `github-deferred` refusal on step 0 ends the run `deferred`, not `skipped`
-  (after progress it is still `ok`).
-- `packages/core/src/source-health.ts`: a `behind` source whose latest run is `deferred` says so in its reason.
+- **`packages/core/src/advisory-text.ts`.** `linkMentions` gives each PR or commit link the role its sentence gives
+  it: fix, ambiguous or context. A bare `#N` is a PR only when its role is fix or context. `ownRepoPrs` returns fix
+  PRs first and never context PRs.
+- **`packages/parsers/src/github-repo-advisory.ts`.**
+  - Fix links become `ref_fix`. Ambiguous links become `ref_web` or `ref_other`. Context links are dropped.
+  - A fix PR merged more than 365 days before publication is ambiguous.
+  - A PR from `prMerges` that the text no longer names as a PR is dropped.
+- **`packages/core/src/fix-commits.ts`.** `TEXT_LINK_SOURCES`: a `github-repo-advisories` link is `medium` only
+  as `ref_fix`. The one-repo rule no longer lifts it. Other sources are unchanged.
+- **`packages/patterns/src/repo-advisories.ts`.**
+  - It reads fix PRs first, never context PRs, and keeps `merged_at`.
+  - It skips PR reads only when the text names an own-repo commit *as the fix*.
+  - `RULES_VERSION = 2`: an older cursor keeps its place but forgets the per-repo marks, so every repo is listed
+    once more and stored advisories are parsed again.
+- **`docs/fix-commits.md`.** The repository-advisory rule.
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, pure unit tests): exit 0; 201 files passed, 3 skipped; 2,410 tests passed, 5 skipped.
-- New and changed tests:
-  - `apps/collector/test/planner.workers.test.ts` "a daily git source whose last success is older than the window
-    is due, not a capped first run": the 18 Dec history (success 3 days ago, failed 2 and 1 days ago) on the daily
-    cron; vcdb is due from its cursor, not held; the never-run heavy daily sources still share the cap.
-  - `planner.workers.test.ts` "records a deferred run for each due source held back by the first-run heavy cap":
-    every held source gets one `deferred` row with `HELD_REASON`, started ones get none, and the held ones are
-    planned the next day.
-  - `apps/collector/test/step.workers.test.ts`: a step-0 `github-deferred` refusal ends `deferred` with its reason.
-  - `packages/core/src/source-health.test.ts`: a deferred latest run shows in a `behind` reason and is not `failing`.
-- **Fails on the old code:** the first commit (`d699ce1`) holds only the tests, on `main`'s code. Witness
-  [`MTI-26`](https://app.witness.motiontic.com/d/MTI-26) attempt 1: build failed, `Failed Tests 3`. Locally the
-  pure step fails 1 on the old code (the source-health test).
-- Witness on the fix: [`MTI-26`](https://app.witness.motiontic.com/d/MTI-26) attempt 3 (`f4daa7d`): `witness/deploy`
-  pass; all 6 `make ci` steps passed, gate files same as main, Workers tests 69 files passed. Attempt 2 (`d7bf719`)
-  failed 2 existing `plan` tests ("notifies only on the 3-hourly cron", "sends in chunks of at most 100"): they pass
-  a constant `newId`, so the new `deferred` rows collided on `runs.id`. Production ids are ULIDs; the tests now give
-  unique ids.
+- `pnpm build` is clean: Biome, `tsc`, and 2,394 unit tests passed, 5 skipped. The heap messages in the log come
+  from tests that crash child processes on purpose.
+- **New tests:**
+  - every #105 error type in `advisory-text.test.ts` ("Lookup #1", stack frame, `(#3-0)`, introduced, until, another
+    GHSA's fix, Root cause heading, context over fix, Remediation and Suggested remediation headings, deployed
+    revision, fenced code);
+  - the parser's roles and the 365-day guard;
+  - the derive's text-link rule;
+  - the pattern reads only fix and ambiguous PRs;
+  - an old cursor re-reads from each repo's first page and keeps its place.
+- **The re-run** (`rerun.mts`) bundles each checkout's own pattern, parser, linker and derive. The old rules
+  reproduce staging's confidence for 98 of the 100 rows; the other 2 are explained in the README §2.
+- **Reads only.** GitHub reads were read-only `gh api` calls. Staging D1 reads were SELECTs. Nothing was written to
+  staging, and no local server or database was run.
 
 ## Risk
 
-- Low. The success query now reads every `runs` row with an ok status (about 5,000 rows on staging today) once per
-  tick instead of a window; `/v1/sources` already reads the whole table this way.
-- `deferred` is a new `runs.status` value (free text column, no migration). `/v1/sources` passes it through as
-  `lastRunStatus` (the MCP tool accepts `^[a-z_]{1,32}$`). Health treats it like any non-failed run.
-- A held heavy source now writes one row per tick while it waits (on a new environment, up to about 23 rows per
-  3-hourly tick until the first loads are done).
+- **Coverage.** Fewer repository-advisory commits are served at `medium`: 106 + 3 of 131 on the holdout. The ones
+  not served stay stored as `low` (`GET /v1/fixes?min_confidence=low`) or are not stored, when the text names them
+  as context.
+- **GitHub requests.** The `RULES_VERSION` re-pass costs about one more first pass, which is one or two daily runs
+  under the GitHub cap. It reads fewer PRs than before.
+- **Existing rows.** No `fix_commits` row comes from repository advisories yet (#105 §1: the in-Worker derive is
+  missing). Stored `ref_other`/`ref_web` refs are already `low` under the new derive until the re-pass rewrites them.
+- **Other sources.** The derive change is scoped to `TEXT_LINK_SOURCES = {github-repo-advisories}`. The rows of
+  every other source get the same confidence as before; the existing `fix-commits` tests pass unchanged.
+- **Sensitive paths.** None: no auth, licence gate, webhook, migration or CI file changes.
 
 ## How to revert
 
-Revert this PR's commits. No data migration; existing `deferred` rows read as a non-success, non-failed status.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+Revert the merge commit. The parser and pattern go back to #99's rules, and the derive goes back to the one-repo
+rule. Stored `fix_refs` rows of kind `ref_fix` from repository advisories are still valid kinds, and they stay
+`medium`. The pattern's `RULES_VERSION` cursor is ignored by the old code, which reads `at` and `r` as before.
+No migration is involved.

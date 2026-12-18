@@ -1,0 +1,15 @@
+b0	N	Commit is the earlier #567 fix redacting get_project/update_project; the advisory is the remaining update_default_branch path it left unredacted.
+b1	N	Commit adds the Host/Origin guard to @claude-flow/mcp (#4510), which the advisory says does not cover the separate ruvocal mcp-bridge express server.
+b2	N	Commit copies the guard into @claude-flow/shared (#4517); the advisory is about the ruvocal mcp-bridge/index.js server, which this diff does not touch.
+b3	N	Commit hardens the 3D render output in pcb_3d_render.py, not the get_board_stats board_stats.txt symlink path in board_stats.py.
+b4	N	Commit only adds a standardcompute LLM gateway preset and does nothing to gate repo-local index.transforms.
+b5	N	Commit introduces GITLAB_PERMISSION_MODE and its deleteTools set, which is where the gap comes from; it does not add the stop/cancel/unprotect tools.
+b6	N	Commit (#377) only realpaths the allowed roots and loosens the package-name regex; it neither rejects a final-component symlink nor stops cwd being / or home.
+b7	N	Commit refuses Windows junctions inside a Git directory, a different bypass from the configured root's .git pointer self-validation.
+b8	N	Commit adds the path-based chmod of the temp file that the advisory's race exploits; it does not bind the operations to the temp inode.
+b9	N	Commit is the earlier #6304 BOM fix for response_filter and the unrecognized-MIME branch; the advisory covers the JSON/SSE branches and request direction it left open.
+b10	N	Commit fixes the .git-pointer retarget (GHSA-3whj) by recording git dirs at startup, but allowed is still resolved per call, so replacing the root with a symlink is not addressed.
+b11	N	Commit #5826 is the SSRF hardening that hardcoded blockPrivateIPs=false in createOAuthConfigFromOIDCWithClient, so it leaves the advisory's path unguarded.
+b12	N	Commit #700 introduced the cwd .npmrc registry and env-expanded authToken lookup that the advisory describes.
+b13	N	Commit is the earlier kicad_cli and dotenv hardening; the advisory says it did not cover the bare java/docker executables in freerouting.
+b14	Y	Follow-up commit named in the advisory sanitizes the platform label through fileLabel in the ad export and parallel film paths, real fixing work for this path traversal.

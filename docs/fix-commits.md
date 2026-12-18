@@ -43,14 +43,21 @@ bitbucket.org), so the same commit named by two sources joins.
 
 ## Confidence
 
-| Origin      | Confidence | When                                                                                     |
-| ----------- | ---------- | ---------------------------------------------------------------------------------------- |
-| `advisory`  | `high`     | named by a `GIT` range, or by two or more distinct advisory records                      |
-| `advisory`  | `medium`   | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them |
-| `advisory`  | `low`      | everything else, and every pull request                                                  |
-| `cna_git`   | `high`     | always (a commit the CNA gives as the end of an affected git range)                      |
-| `patch_ref` | `medium`   | every commit (one tier: the one-repo split measured no better, see below)                |
-| `patch_ref` | `low`      | every pull request                                                                       |
+| Origin      | Confidence | When                                                                                          |
+| ----------- | ---------- | --------------------------------------------------------------------------------------------- |
+| `advisory`  | `high`     | named by a `GIT` range, or by two or more distinct advisory records                           |
+| `advisory`  | `medium`   | a single clear `FIX` link, or one record's commits all in one repo and at most 3 of them (\*) |
+| `advisory`  | `low`      | everything else, and every pull request                                                       |
+| `cna_git`   | `high`     | always (a commit the CNA gives as the end of an affected git range)                           |
+| `patch_ref` | `medium`   | every commit (one tier: the one-repo split measured no better, see below)                     |
+| `patch_ref` | `low`      | every pull request                                                                            |
+
+(\*) **Repository advisories** (`github-repo-advisories`) are not lifted by the one-repo rule. They have no references list, only free text. A link in the text is
+`medium` only when its sentence names it as the fix ("fixed in", "patched by", "resolved by", "Fix:", or a link under
+a Fix, Patches, Resolution or Remediation heading), and is then stored as `ref_fix`. A link named as the change
+that introduced the bug, its root cause, an earlier or incomplete fix, or another advisory's fix is not stored. Any
+other link (a References list, a table row, a deployed revision) is `low`. A bare `#N` is a PR only when its sentence
+names it as the fix. Measured on the #105 sample and a blind holdout: `docs/evidence/repo-advisory-fix-precision-2026-12-19/`.
 
 `GET /v1/fixes` returns `advisory` rows of `medium` and above by default. Treat `low` as a lead to check, not a
 fix. Measured precision per origin and tier: `docs/evidence/fix-commits-2026-12-17/` (advisory) and

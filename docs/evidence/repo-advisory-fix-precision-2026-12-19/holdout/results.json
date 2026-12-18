@@ -1,0 +1,48 @@
+{
+ "frame_advisories": 355,
+ "drawn_advisories": 120,
+ "seed": 2026121902,
+ "judges_agree": 78,
+ "judged": 78,
+ "old_rules_medium_rows": 131,
+ "rules_981417e": {
+  "medium_rows": 106,
+  "kept_sample": {
+   "n": 50,
+   "Y": 49,
+   "P": 1,
+   "strict_precision": 0.98,
+   "wilson95": [
+    0.895,
+    0.996
+   ]
+  },
+  "dropped_census": {
+   "n": 26,
+   "Y": 5,
+   "N": 21
+  }
+ },
+ "estimated_old_precision": 0.824,
+ "sample_added_rows": {
+  "h29": "Y",
+  "h45": "Y"
+ },
+ "rules_final_remediation_heading": {
+  "recovered_rows": [
+   "h0",
+   "h13",
+   "h52"
+  ],
+  "recovered_verdicts": [
+   "Y",
+   "Y",
+   "Y"
+  ],
+  "correct_rows_still_below_medium": [
+   "h19",
+   "h35"
+  ],
+  "note": "heading must start with Remediation or Mitigation; a2b1baf (anywhere in the heading) also lifted GHSA-6whf 2bc37b1999, judged N by both judges (x0)"
+ }
+}
