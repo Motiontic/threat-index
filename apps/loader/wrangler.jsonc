@@ -43,6 +43,8 @@
     // chunks all wake just after midnight UTC.
     "consumers": [{ "queue": "ti-load", "max_batch_size": 1, "max_retries": 10, "max_concurrency": 5 }]
   },
+  // FIRST_LOAD_DAILY_CAP (a var, unset here on purpose): the daily first-load write cap. Unset means 1,000,000.
+  // Staging takes it from TI_FIRST_LOAD_DAILY_CAP_STAGING; see docs/deploy.md.
 
   "env": {
     "staging": {
@@ -79,7 +81,9 @@
         "consumers": [
           { "queue": "ti-load-staging", "max_batch_size": 1, "max_retries": 10, "max_concurrency": 5 }
         ]
-      }
+      },
+      // Optional: when TI_FIRST_LOAD_DAILY_CAP_STAGING is unset the var is dropped and the cap is 1,000,000.
+      "vars": { "FIRST_LOAD_DAILY_CAP": "${TI_FIRST_LOAD_DAILY_CAP_STAGING?}" }
     }
   }
 }

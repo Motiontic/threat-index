@@ -72,3 +72,17 @@ it("ti-mcp's config fills a placeholder inside a longer string (the staging reso
   expect(prod.workers_dev).toBe(false);
   expect(prod.routes).toBeUndefined();
 });
+
+it("ti-loader's FIRST_LOAD_DAILY_CAP: never set for production, optional for staging", async () => {
+  const { readFileSync } = await import('node:fs');
+  const ts = (await import('typescript')).default;
+  const file = new URL('../apps/loader/wrangler.jsonc', import.meta.url);
+  const parsed = ts.parseConfigFileTextToJson('wrangler.jsonc', readFileSync(file, 'utf8'));
+  const all = { TI_FIRST_LOAD_DAILY_CAP_STAGING: '3000000', TI_FIRST_LOAD_DAILY_CAP: '3000000' };
+  const prod = fillConfig(parsed.config, 'production', all, quiet);
+  expect(prod.vars?.FIRST_LOAD_DAILY_CAP).toBeUndefined();
+  expect(fillConfig(parsed.config, 'staging', {}, quiet).env.staging.vars).toEqual({});
+  expect(fillConfig(parsed.config, 'staging', all, quiet).env.staging.vars).toEqual({
+    FIRST_LOAD_DAILY_CAP: '3000000',
+  });
+});

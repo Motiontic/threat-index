@@ -209,6 +209,67 @@ describe('deferral', () => {
   });
 });
 
+describe('FIRST_LOAD_DAILY_CAP', () => {
+  const seed = (n: number) =>
+    env.DB_CONTROL.prepare('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)').bind(today(), n).run();
+
+  it('a lower configured cap defers a first-load chunk the default would load', async () => {
+    await seed(19_990);
+    await put(KEY, await gz(sample));
+    const { m, sent } = await run(body({ priority: 'first-load' }), {
+      env: { FIRST_LOAD_DAILY_CAP: '20000' },
+    });
+    expect(m.ack).toHaveBeenCalledOnce();
+    expect(sent.length).toBe(1);
+    expect(await meter()).toBe(19_990); // untouched
+    expect(await total()).toBe(0);
+  });
+
+  it('a higher configured cap loads a first-load chunk the default would defer', async () => {
+    await seed(FIRST_LOAD_DAILY_CAP);
+    await put(KEY, await gz(sample));
+    const { m, sent } = await run(body({ priority: 'first-load' }), {
+      env: { FIRST_LOAD_DAILY_CAP: '3000000' },
+    });
+    expect(m.ack).toHaveBeenCalledOnce();
+    expect(sent).toEqual([]);
+    expect(await meter()).toBe(FIRST_LOAD_DAILY_CAP + 17); // counted exactly once
+    expect(hasEvent('first_load_cap_invalid')).toBe(false);
+  });
+
+  it('a bad value fails closed to 1,000,000 and is logged without the value', async () => {
+    await seed(FIRST_LOAD_DAILY_CAP);
+    await put(KEY, await gz(sample));
+    const { m, sent } = await run(body({ priority: 'first-load' }), { env: { FIRST_LOAD_DAILY_CAP: '5e9' } });
+    expect(m.ack).toHaveBeenCalledOnce();
+    expect(sent.length).toBe(1); // deferred at the default
+    expect(await meter()).toBe(FIRST_LOAD_DAILY_CAP);
+    expect(hasEvent('first_load_cap_invalid')).toBe(true);
+    expect(logs.join('\n')).not.toContain('5e9');
+  });
+
+  it('is read once per invocation, not once per message', async () => {
+    let reads = 0;
+    const e = {
+      DB_CONTROL: env.DB_CONTROL,
+      DB_VULNS: env.DB_VULNS,
+      DB_ADVISORIES: env.DB_ADVISORIES,
+      DB_SIGNALS: env.DB_SIGNALS,
+      DB_WORLD: env.DB_WORLD,
+      BUCKET: env.BUCKET,
+      LOAD: { send: async () => {} },
+      get FIRST_LOAD_DAILY_CAP() {
+        reads++;
+        return 'bad';
+      },
+    } as unknown as Env;
+    const messages = [msg(null), msg(null), msg(null)];
+    await consume({ queue: 'ti-load-staging', messages } as unknown as MessageBatch<LoadMessage>, e);
+    expect(reads).toBe(1);
+    expect(events().filter((x) => x.event === 'first_load_cap_invalid').length).toBe(1);
+  });
+});
+
 describe('bad message bodies', () => {
   const cases: [string, unknown][] = [
     ['null', null],

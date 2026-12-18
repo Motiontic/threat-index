@@ -79,6 +79,29 @@ describe('releaseWrites', () => {
   });
 });
 
+describe('reserveWrites with a configured first-load cap', () => {
+  it('a lower cap stops first-load at it; the meter counts exactly, and steady still passes', async () => {
+    expect(await reserveWrites(db, 19_999, 'first-load', NOW, 20_000)).toBe(true);
+    expect(await reserveWrites(db, 1, 'first-load', NOW, 20_000)).toBe(true);
+    expect(await reserveWrites(db, 1, 'first-load', NOW, 20_000)).toBe(false);
+    expect(await meter()).toBe(20_000);
+    expect(await reserveWrites(db, 5, 'steady', NOW)).toBe(true);
+    expect(await meter()).toBe(20_005);
+  });
+  it('a higher cap lets first-load pass the default, counting the same meter', async () => {
+    expect(await reserveWrites(db, FIRST_LOAD_DAILY_CAP, 'first-load', NOW, 3_000_000)).toBe(true);
+    expect(await reserveWrites(db, 1, 'first-load', NOW)).toBe(false); // the default still stops at 1,000,000
+    expect(await reserveWrites(db, 1, 'first-load', NOW, 3_000_000)).toBe(true);
+    expect(await meter()).toBe(FIRST_LOAD_DAILY_CAP + 1);
+  });
+  it('budgetUsage reports the cap it is given', async () => {
+    await reserveWrites(db, 25_000, 'steady', NOW);
+    const u = await budgetUsage(db, NOW, 3_000_000);
+    expect(u.firstLoadCap).toBe(3_000_000);
+    expect(u.firstLoadRemaining).toBe(3_000_000 - 25_000);
+  });
+});
+
 describe('budgetUsage', () => {
   it('is zeros when today has no row', async () => {
     expect(await budgetUsage(db, NOW)).toEqual({
