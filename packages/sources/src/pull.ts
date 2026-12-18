@@ -42,9 +42,13 @@ export interface PullConfig {
     /**
      * A bulk file for the first load, when the API is too slow to page from the start (CPE dictionary: 1.9 M names).
      * With no cursor the pattern hands this URL to the `first-load` job instead of the API URL, and the cursor starts
-     * a day back, so changes made after the file was built are read again. Wins over `lookbackDays`.
+     * a day back (a fallback only). Wins over `lookbackDays`.
+     *
+     * `asOf` says when the file was built: `pattern`'s group 1, an ISO timestamp with a zone, read from the first
+     * 4 KB of `asOf.url`. The job reads it before the download and sends it as the source's cursor, so the first
+     * update starts exactly where the file ends. A job that cannot read it fails.
      */
-    firstLoad?: { url: string };
+    firstLoad?: { url: string; asOf?: { url: string; pattern: string } };
   };
   fingerprint?: {
     url: string;

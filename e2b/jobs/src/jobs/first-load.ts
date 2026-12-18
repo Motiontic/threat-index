@@ -187,6 +187,26 @@ export const TAR_JSON_MAX_ENTRY_BYTES = 128 * 1024 ** 2;
 export const TAR_JSON_MAX_TOTAL_BYTES = 4 * 1024 ** 3;
 export const TAR_JSON_MAX_ENTRIES = 200;
 
+const AS_OF_BYTES = 4096;
+const ZONED_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([zZ]|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * When a `firstLoad` feed was built (`firstLoad.asOf`): an ISO timestamp with a zone, as UTC. Read before the download,
+ * so a feed rebuilt meanwhile makes the next update re-read a little, never skip. Throws when it cannot be read.
+ */
+export async function feedAsOf(
+  asOf: { url: string; pattern: string },
+  net: { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> },
+): Promise<string> {
+  const res = await fetchDocument(asOf.url, net);
+  const text = res ? await readTextLimited(res, 1024 * 1024) : null;
+  const m = text === null ? null : new RegExp(asOf.pattern).exec(text.slice(0, AS_OF_BYTES));
+  const raw = m?.[1]?.trim() ?? '';
+  const t = ZONED_ISO.test(raw) ? Date.parse(raw) : Number.NaN;
+  if (Number.isNaN(t)) throw new Error('feed: build time not found (firstLoad.asOf)');
+  return new Date(t).toISOString();
+}
+
 /** The archive caps for a source: its own values, kept within the hard ceilings. */
 export function archiveLimits(git: { maxFiles?: number; maxBytes?: number }) {
   const pick = (v: number | undefined, dflt: number, hard: number) =>
@@ -228,6 +248,7 @@ function documentParser(parser: ParserModule) {
   let records: ParsedRecord[] = [];
   let docs = 0;
   let failed = 0;
+  let skipped = 0;
   let firstError: unknown;
   return {
     /** Takes the records parsed so far and starts an empty buffer. */
@@ -242,12 +263,14 @@ function documentParser(parser: ParserModule) {
       try {
         const parsed = parser.parse(input);
         for (const r of (Array.isArray(parsed) ? parsed : parsed.records) as ParsedRecord[]) records.push(r);
+        if (!Array.isArray(parsed)) skipped += parsed.skipped ?? 0;
       } catch (err) {
         failed++;
         firstError ??= err;
       }
     },
-    stats: () => ({ docs, failed }),
+    /** `skipped`: rows the parser dropped on purpose (ParseResult.skipped), summed over documents. */
+    stats: () => ({ docs, failed, skipped }),
     /** Fails with the first error when every document threw. */
     finish(): void {
       if (docs > 0 && failed === docs)
@@ -313,6 +336,8 @@ export async function runLoad(
   const hasRecords = () => total > 0;
   /** Set when an update stopped short of the end of its window: the last change-list line it took. */
   let reached: Pair | undefined;
+  /** A `tar-json` feed's build time (`firstLoad.asOf`): the source's cursor once the load completes. */
+  let builtAt: string | undefined;
   // Package rows: first-load mode never writes them (they would load at first-load priority, days late, outside
   // the backfill's cap), nor does an update from a whole archive or one over the cap.
   const keepPackages = mode === 'update' && shape !== 'archive';
@@ -471,6 +496,11 @@ export async function runLoad(
           oversizeRefs = [target[1]];
         }
       } else if (shape === 'tar-json') {
+        const asOf = source.pull?.since?.firstLoad?.asOf;
+        if (asOf) {
+          builtAt = await feedAsOf(asOf, net);
+          ctx.log('feed built', { at: builtAt });
+        }
         let kept = 0;
         let filtered = 0;
         const tar = await withScratch(job.id, async (dir) => {
@@ -554,7 +584,12 @@ export async function runLoad(
       }
 
       const stats = docs.stats();
-      ctx.log('documents parsed', { documents: stats.docs, failed: stats.failed, oversize });
+      ctx.log('documents parsed', {
+        documents: stats.docs,
+        failed: stats.failed,
+        skipped: stats.skipped,
+        oversize,
+      });
       if (oversize > 0) {
         // Until 17 Dec 2026 a job whose every document was over the limit threw, the cursor never moved, and
         // the source retried the same documents every run (Red Hat on staging). Skipped now, on record.
@@ -595,7 +630,11 @@ export async function runLoad(
       job.id,
       rows,
       now,
-      reached ? { kind: 'timestamp', value: JSON.stringify(reached) } : undefined,
+      reached
+        ? { kind: 'timestamp', value: JSON.stringify(reached) }
+        : builtAt
+          ? { kind: 'timestamp', value: builtAt }
+          : undefined,
     );
     ctx.log('inbox written', { chunks, rows: rows.length });
   };

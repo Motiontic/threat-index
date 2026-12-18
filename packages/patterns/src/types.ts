@@ -1,5 +1,6 @@
 import type { JobRequest } from '@ti/core/control';
 import type { GithubGuard } from '@ti/core/github-budget';
+import type { RateGuard } from '@ti/core/rate-budget';
 import type { CredentialName, Cursor, Receipt } from '@ti/core/types';
 import type { PatternName, SourceConfig } from '@ti/sources/registry';
 
@@ -36,6 +37,11 @@ export interface PatternContext {
    * retry, and no GitHub request after a 429 or rate-limit 403 until the stop ends.
    */
   githubGuard?: GithubGuard;
+  /**
+   * The shared request budget for a source with `rateLimit.shared` (rate_budget, in ti_control). The collector
+   * passes one built over DB_CONTROL. Without it a source is paced only inside its own step.
+   */
+  rateGuard?: RateGuard;
 }
 
 export interface RawItem {

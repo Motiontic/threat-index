@@ -47,7 +47,9 @@ Two optional knobs for big or moving upstreams:
 
 - `since.firstLoad: { url }`: a bulk file (a `.tar.gz` of JSON documents in the API's own shape) that the first
   run hands to the E2B `first-load` job instead of paging the API from the start (the `tar-json` input shape in
-  `e2b/README.md`). The cursor then starts a day back. Used by `cpe-dictionary` (1.9 M CPE names).
+  `e2b/README.md`). Add `asOf: { url, pattern }` (a small file holding the feed's build time, with its zone) and
+  the cursor starts at that time, so the first API window neither reads the snapshot again nor skips what changed
+  after it; without `asOf` it starts a day back. Used by `cpe-dictionary` (1.9 M CPE names, `nvdcpe-2.0.meta`).
 - A `{version}` in `heavy.url`: the version that `heavy.version` reads goes into the download URL (only
   `[A-Za-z0-9._-]`). For files whose URL changes with each release; used by `mit-ai-risk` (the Google Sheet id).
 
@@ -76,6 +78,11 @@ export default src(
 
 `extra` takes optional fields: `credit` (default `Source: <name>`), `parser` (the parser file name, step 5),
 `pull` (step 2), `heavy` (hand big files to E2B) with `jobKind` inside `pull`, plus `urls` and `rateLimit`.
+`rateLimit: { perMinute, shared }` paces requests inside a step; with `shared` (a group name) every source in the
+group also draws on one budget in ti_control, `perMinute / 2` requests per 30 s between them, so two sources that
+call one service (`nvd` and `cpe-dictionary`: NVD counts its CVE and CPE APIs together) cannot go over its limit.
+`storedOnly: '<why>'` marks a source whose rows are stored but shown on no page yet: its health is `stored`, never
+`live`, so the homepage's live count stays honest. Remove it when a page reads the data.
 `cadence` is one of `3h`, `daily`, `weekly`, `monthly`, `quarterly`, `with-cve-list`.
 
 The `git` pattern pulls what changed since the last commit it saw. On a source's first run it hands the whole

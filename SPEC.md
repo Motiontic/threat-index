@@ -27,6 +27,16 @@ six `ask` sources wait on written permission and are out of scope.
 3. **`uk-ico`** stays unbuilt: every ico.org.uk path answers a Cloudflare challenge. Its stub and
    `fixtures/uk-ico/SOURCE.md` say so, with the owner's options.
 
+## Review fixes (fresh review of #97)
+
+4. The first since cursor after a feed first load is the feed's build time (`firstLoad.asOf`, zoned), checked by
+   ti-api (a UTC instant, not in the future, at most 30 days old); without `asOf` it stays a day back.
+5. Sources that call one service share one request budget (`rateLimit.shared`, `rate_budget` in ti_control):
+   `nvd` and `cpe-dictionary` together send at most 4 NVD requests per 30 s.
+6. A source whose data no page shows (`storedOnly`) has health `stored`, never `live`; the homepage live count
+   leaves it out.
+7. Parser skip counts (`ParseResult.skipped`) are logged by the collector step and the E2B job.
+
 ## Out of scope
 
 - Showing `airisk` techniques or CPE product names in the API, web or MCP (the API's framework lists are fixed;

@@ -8,8 +8,10 @@ import { src } from '../define';
 export default src('cpe-dictionary', 'CPE dictionary', 'Product names', 'since', 'daily', 'on', {
   credit: NVD_NOTICE,
   parser: 'cpe-dictionary',
-  // 5 requests per 30 s without a key; the key (`NVD_API_KEY`) is optional.
-  rateLimit: { perMinute: 8 },
+  storedOnly: 'product names are stored in cpe_products; product search does not read them yet',
+  // 5 requests per 30 s without a key; the key (`NVD_API_KEY`) is optional. NVD counts the CVE and CPE APIs
+  // together, so `nvd` and `cpe-dictionary` draw on one budget: 4 requests per 30 s between them.
+  rateLimit: { perMinute: 8, shared: 'nvd' },
   pull: {
     since: {
       url: 'https://services.nvd.nist.gov/rest/json/cpes/2.0',
@@ -21,7 +23,14 @@ export default src('cpe-dictionary', 'CPE dictionary', 'Product names', 'since',
       idPath: 'cpe.cpeNameId',
       totalPath: 'totalResults',
       maxWindowDays: 120,
-      firstLoad: { url: 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz' },
+      firstLoad: {
+        url: 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz',
+        // The feed's build time, with its zone; it becomes the cursor the first API window starts from.
+        asOf: {
+          url: 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.meta',
+          pattern: 'lastModifiedDate:(\\S+)',
+        },
+      },
       auth: { header: 'apiKey', credential: 'nvd' },
     },
   },

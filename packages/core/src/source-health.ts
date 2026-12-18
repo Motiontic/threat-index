@@ -8,6 +8,8 @@
  *   - `failing`    the latest run (or the E2B job it handed off) failed.
  *   - `behind`     no successful sync within the source's freshness target.
  *   - `live`       synced within its target.
+ *   - `stored`     synced within its target, but no page shows its data yet (`storedOnly` in the registry). It
+ *                  is not counted live: a homepage that says "live" means data a reader can see.
  *
  * A successful sync is a run that ended `ok` or `unchanged`, or a completed load job (LOAD_JOB_KINDS): a run that
  * hands work to E2B ends `heavy`, and its data lands when the job completes, so the job is what counts. EPSS has
@@ -17,7 +19,7 @@
 import { CADENCE_MS } from './cadence';
 import { canIngest, type DisplayMode, displayMode, type LicenceStatus } from './licence';
 
-export type SourceHealthState = 'live' | 'behind' | 'failing' | 'not-built' | 'off' | 'paused';
+export type SourceHealthState = 'live' | 'stored' | 'behind' | 'failing' | 'not-built' | 'off' | 'paused';
 
 const HOUR = 3_600_000;
 
@@ -66,6 +68,8 @@ export interface HealthSource {
   licence: LicenceStatus;
   /** Whether the source has a pull config (`SourceConfig.pull`) or is loaded by its own job (`loadedBy`). */
   built: boolean;
+  /** Its rows are stored but nothing shows them yet (`SourceConfig.storedOnly`). */
+  storedOnly?: boolean;
 }
 
 /**
@@ -78,12 +82,14 @@ export function healthSourceOf(s: {
   licence: LicenceStatus;
   pull?: unknown;
   loadedBy?: unknown;
+  storedOnly?: string;
 }): HealthSource {
   return {
     id: s.id,
     cadence: s.cadence,
     licence: s.licence,
     built: Boolean(s.pull) || s.loadedBy !== undefined,
+    ...(s.storedOnly ? { storedOnly: true } : {}),
   };
 }
 
@@ -154,6 +160,7 @@ export function sourceHealth(source: HealthSource, input: HealthInput, now: Date
       'behind',
       `last successful sync ${Math.round(lagMs / HOUR)} h ago (target ${Math.round(targetMs / HOUR)} h)`,
     );
+  if (source.storedOnly) return out('stored', 'synced within its target; stored, but no page shows it yet');
   return out('live', 'synced within its target');
 }
 
@@ -232,11 +239,12 @@ export function healthInputs(
 
 /**
  * Counts for public copy. `coming` = not built yet or waiting for written permission; a source the operator
- * paused is neither live nor coming.
+ * paused is neither live nor coming, and neither is one whose data is stored but shown nowhere (`stored`).
  */
 export function healthCounts(states: readonly SourceHealthState[]): {
   total: number;
   live: number;
+  stored: number;
   behind: number;
   failing: number;
   paused: number;
@@ -246,6 +254,7 @@ export function healthCounts(states: readonly SourceHealthState[]): {
   return {
     total: states.length,
     live: n('live'),
+    stored: n('stored'),
     behind: n('behind'),
     failing: n('failing'),
     paused: n('paused'),

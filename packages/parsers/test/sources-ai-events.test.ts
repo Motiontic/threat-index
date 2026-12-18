@@ -1,3 +1,4 @@
+import { healthSourceOf } from '@ti/core/source-health';
 import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { describe, expect, it } from 'vitest';
 import { loadParser } from '../src/load';
@@ -124,5 +125,15 @@ describe('the AI-event sources', () => {
       expect(text.length, name).toBeGreaterThan(0);
       expect(text, name).not.toMatch(/node:|Buffer|process\.|require\(/);
     }
+  });
+});
+
+// protects=the homepage live count (#97 review): rows of these two are stored but no page reads them yet;
+// fails_when=either source loses `storedOnly`, so a synced run would count it live.
+describe('sources stored but not shown', () => {
+  it.each(['cpe-dictionary', 'mit-ai-risk'])('%s is storedOnly, so its health is stored, not live', (id) => {
+    const s = SOURCE_BY_ID.get(id);
+    expect(s?.storedOnly).toMatch(/stored/);
+    expect(s && healthSourceOf(s).storedOnly).toBe(true);
   });
 });

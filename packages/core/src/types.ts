@@ -176,6 +176,8 @@ export interface ParseResult<T> {
   records: T[];
   /** Fields we did not expect. Reported by the watchdog, never a crash. */
   unknownFields: string[];
+  /** Rows the parser dropped on purpose (no usable id, deprecated, over a cap). Logged, never a failure. */
+  skipped?: number;
 }
 
 /**

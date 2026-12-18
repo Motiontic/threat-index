@@ -8,6 +8,7 @@ import { src } from '../define';
 export default src('mit-ai-risk', 'MIT AI Risk Repository', 'AI risk categories', 'heavy', 'monthly', 'on', {
   heavy: true,
   credit: 'Source: MIT AI Risk Repository (CC BY 4.0)',
+  storedOnly: 'AI risk categories are stored as airisk techniques; no page shows that framework yet',
   parser: 'mit-ai-risk',
   pull: {
     heavy: {

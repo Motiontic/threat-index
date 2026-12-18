@@ -79,7 +79,11 @@ export interface SourceConfig {
   urls?: string[];
   /** Name of the parser module in @ti/parsers (`@ti/parsers/<name>`). */
   parser?: string;
-  rateLimit?: { perMinute: number };
+  /**
+   * Requests spaced inside one step. `shared` names a budget every source with the same name draws on, across
+   * steps and Workers (packages/core/src/rate-budget.ts): sources that call one service must share its limit.
+   */
+  rateLimit?: { perMinute: number; shared?: string };
   /** How the source's pattern pulls it. Filled per source by later work. */
   pull?: PullConfig;
   /**
@@ -87,6 +91,11 @@ export interface SourceConfig {
    * The planner never queues a step for it; its last success comes from its completed jobs.
    */
   loadedBy?: 'daily-job';
+  /**
+   * Set while the source's rows are stored but no page or API answer reads them yet: why, in plain words. Its health
+   * is then `stored`, never `live`, so the homepage's live count stays honest (source-health.ts).
+   */
+  storedOnly?: string;
 }
 
 // The `src()` helper lives in ./define so source files can use it without an import cycle.

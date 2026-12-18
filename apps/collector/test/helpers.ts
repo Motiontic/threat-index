@@ -20,6 +20,7 @@ export async function reset(): Promise<void> {
     E.DB_CONTROL.prepare('DELETE FROM github_stop'),
     E.DB_CONTROL.prepare('DELETE FROM github_host_stop'),
     E.DB_CONTROL.prepare('DELETE FROM github_source_budget'),
+    E.DB_CONTROL.prepare('DELETE FROM rate_budget'),
   ]);
   for (const { name } of (await E.SETTINGS.list()).keys) await E.SETTINGS.delete(name);
   for (const o of (await E.BUCKET.list()).objects) await E.BUCKET.delete(o.key);

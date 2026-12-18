@@ -67,8 +67,9 @@ const HEALTH_RANK: Record<string, number> = {
   behind: 1,
   paused: 2,
   live: 3,
-  'not-built': 4,
-  off: 5,
+  stored: 4,
+  'not-built': 5,
+  off: 6,
 };
 const HEALTH_TONE: Record<string, 'bad' | 'warn' | 'ok' | undefined> = {
   failing: 'bad',
