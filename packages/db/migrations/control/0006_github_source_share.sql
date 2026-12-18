@@ -7,3 +7,7 @@ CREATE TABLE github_source_budget (
   requests INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, source_id)
 ) WITHOUT ROWID;
+
+-- Source file reads (contents API / raw) together get at most GITHUB_FILE_POOL (3,000) of the hour; the other 1,000
+-- (head, compare, commit lists, fix-reach) can never be taken by them. requests - file_requests is that floor's use.
+ALTER TABLE github_budget ADD COLUMN file_requests INTEGER NOT NULL DEFAULT 0;

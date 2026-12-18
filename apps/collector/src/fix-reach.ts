@@ -33,7 +33,7 @@
  *     (reachable 1, `exists`: protocol v2 does not say from which branch); `not our ref` means it does not. A server
  *     without v2, shallow and filter is `unsupported` (reachable NULL): asking it would mean a large download.
  */
-import { GITHUB_HOURLY_CAP, type GithubGuard, isGithubUrl } from '@ti/core/github-budget';
+import { GITHUB_FLOOR_POOL, type GithubGuard, isGithubUrl } from '@ti/core/github-budget';
 import { request } from '@ti/patterns/http';
 import type { PatternContext } from '@ti/patterns/types';
 import type { SourceConfig } from '@ti/sources/registry';
@@ -48,8 +48,13 @@ export const REACH_OTHER_TOTAL_CAP = 2000;
 export const REACH_GITHUB_PER_TICK = 150;
 /** Requests to other hosts per tick (two per commit). */
 export const REACH_OTHER_PER_TICK = 60;
-/** The job sends no GitHub request once the hour has used this many: the rest of the hourly cap is for sources. */
-export const REACH_GITHUB_HOUR_CEILING = GITHUB_HOURLY_CAP - 1000;
+/**
+ * The job starts no GitHub request once the hour's floor pool (GITHUB_FLOOR_POOL: every GitHub request that is not a
+ * source's file read) has used this many. Source file reads have their own pool and can never fill the floor, so
+ * busy sources cannot starve this job; with at most REACH_GITHUB_PER_TICK a tick, at least 350 of the floor stay
+ * for the sources' head, compare and commit-list calls.
+ */
+export const REACH_GITHUB_HOUR_CEILING = GITHUB_FLOOR_POOL / 2;
 /** A failed check is tried again after this long. */
 export const REACH_RETRY_MS = 7 * 86_400_000;
 /** Results written per batch, so a tick that dies loses at most this many checks. */
@@ -116,7 +121,7 @@ export interface ReachSpend {
 /** Where the job reads its to-do list and writes its results. `d1ReachStore` is the real one. */
 export interface ReachStore {
   spend(): Promise<ReachSpend>;
-  /** GitHub requests already reserved this UTC hour (github_budget). */
+  /** GitHub requests of the floor pool already reserved this UTC hour (github_budget: requests - file_requests). */
   githubHourUsed(now: Date): Promise<number>;
   /** Commits to check: never checked, or failed fewer than REACH_MAX_ATTEMPTS times and not for REACH_RETRY_MS. */
   todo(host: 'github' | 'other', limit: number, now: Date): Promise<ReachTodo[]>;
@@ -731,10 +736,10 @@ export function d1ReachStore(advisories: D1Database, control: D1Database): Reach
     },
     async githubHourUsed(now) {
       const row = await control
-        .prepare('SELECT requests FROM github_budget WHERE hour = ?1')
+        .prepare('SELECT requests - file_requests AS floor FROM github_budget WHERE hour = ?1')
         .bind(now.toISOString().slice(0, 13))
-        .first<{ requests: number }>();
-      return row?.requests ?? 0;
+        .first<{ floor: number }>();
+      return row?.floor ?? 0;
     },
     async todo(host, limit, now) {
       if (limit <= 0) return [];

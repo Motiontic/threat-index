@@ -19,12 +19,12 @@ export function isPermanent(err: unknown): boolean {
   );
 }
 
-/** A pattern that has no pull config for its source yet. */
 /** The GitHub guard refused a request for pacing (the hour's cap or this source's share), not for a stop. */
 export function isGithubDeferred(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'github-deferred';
 }
 
+/** A pattern that has no pull config for its source yet. */
 export function isNotConfigured(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'not-configured';
 }

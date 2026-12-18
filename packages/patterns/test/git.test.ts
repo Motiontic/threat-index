@@ -318,7 +318,7 @@ describe('git', () => {
     expect(r).toMatchObject({ more: false, nextCursor: at(SHA_B) });
   });
 
-  it('fetch: the archive stays the fallback when base is not the parent, or the commit has 3,000 files or more', async () => {
+  it('fetch: the archive stays the fallback when base is not the parent, or the commit has more than 2,950 files', async () => {
     const first = 'c'.repeat(40);
     const base = [
       route(commitsUrl, reply(SHA_B)),
@@ -346,7 +346,7 @@ describe('git', () => {
     });
     const r2 = await fetch(huge.ctx);
     expect(r2.heavy?.kind).toBe('big-file');
-    expect(r2.heavy?.reason).toContain('3000 files or more');
+    expect(r2.heavy?.reason).toContain('more than 2950 files');
     expect(ids(huge).some((u) => u.includes('/contents/'))).toBe(false);
   });
 

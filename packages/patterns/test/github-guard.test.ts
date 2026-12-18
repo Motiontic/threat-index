@@ -290,9 +290,10 @@ describe('GitHub hosts in request()', () => {
   // a refusal for a stop, or one the guard cannot explain, stays `github-budget`; nothing is sent either way;
   // fails_when=a pacing refusal reads as a stop or a stop as pacing, or a refused request reaches fetch;
   // no_claim=how the collector ends the run (apps/collector/test/step.workers.test.ts).
-  it('a refusal for the hourly cap or the source share is github-deferred; a stop is github-budget', async () => {
+  it('a refusal for the hourly cap, the source share or the file pool is github-deferred; a stop is github-budget', async () => {
     for (const [why, code] of [
       ['source-share', 'github-deferred'],
+      ['file-pool', 'github-deferred'],
       ['hour-cap', 'github-deferred'],
       ['stopped', 'github-budget'],
       [undefined, 'github-budget'],

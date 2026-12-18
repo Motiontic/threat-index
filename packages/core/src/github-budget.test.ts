@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   GITHUB_CONTENTS_KEY,
+  GITHUB_FILE_POOL,
+  GITHUB_FLOOR_POOL,
   GITHUB_HOURLY_CAP,
   GITHUB_MAX_IN_FLIGHT,
+  GITHUB_SOURCE_BUDGET_KEEP_DAYS,
   GITHUB_SOURCE_HOURLY_SHARE,
   GITHUB_STOP_AT_REMAINING,
   githubGuardFor,
@@ -13,6 +16,7 @@ import {
   githubUsage,
   isGithubUrl,
   isRateLimit403,
+  pruneGithubSourceBudget,
   recordGithubResponse,
   reserveGithub,
   utcHour,
@@ -25,6 +29,7 @@ import {
  */
 interface HourRow {
   requests: number;
+  file_requests?: number;
   rate_remaining: number | null;
   rate_limit: number | null;
 }
@@ -92,7 +97,17 @@ class FakeD1 {
       return one;
     }
     if (sql.startsWith('UPDATE github_budget SET requests = requests + 1')) {
-      const [hour, cap, now, host, who, share] = a as [string, number, string, string, string | null, number];
+      const [hour, cap, now, host, who, share, file, filePool, floorPool] = a as [
+        string,
+        number,
+        string,
+        string,
+        string | null,
+        number,
+        number,
+        number,
+        number,
+      ];
       const row = this.hours.get(hour);
       const stopped = [host, '*'].some((k) => {
         const s = this.stops.get(k);
@@ -100,7 +115,10 @@ class FakeD1 {
       });
       const mine = who === null ? 0 : (this.shares.get(`${hour}|${who}`) ?? 0);
       if (!row || row.requests + 1 > cap || stopped || (who !== null && mine + 1 > share)) return none;
+      const files = row.file_requests ?? 0;
+      if (file === 1 ? files + 1 > filePool : row.requests - files + 1 > floorPool) return none;
       row.requests++;
+      row.file_requests = files + file;
       return one;
     }
     if (sql.startsWith('UPDATE github_source_budget SET requests = requests + 1')) {
@@ -117,7 +135,18 @@ class FakeD1 {
         return s !== undefined && s.until > now;
       });
       const mine = who === null ? null : (this.shares.get(`${hour}|${who}`) ?? null);
-      return { results: [{ stopped: stopped ? 1 : 0, mine }], meta: { changes: 0 } };
+      const files = this.hours.get(hour)?.file_requests ?? null;
+      return { results: [{ stopped: stopped ? 1 : 0, mine, files }], meta: { changes: 0 } };
+    }
+    if (sql === 'DELETE FROM github_source_budget WHERE hour < ?1') {
+      const before = a[0] as string;
+      let n = 0;
+      for (const k of [...this.shares.keys()])
+        if ((k.split('|')[0] ?? '') < before) {
+          this.shares.delete(k);
+          n++;
+        }
+      return { results: [], meta: { changes: n } };
     }
     if (sql.startsWith('INSERT INTO budget (day, d1_writes) VALUES (?1, ?2)')) {
       this.metered += a[1] as number;
@@ -214,11 +243,15 @@ describe('reserveGithub', () => {
   // no_claim=the UPDATE is atomic in real D1 under concurrency (packages/db/test/github-budget.workers.test.ts).
   it('refuses the 4,001st reservation in an hour, and opens again the next hour', async () => {
     const { f, db } = fake();
-    for (let i = 0; i < GITHUB_HOURLY_CAP; i++)
+    // The file pool (sources' file reads) and the floor (everything else) together make the cap.
+    for (let i = 0; i < GITHUB_FILE_POOL; i++)
+      expect(await reserveGithub(db, NOW, i % 2 ? GITHUB_CONTENTS_KEY : RAW, `s${i % 4}`)).toBe(true);
+    for (let i = 0; i < GITHUB_FLOOR_POOL; i++)
       expect(await reserveGithub(db, NOW, i % 2 ? API : RAW)).toBe(true);
     // One cap across every host.
     expect(await reserveGithub(db, NOW, API)).toBe(false);
     expect(await reserveGithub(db, NOW, RAW)).toBe(false);
+    expect(await reserveGithub(db, NOW, RAW, 's0')).toBe(false);
     expect(f.hours.get('2026-12-04T10')?.requests).toBe(4000);
     expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API)).toBe(true);
     expect(f.hours.get('2026-12-04T11')?.requests).toBe(1);
@@ -231,26 +264,69 @@ describe('reserveGithub', () => {
   it('holds each reader to its hourly share, and says why a reservation was refused', async () => {
     const { f, db } = fake();
     const OSSF = 'openssf-malicious-packages';
+    const FILE = GITHUB_CONTENTS_KEY;
     for (let i = 0; i < GITHUB_SOURCE_HOURLY_SHARE; i++)
-      expect(await reserveGithub(db, NOW, API, OSSF)).toBe(true);
-    expect(await reserveGithub(db, NOW, API, OSSF)).toBe(false);
-    expect(await reserveGithub(db, NOW, RAW, OSSF)).toBe(false);
+      expect(await reserveGithub(db, NOW, FILE, OSSF)).toBe(true);
+    expect(await reserveGithub(db, NOW, FILE, OSSF)).toBe(false);
+    expect(await reserveGithub(db, NOW, API, OSSF)).toBe(false); // the share covers its head and compare calls too
     expect(f.shares.get(`2026-12-04T10|${OSSF}`)).toBe(GITHUB_SOURCE_HOURLY_SHARE);
-    expect(await githubRefusal(db, NOW, API, OSSF)).toBe('source-share');
+    expect(await githubRefusal(db, NOW, FILE, OSSF)).toBe('source-share');
     // Everyone else still has the rest of the hour.
-    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(true);
+    expect(await reserveGithub(db, NOW, FILE, 'cve-list')).toBe(true);
     expect(await reserveGithub(db, NOW, API, 'fix-reach')).toBe(true);
     expect(await reserveGithub(db, NOW, API)).toBe(true);
-    expect(f.hours.get('2026-12-04T10')?.requests).toBe(GITHUB_SOURCE_HOURLY_SHARE + 3);
+    expect(f.hours.get('2026-12-04T10')).toMatchObject({
+      requests: GITHUB_SOURCE_HOURLY_SHARE + 3,
+      file_requests: GITHUB_SOURCE_HOURLY_SHARE + 1,
+    });
     // Next hour: a new share.
-    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), API, OSSF)).toBe(true);
-    // The hour's cap and a stop give their own reasons.
-    for (let i = 0; f.hours.get('2026-12-04T10')?.requests !== GITHUB_HOURLY_CAP; i++)
-      await reserveGithub(db, NOW, API, `filler-${i % 4}`);
-    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(false);
+    expect(await reserveGithub(db, new Date('2026-12-04T11:00:00.000Z'), FILE, OSSF)).toBe(true);
+    // Source file reads stop at the file pool; their head and compare calls go on in the floor.
+    for (let i = 0; f.hours.get('2026-12-04T10')?.file_requests !== GITHUB_FILE_POOL; i++)
+      expect(await reserveGithub(db, NOW, i % 2 ? FILE : RAW, `filler-${i % 3}`)).toBe(true);
+    expect(await reserveGithub(db, NOW, FILE, 'cve-list')).toBe(false);
+    expect(await githubRefusal(db, NOW, FILE, 'cve-list')).toBe('file-pool');
+    expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(true);
+    // The floor fills only with floor requests; then the hour is at its cap.
+    while (await reserveGithub(db, NOW, API));
+    expect(f.hours.get('2026-12-04T10')?.requests).toBe(GITHUB_HOURLY_CAP);
     expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('hour-cap');
     await recordGithubResponse(db, 429, h({}), NOW, undefined, API);
     expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('stopped');
+  });
+
+  // The 18 Dec review of #95: nine git sources at their share could fill the hour, and fix-reach (which waits
+  // while the floor is busy) and every source's head and compare call got nothing.
+  it('three busy sources cannot starve fix-reach or the head and compare calls of other sources', async () => {
+    const { f, db } = fake();
+    const busy = ['openssf-malicious-packages', 'cve-list', 'github-advisory-database'];
+    for (const src of busy) while (await reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, src));
+    const row = f.hours.get('2026-12-04T10');
+    expect(row?.file_requests).toBe(GITHUB_FILE_POOL);
+    // A fourth source's file reads wait for the next hour; its head call does not.
+    expect(await reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe(false);
+    expect(await githubRefusal(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe('file-pool');
+    expect(await reserveGithub(db, NOW, API, 'poc-in-github')).toBe(true);
+    // The floor holds only that head call, under fix-reach's ceiling (half the floor): its whole tick (150) fits.
+    const floor = (row?.requests ?? 0) - (row?.file_requests ?? 0);
+    expect(floor).toBe(1);
+    expect(floor).toBeLessThan(GITHUB_FLOOR_POOL / 2);
+    for (let i = 0; i < 150; i++) expect(await reserveGithub(db, NOW, API, 'fix-reach')).toBe(true);
+    // fix-reach's compare calls never count as file reads, even on a contents-looking key.
+    expect(await reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, 'fix-reach')).toBe(true);
+  });
+
+  it('prunes source shares older than GITHUB_SOURCE_BUDGET_KEEP_DAYS and meters the deletes', async () => {
+    const { f, db } = fake();
+    await reserveGithub(db, new Date('2026-12-01T09:00:00.000Z'), API, 'cve-list');
+    await reserveGithub(db, new Date('2026-12-01T10:30:00.000Z'), API, 'cve-list');
+    await reserveGithub(db, NOW, API, 'cve-list');
+    const metered = f.metered;
+    expect(GITHUB_SOURCE_BUDGET_KEEP_DAYS).toBe(3);
+    expect(await pruneGithubSourceBudget(db, NOW)).toBe(1); // 12-01T09 goes; 12-01T10 is exactly 3 days old
+    expect([...f.shares.keys()].sort()).toEqual(['2026-12-01T10|cve-list', '2026-12-04T10|cve-list']);
+    expect(f.metered - metered).toBe(1);
+    expect(await pruneGithubSourceBudget(db, NOW)).toBe(0);
   });
 
   // protects=AC14: a rate-limit 403 stops requests to the host that answered until the next UTC midnight, across

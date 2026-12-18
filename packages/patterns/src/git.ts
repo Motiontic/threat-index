@@ -30,11 +30,17 @@ const DATA_EXTENSIONS = new Set(['json', 'csv', 'md', 'xml', 'yaml', 'yml', 'txt
 const COMPARE_FILE_CAP = 300;
 const COMPARE_PAGE = 100;
 /**
- * The commit API lists one commit's files, with their patches, this many to a page, and at most
- * COMMIT_FILE_LIMIT in all. 50 keeps a page of patches well under the 5 MiB a Worker reads.
+ * The commit API lists one commit's files, with their patches, this many to a page. 50 keeps a page of patches well
+ * under the 5 MiB a Worker reads.
  */
 const COMMIT_PAGE = 50;
-const COMMIT_FILE_LIMIT = 3000;
+/**
+ * The commit API lists at most 3,000 files of a commit, so its list can be cut there: 60 pages of 50. A list that
+ * reaches the 60th page (2,951 files or more) cannot be told apart from a cut one, so such a commit goes to the
+ * archive. Reading stops at COMMIT_MAX_PAGES - 1 pages (2,950 files).
+ */
+const COMMIT_MAX_PAGES = 60;
+const COMMIT_MAX_FILES = (COMMIT_MAX_PAGES - 1) * COMMIT_PAGE;
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 
@@ -315,7 +321,7 @@ interface CommitDoc {
  * `done`, then up to MAX_ITEMS_PER_STEP allowed files of it through readFiles. Every request goes through the
  * GitHub guard and the token's budget: about one list page per step plus one request per data file. Falls back
  * to the archive (E2B) only when the range is not that one commit (base is not its parent) or the commit has
- * COMMIT_FILE_LIMIT files or more, which the API cannot list. On cvelistV5, 170 commits in the 24 hours to
+ * more than COMMIT_MAX_FILES (2,950) files, whose list the API may cut at 3,000. On cvelistV5, 170 commits in the 24 hours to
  * 18 Dec 2026 19:00 UTC had at most about 900 files each.
  */
 async function commitStep(
@@ -334,8 +340,8 @@ async function commitStep(
       reason: why.slice(0, 200),
     });
   const page = Math.floor(done / COMMIT_PAGE) + 1;
-  if (page > COMMIT_FILE_LIMIT / COMMIT_PAGE)
-    return archiveInstead(`${head.slice(0, 7)} has ${COMMIT_FILE_LIMIT} files or more`);
+  const tooMany = `${head.slice(0, 7)} has more than ${COMMIT_MAX_FILES} files (the commit API lists 3,000 at most)`;
+  if (page >= COMMIT_MAX_PAGES) return archiveInstead(tooMany);
   const listUrl = `${fillTemplate(`${API}/repos/${repo}/commits/{head}`, { head })}?per_page=${COMMIT_PAGE}&page=${page}`;
   let res: HttpResult;
   try {
@@ -355,8 +361,7 @@ async function commitStep(
         `more than ${COMPARE_FILE_CAP} files between ${base.slice(0, 7)} and ${head.slice(0, 7)}`,
       );
     const last = /[?&]page=(\d+)>;\s*rel="last"/.exec(res.headers.get('link') ?? '');
-    if (last && Number(last[1]) >= COMMIT_FILE_LIMIT / COMMIT_PAGE)
-      return archiveInstead(`${head.slice(0, 7)} has ${COMMIT_FILE_LIMIT} files or more`);
+    if (last && Number(last[1]) >= COMMIT_MAX_PAGES) return archiveInstead(tooMany);
   }
   const files = doc.files ?? [];
   const offset = done - (page - 1) * COMMIT_PAGE;

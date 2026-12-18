@@ -27,7 +27,15 @@ From §7 of the staging evidence:
 - Each reader now gets at most `GITHUB_SOURCE_HOURLY_SHARE` = **1,000** requests an hour. A reader is a source id, or
   `fix-reach` for the reachability job. The share is a quarter of the 4,000 cap, so at least 3,000 are always left
   for the other readers. It is about three times the busiest steady hour.
-- One reservation enforces both the cap and the share, in the same D1 batch (migration `control/0006`). The Workers
+- The hour is split in two pools: source file reads together get at most **3,000**. The other **1,000** go to head,
+  compare and commit-list calls, `fix-reach` and requests with no reader, and file reads can never take them.
+  - Without this split, nine git sources at 1,000 each could still fill the hour.
+  - `fix-reach` skips a tick once the hour is busy, and that rule would have starved it and every head and compare
+    call.
+  - With the split, three busy sources fill the file pool and a fourth waits for the next hour. Head, compare and
+    `fix-reach` keep the floor. `fix-reach` starts while the floor has used under 500, and it sends at most 150 a
+    tick.
+- One reservation enforces the cap, the pool and the share, in the same D1 batch (migration `control/0006`). The Workers
   test makes 1,040 reservations for one reader in parallel: exactly 1,000 are granted, and other readers can still
   reserve.
 - A request refused for the share or the cap is `github-deferred`: the run is paced, not failed.
@@ -40,7 +48,8 @@ From §7 of the staging evidence:
 Hour 00 under this rule:
 
 - OpenSSF would stop at 1,000 and continue at 01:20.
-- The other 3,000 requests of the hour stay open. The reachability tick at 00:20 has its own 1,000.
+- The other 3,000 requests of the hour stay open. The reachability tick at 00:20 is in the 1,000-request floor
+  pool, which source file reads cannot use.
 
 ## 2. The 03:00 CVE List 429 came from codeload, not raw
 
@@ -91,7 +100,8 @@ Cost:
 The archive stays only as a fallback, in two cases:
 
 - the narrowed range is not one commit on top of base, so base is not the commit's parent (a merge);
-- the commit has 3,000 files or more, which the API cannot list (the `Link` last page is 60 or more).
+- the commit has more than 2,950 files: its `Link` last page is 60, and the API cuts a list at 3,000, so a full
+  60th page cannot be told apart from a cut one.
 
 ## 3. What is left
 

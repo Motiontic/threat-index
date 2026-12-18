@@ -130,7 +130,8 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
     db
       .prepare(
         `SELECT EXISTS (SELECT 1 FROM runs WHERE source_id = ?1 AND id != ?2 AND (status = 'unchanged'
-             OR (status = 'ok' AND (error IS NULL OR error NOT LIKE 'step limit reached%'))))
+             OR (status = 'ok' AND (error IS NULL OR (error NOT LIKE 'step limit reached%'
+             AND error NOT LIKE 'github-deferred%')))))
            OR EXISTS (SELECT 1 FROM jobs WHERE source_id = ?1 AND status = 'complete'
              AND kind IN ('first-load', 'big-file')) AS done`,
       )
@@ -196,7 +197,7 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
         msg,
         deps,
         status,
-        `${describeError(err).replace(/^PatternError: /, '')}; continues on the next run from the saved cursor (after ${msg.step} steps)`.slice(
+        `${(err as Error).message}; continues on the next run from the saved cursor (after ${msg.step} steps)`.slice(
           0,
           500,
         ),

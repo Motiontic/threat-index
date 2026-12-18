@@ -70,6 +70,8 @@ export const githubBudget = sqliteTable('github_budget', {
   requests: integer('requests').notNull().default(0),
   rateRemaining: integer('rate_remaining'),
   rateLimit: integer('rate_limit'),
+  /** 0006: the hour's source file reads (GITHUB_FILE_POOL); requests - fileRequests is the floor pool's use. */
+  fileRequests: integer('file_requests').notNull().default(0),
 });
 
 /** 0003. No longer read or written since 0004 (stops are per host); kept so a revert still works. */

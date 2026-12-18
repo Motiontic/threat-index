@@ -1,9 +1,13 @@
 import { env } from 'cloudflare:workers';
 import {
+  GITHUB_CONTENTS_KEY,
+  GITHUB_FILE_POOL,
+  GITHUB_FLOOR_POOL,
   GITHUB_HOURLY_CAP,
   GITHUB_SOURCE_HOURLY_SHARE,
   githubRefusal,
   githubUsage,
+  pruneGithubSourceBudget,
   recordGithubResponse,
   reserveGithub,
 } from '@ti/core/github-budget';
@@ -39,7 +43,9 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
   it('holds a reader to its share under parallel reservations, and others keep reserving', async () => {
     const OSSF = 'openssf-malicious-packages';
     const tries = GITHUB_SOURCE_HOURLY_SHARE + 40;
-    const results = await Promise.all(Array.from({ length: tries }, () => reserveGithub(db, NOW, API, OSSF)));
+    const results = await Promise.all(
+      Array.from({ length: tries }, () => reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, OSSF)),
+    );
     expect(results.filter(Boolean)).toHaveLength(GITHUB_SOURCE_HOURLY_SHARE);
     const mine = await db
       .prepare('SELECT requests FROM github_source_budget WHERE hour = ?1 AND source_id = ?2')
@@ -47,7 +53,7 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
       .first<{ requests: number }>();
     expect(mine?.requests).toBe(GITHUB_SOURCE_HOURLY_SHARE);
     expect(await requests()).toBe(GITHUB_SOURCE_HOURLY_SHARE);
-    expect(await githubRefusal(db, NOW, API, OSSF)).toBe('source-share');
+    expect(await githubRefusal(db, NOW, GITHUB_CONTENTS_KEY, OSSF)).toBe('source-share');
     expect(await reserveGithub(db, NOW, API, 'cve-list')).toBe(true);
     expect(await reserveGithub(db, NOW, API)).toBe(true);
     expect(await requests()).toBe(GITHUB_SOURCE_HOURLY_SHARE + 2);
@@ -55,13 +61,49 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
     expect(await githubRefusal(db, NOW, API, 'cve-list')).toBe('stopped');
   });
 
+  // protects=the #95 review: busy sources cannot starve fix-reach or other sources' head and compare calls. Source
+  // file reads race for GITHUB_FILE_POOL and never pass it; the floor stays open; fails_when=file reads pass the
+  // pool, take any of the floor, or a floor request is refused while the floor has room; no_claim=fix-reach's own
+  // ceiling (fix-reach.test.ts).
+  it('three busy sources racing for file reads stop at the file pool and leave the floor to fix-reach', async () => {
+    const busy = ['openssf-malicious-packages', 'cve-list', 'github-advisory-database'];
+    const got = await Promise.all(
+      Array.from({ length: GITHUB_FILE_POOL + 300 }, (_, i) =>
+        reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, busy[i % 3] ?? 'cve-list'),
+      ),
+    );
+    expect(got.filter(Boolean)).toHaveLength(GITHUB_FILE_POOL);
+    expect(await reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe(false);
+    expect(await githubRefusal(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe('file-pool');
+    const floor = await Promise.all(
+      Array.from({ length: 150 }, (_, i) =>
+        reserveGithub(db, NOW, API, i % 2 ? 'fix-reach' : 'poc-in-github'),
+      ),
+    );
+    expect(floor.every(Boolean)).toBe(true);
+    const row = await db
+      .prepare('SELECT requests, file_requests FROM github_budget WHERE hour = ?1')
+      .bind('2026-12-04T10')
+      .first<{ requests: number; file_requests: number }>();
+    expect(row).toEqual({ requests: GITHUB_FILE_POOL + 150, file_requests: GITHUB_FILE_POOL });
+    expect(GITHUB_FLOOR_POOL).toBe(1000);
+  });
+
+  it('prunes source shares older than three days', async () => {
+    await reserveGithub(db, new Date('2026-12-01T09:00:00.000Z'), API, 'cve-list');
+    await reserveGithub(db, NOW, API, 'cve-list');
+    expect(await pruneGithubSourceBudget(db, NOW)).toBe(1);
+    const left = await db.prepare('SELECT hour FROM github_source_budget').all<{ hour: string }>();
+    expect(left.results.map((r) => r.hour)).toEqual(['2026-12-04T10']);
+  });
+
   // protects=AC14 on real SQL: the cap UPDATE stops at 4,000 even when many reservations race;
   // fails_when=parallel reservations pass the cap, or the count ends above 4,000;
   // no_claim=behaviour across separate D1 replicas (D1 has one primary that serialises writes).
   it('parallel reservations never pass the hourly cap', async () => {
     await db
-      .prepare("INSERT INTO github_budget (hour, requests) VALUES ('2026-12-04T10', ?1)")
-      .bind(GITHUB_HOURLY_CAP - 10)
+      .prepare("INSERT INTO github_budget (hour, requests, file_requests) VALUES ('2026-12-04T10', ?1, ?2)")
+      .bind(GITHUB_HOURLY_CAP - 10, GITHUB_FILE_POOL)
       .run();
     const got = await Promise.all(
       Array.from({ length: 30 }, (_, i) => reserveGithub(db, NOW, i % 2 ? API : RAW)),

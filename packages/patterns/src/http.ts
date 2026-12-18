@@ -1,5 +1,6 @@
 import {
   ALL_GITHUB_HOSTS,
+  GITHUB_FILE_POOL,
   GITHUB_HOURLY_CAP,
   GITHUB_MAX_IN_FLIGHT,
   GITHUB_SOURCE_HOURLY_SHARE,
@@ -331,7 +332,9 @@ async function githubBefore(ctx: PatternContext, host: string): Promise<void> {
     throw new PatternError(
       why === 'source-share'
         ? `github-deferred: this source's GitHub share for the hour is used (${GITHUB_SOURCE_HOURLY_SHARE})`
-        : `github-deferred: the GitHub hourly cap is reached (${GITHUB_HOURLY_CAP})`,
+        : why === 'file-pool'
+          ? `github-deferred: the sources' GitHub file reads for the hour are used (${GITHUB_FILE_POOL})`
+          : `github-deferred: the GitHub hourly cap is reached (${GITHUB_HOURLY_CAP})`,
       'github-deferred',
     );
   }
