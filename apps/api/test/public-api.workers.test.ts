@@ -453,7 +453,7 @@ describe('8. sources', () => {
     const { sources } = await json(res);
     await E.SETTINGS.delete('source:cisa-kev');
     expect(sources.map((s: any) => s.id)).toEqual(SOURCES.map((s) => s.id));
-    expect(sources).toHaveLength(55);
+    expect(sources).toHaveLength(56);
     const by = (id: string) => sources.find((s: any) => s.id === id);
     expect(by('cisa-kev').display).toBe('link');
     expect(by('vulncheck').display).toBe('hidden');
