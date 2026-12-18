@@ -36,25 +36,158 @@ export function textUrls(text: string): string[] {
 }
 
 /**
- * The PR numbers `text` names in `repo` ('owner/name', any case): `https://github.com/<repo>/pull/N`, `<repo>#N`
- * and a bare `#N`. A bare `#N` may be an issue: the pattern asks the pulls API, which answers 404 for an issue.
+ * What the advisory text says a link is (measured on 18 Dec 2026, `docs/evidence/repo-advisory-fix-precision`):
+ * - fix: the sentence names it as the fix ("fixed in", "patched by", "resolved by", "Fix:"), or it sits under a
+ *   Fix / Patches / Resolution heading and its sentence says nothing else about it (under a Root cause, Background
+ *   or Credits heading such a link is context);
+ * - ambiguous: a PR or commit link the text does not call the fix (a References list, a table row, a deployed
+ *   revision);
+ * - context: the sentence names it as the origin or the context of the bug, or as another advisory's fix
+ *   ("introduced in", "root cause", "until", "incomplete fix", "the fix for GHSA-…", "mirroring #N").
  */
-export function ownRepoPrs(text: string, repo: string): number[] {
-  if (!isOwnerRepo(repo)) return [];
-  const r = escapeRe(repo);
-  const res = [
-    new RegExp(`https?://(?:www\\.)?github\\.com/${r}/pull/(\\d{1,9})(?![\\d/]*commits/)`, 'gi'),
-    new RegExp(`(?<![\\w/.-])${r}#(\\d{1,9})\\b`, 'gi'),
-    /(?<![\w/&#-])#(\d{1,9})\b/g,
-  ];
-  const out: number[] = [];
-  for (const re of res)
-    for (const m of text.matchAll(re)) {
-      const n = Number(m[1]);
-      if (Number.isSafeInteger(n) && n > 0 && !out.includes(n)) out.push(n);
-      if (out.length === MAX_TEXT_PRS) return out;
-    }
+export type LinkRole = 'fix' | 'ambiguous' | 'context';
+
+/**
+ * Words that name a link as the fix when they come before it in its sentence (or anywhere in it, failing that).
+ * Past tense only for "resolved" and "addressed": "resolves to" and "address" are how SSRF advisories talk about DNS.
+ */
+const FIX_CUE = /\b(?:fix(?:e[sd]|ing)?|patch(?:e[sd])?|resolved|addressed|mitigat\w*|remediated|closed)\b/gi;
+/** Words before a link that make it a deployment or release pointer, not the fix itself. */
+const DEPLOY_CUE = /\b(?:deploy(?:ed|ment)?|revision)\b/gi;
+/**
+ * Words that put every link of the sentence in the bug's history or in another fix: the change that introduced it,
+ * its root cause, the version until which it existed, an earlier or incomplete fix, a sibling's fix to mirror.
+ */
+const CONTEXT_CUE =
+  /\b(?:introduc\w*|root[ -]cause|regress\w*|incomplete|until|originally|original|earlier|previous(?:ly)?|prior|sibling|precedent|mirror\w*|nearest|was added|added in|found during|caused by|predates?|v\d+'s fix)\b/i;
+const FIX_HEADING =
+  /^#{1,6}\s.*\b(?:fix(?:e[sd])?|fix commits?|patch(?:e[sd]|es)?|resolution|resolved|mitigation)\b/i;
+/** A heading about the bug's history: a link under it that its sentence does not call the fix is context. */
+const CONTEXT_HEADING = /^#{1,6}\s.*\b(?:root[ -]cause|introduc\w*|background|history|credits?|related)\b/i;
+const HEADING = /^#{1,6}\s/;
+const GHSA_IN_TEXT = /\bGHSA(?:-[23456789cfghjmpqrvwx]{4}){3}\b/gi;
+const CVE_IN_TEXT = /\bCVE-\d{4}-\d{4,}\b/gi;
+
+/** Sentences of one line: split after `.`, `!` or `?` followed by a space (not inside a version such as 1.2.3). */
+function sentences(line: string): { text: string; at: number }[] {
+  const out: { text: string; at: number }[] = [];
+  let start = 0;
+  for (const m of line.matchAll(/[.!?](?:\*\*)?\s+(?=\S)/g)) {
+    const end = (m.index as number) + m[0].length;
+    out.push({ text: line.slice(start, end), at: start });
+    start = end;
+  }
+  out.push({ text: line.slice(start), at: start });
   return out;
+}
+
+/** The kind of heading a line sits under: Fix / Patches, Root cause / Background / Credits, or any other. */
+type Heading = 'fix' | 'context' | null;
+
+/** The role of a link at `pos` in `sentence`, given the kind of heading it sits under. */
+function roleAt(sentence: string, pos: number, heading: Heading, selfIds: ReadonlySet<string>): LinkRole {
+  if (CONTEXT_CUE.test(sentence)) return 'context';
+  // A sentence about another advisory (its fix, its report) is context for this one.
+  for (const re of [GHSA_IN_TEXT, CVE_IN_TEXT])
+    for (const m of sentence.matchAll(re)) if (!selfIds.has(m[0].toUpperCase())) return 'context';
+  let nearest: { at: number; role: LinkRole } | null = null;
+  for (const [re, role] of [
+    [FIX_CUE, 'fix'],
+    [DEPLOY_CUE, 'ambiguous'],
+  ] as const)
+    for (const m of sentence.matchAll(re)) {
+      const at = m.index as number;
+      if (at < pos && (!nearest || at > nearest.at)) nearest = { at, role };
+    }
+  if (nearest) return nearest.role;
+  if (sentence.search(FIX_CUE) !== -1) return 'fix';
+  return heading ?? 'ambiguous';
+}
+
+const ROLE_RANK: Record<LinkRole, number> = { context: 2, fix: 1, ambiguous: 0 };
+
+/** One link mention: a PR number of the own repo or a URL, with its role. */
+interface Mention {
+  pr?: number;
+  url?: string;
+  role: LinkRole;
+}
+
+/**
+ * Every own-repo PR and every URL in `text`, with the role the text gives it (see LinkRole). A link named in
+ * several places takes the strongest role: context over fix over ambiguous, so a PR named once as the change that
+ * introduced the bug is never taken as its fix. Fenced code blocks are skipped. `selfIds` are the advisory's own
+ * GHSA and CVE ids (upper case): a sentence naming any other advisory is context.
+ *
+ * A bare `#N` is kept only when its role is fix or context: elsewhere it is as likely a list number, a stack frame, an anchor
+ * or a finding's number as a PR (evidence §5: "Lookup #1", "attack vector #1", `#1 /tmp/poc.php(69)`, `(#3-0)`).
+ */
+export function linkMentions(
+  text: string,
+  repo: string,
+  selfIds: ReadonlySet<string> = new Set(),
+): Mention[] {
+  const own = isOwnerRepo(repo) ? escapeRe(repo) : null;
+  const prForms = own
+    ? [
+        {
+          re: new RegExp(`https?://(?:www\\.)?github\\.com/${own}/pull/(\\d{1,9})(?![\\d/]*commits/)`, 'gi'),
+          bare: false,
+        },
+        { re: new RegExp(`(?<![\\w/.-])${own}#(\\d{1,9})\\b`, 'gi'), bare: false },
+        { re: /\b(?:PR|pull request|pull)\s*:?\s*\[?`?#(\d{1,9})\b/gi, bare: false },
+        // Not an anchor (`](#3-0)`), an entity (`&#18;`) or a word's suffix (`page#17`); not `#3-0`.
+        { re: /(?<![\w/&#-]|\]\()#(\d{1,9})\b(?!-\d)/g, bare: true },
+      ]
+    : [];
+  const out = new Map<string, Mention>();
+  const put = (key: string, m: Mention) => {
+    const prev = out.get(key);
+    if (!prev || ROLE_RANK[m.role] > ROLE_RANK[prev.role]) out.set(key, m);
+  };
+  let heading: Heading = null;
+  let fenced = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced) continue;
+    if (HEADING.test(line))
+      heading = CONTEXT_HEADING.test(line) ? 'context' : FIX_HEADING.test(line) ? 'fix' : null;
+    for (const s of sentences(line)) {
+      for (const m of s.text.matchAll(URL_RE)) {
+        const url = m[0].replace(/[.,;:!?*_~]+$/, '');
+        put(`u ${url}`, { url, role: roleAt(s.text, m.index as number, heading, selfIds) });
+      }
+      const seen = new Set<number>();
+      for (const { re, bare } of prForms)
+        for (const m of s.text.matchAll(re)) {
+          const n = Number(m[1]);
+          if (!Number.isSafeInteger(n) || n <= 0) continue;
+          const role = roleAt(s.text, m.index as number, heading, selfIds);
+          // A bare `#N` already matched as `PR #N` or a link in this sentence keeps that reading. One the text
+          // neither calls the fix nor puts in the bug's context is not taken as a PR at all.
+          if (bare && (seen.has(n) || role === 'ambiguous')) continue;
+          seen.add(n);
+          put(`p ${n}`, { pr: n, role });
+        }
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * The PR numbers `text` names in `repo` ('owner/name', any case), fix first, then ambiguous, never context: a full
+ * PR link, `<repo>#N` or `PR #N` in any role but context, and a bare `#N` only as the fix. At most MAX_TEXT_PRS.
+ * A `#N` may still be an issue: the pattern asks the pulls API, which answers 404 for an issue.
+ */
+export function ownRepoPrs(text: string, repo: string, selfIds: ReadonlySet<string> = new Set()): number[] {
+  const prs = linkMentions(text, repo, selfIds).filter((m) => m.pr !== undefined && m.role !== 'context');
+  return prs
+    .sort((a, b) => ROLE_RANK[b.role] - ROLE_RANK[a.role])
+    .map((m) => m.pr as number)
+    .slice(0, MAX_TEXT_PRS);
 }
 
 /** True when `urls` hold a full-SHA commit link into `repo` ('owner/name', any case) on github.com. */

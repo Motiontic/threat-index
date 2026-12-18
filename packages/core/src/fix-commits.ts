@@ -323,11 +323,18 @@ export function recordIdentity(r: { source: string; source_id: string }): string
 }
 
 /**
+ * Sources whose fix links come from an advisory's free text rather than a structured references list. Their parser
+ * gives `ref_fix` only to a link the text names as the fix; any other link of theirs stays low (evidence
+ * `repo-advisory-fix-precision`, 19 Dec 2026: the one-repo rule lifted links named as the origin of the bug).
+ */
+export const TEXT_LINK_SOURCES: ReadonlySet<string> = new Set(['github-repo-advisories']);
+
+/**
  * The confidence of one (repo, ref) of a vulnerability, from the rows of the row's own origin only
  * (SPEC fix-commits part B, fix-sources-cve):
  * - advisory: high when a GIT range names it, or at least 2 distinct records do (two reference types in one record
  *   are one, and copies of one GHSA in several sources are one: recordIdentity); medium for a commit named by a FIX reference, or when the vulnerability's advisory commits all sit
- *   in one repo and number at most 3; low otherwise and for every PR;
+ *   in one repo and number at most 3 and a record outside TEXT_LINK_SOURCES names it; low otherwise and for every PR;
  * - cna_git: high (the CNA states the commit ends the affected range);
  * - patch_ref: medium for every commit (one tier, "silver": the one-repo split measured no better, owner decision
  *   2026-12-17); low for every PR. Never high.
@@ -343,7 +350,9 @@ function confidenceOf(
   if (origin === 'patch_ref') return 'medium';
   const records = new Set(rows.map(recordIdentity));
   if (rows.some((r) => r.kind === 'git_range') || records.size >= 2) return 'high';
-  if (rows.some((r) => r.kind === 'ref_fix') || oneSmallRepo) return 'medium';
+  if (rows.some((r) => r.kind === 'ref_fix')) return 'medium';
+  // A link found in free text is medium only when the text names it as the fix (ref_fix), never by the one-repo rule.
+  if (oneSmallRepo && rows.some((r) => !TEXT_LINK_SOURCES.has(r.source))) return 'medium';
   return 'low';
 }
 

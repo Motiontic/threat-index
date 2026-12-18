@@ -93,6 +93,20 @@ describe('deriveFixCommits confidence (AC4)', () => {
     expect(new Set(Object.values(conf(four)))).toEqual(new Set(['low']));
   });
 
+  it("a repository advisory's text link is medium only when the text names it as the fix (ref_fix)", () => {
+    // protects=evidence repo-advisory-fix-precision: the one-repo rule served links an advisory named as the origin
+    // of the bug at medium; fails_when=a github-repo-advisories ref_other or ref_web is medium by the one-repo rule.
+    const repoAdv = { source: 'github-repo-advisories', source_id: 'GHSA-b' };
+    expect(conf([ref({ ...repoAdv, kind: 'ref_other', ref: sha('a') })])).toEqual({ [sha('a')]: 'low' });
+    expect(conf([ref({ ...repoAdv, kind: 'ref_web', ref: sha('a') })])).toEqual({ [sha('a')]: 'low' });
+    expect(conf([ref({ ...repoAdv, kind: 'ref_fix', ref: sha('a') })])).toEqual({ [sha('a')]: 'medium' });
+    // The reviewed copy of the same GHSA naming it by a WEB link brings back the one-repo rule.
+    const copy = { source: 'github-repo-advisories', source_id: 'GHSA-a' };
+    expect(
+      conf([ref({ ...copy, kind: 'ref_other', ref: sha('a') }), ref({ kind: 'ref_web', ref: sha('a') })]),
+    ).toEqual({ [sha('a')]: 'medium' });
+  });
+
   it('WEB commits in two repos are low', () => {
     const refs = [
       ref({ kind: 'ref_web', ref: sha('a') }),
