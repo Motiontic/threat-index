@@ -42,10 +42,14 @@ logged in. It runs the same derive (bundled with esbuild) against the remote D1 
   github-repo-advisories (its extraction is being tightened in a separate PR).
 - Production only with the owner's approval.
 
-## Tests (each fails on main's code)
+## Tests
+
+The two Workers test files fail on main's code (Witness MTI-20 attempt 1: 6 failed tests); their deferred and
+no-`fix_refs` cases pass there too, as they should.
 
 - `packages/db/test/write-fix-commits.workers.test.ts`: `writeRows` of `fix_refs` leaves the derived row; grades
-  across sources; a delete removes it; idempotent; derived writes are metered; a deferred first-load derives nothing.
+  across sources; a delete removes it; idempotent; derived writes are metered; a deferred first-load and rows with no
+  `fix_refs` derive nothing.
 - `apps/collector/test/step-fix-commits.workers.test.ts`: `runStep` with the real writer
   (`defaultDeps(env).writeRows`) leaves `fix_commits`.
 - The loader path keeps its tests (`apps/loader/test/fix-commits.workers.test.ts`, now importing the moved module).
