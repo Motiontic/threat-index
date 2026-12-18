@@ -43,7 +43,11 @@ Spec: `SPEC.md`. Dispatch task_acdde6800e2d.
 - **Fails on the old code:** the first commit (`d699ce1`) holds only the tests, on `main`'s code. Witness
   [`MTI-26`](https://app.witness.motiontic.com/d/MTI-26) attempt 1: build failed, `Failed Tests 3`. Locally the
   pure step fails 1 on the old code (the source-health test).
-- Witness on the fix: see the PR's `witness/deploy` check.
+- Witness on the fix: [`MTI-26`](https://app.witness.motiontic.com/d/MTI-26) attempt 3 (`f4daa7d`): `witness/deploy`
+  pass; all 6 `make ci` steps passed, gate files same as main, Workers tests 69 files passed. Attempt 2 (`d7bf719`)
+  failed 2 existing `plan` tests ("notifies only on the 3-hourly cron", "sends in chunks of at most 100"): they pass
+  a constant `newId`, so the new `deferred` rows collided on `runs.id`. Production ids are ULIDs; the tests now give
+  unique ids.
 
 ## Risk
 
