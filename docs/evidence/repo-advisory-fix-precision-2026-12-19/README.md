@@ -25,9 +25,9 @@ commit link gets one of three roles:
 
 | Role | When | What is stored |
 | --- | --- | --- |
-| **fix** | The nearest cue before the link is "fixed", "fix", "patched", "resolved", "addressed", "mitigated", "remediated" or "closed". Failing that, the sentence has such a cue anywhere. Failing that, the link sits under a Fix, Fix commits, Patches, Resolution, Mitigation or Remediation heading (not "Suggested …"). | The commit, or the PR's merge commit, as `ref_fix`: **medium**. The PR as `pr` (low). |
+| **fix** | The nearest cue before the link is "fixed", "fix", "patched", "resolved", "addressed", "mitigated", "remediated" or "closed". Failing that, the first cue after the link is a fix cue about the link: only "which", "that", "is", "was", "has been", "for the", "contains the" and the like stand between them ("#12 fixes", "#12, which fixed", "see #12 for the fix"), or the cue sits in a parenthesis that opens right after the link ("PR #12 (token lifetime, GHSA fix)"). A cue in another clause does not count ("#12 made the route public, upgrade to the patched release"). Failing that, the link sits under a Fix, Fix commits, Patches, Resolution, Mitigation or Remediation heading (not "Suggested …"). | The commit, or the PR's merge commit, as `ref_fix`: **medium**. The PR as `pr` (low). |
 | **ambiguous** | Anything else: a References list, a table row, a link after "deployed" or "revision". | A commit link as `ref_web`, a merge commit as `ref_other`: **low**. The PR as `pr` (low). |
-| **context** | The sentence says "introduced", "root cause", "regression", "incomplete", "until", "original(ly)", "earlier", "previous", "prior", "sibling", "precedent", "mirror", "nearest", "added in", "found during", "caused by" or "predates". Or it names a GHSA or CVE id other than the advisory's own. Or the link sits under a Root cause, Background, History, Credits or Related heading with no fix cue. | Nothing. |
+| **context** | The sentence says "introduced", "root cause", "regression", "incomplete", "until", "original(ly)", "earlier", "previous", "prior", "sibling", "precedent", "mirror", "nearest", "added in", "found during", "caused by", "predates" or "related". Or it names a GHSA or CVE id other than the advisory's own. Or the link sits under a Root cause, Background, History, Credits or Related heading with no fix cue. | Nothing. |
 
 The rules also cover the following:
 
@@ -190,7 +190,10 @@ its runs and the watchlist. `gap58.py` puts each bug in one bucket (`gap/gap58.j
   | `zereight/gitlab-mcp` | 3 |
   | Five others | 1 each |
 
-  The source is `daily`: the planner fires daily sources at 14:45 UTC. The next run carries on from repo 166.
+  The source is `daily`, and a daily source is due once 23.5 hours have passed since its last success (`isDue` in
+  `apps/collector/src/planner.ts`). The 18 Dec 14:45 UTC tick came under three hours after the 12:01 run, so it
+  started nothing, and no run was recorded after it (checked 15:15 UTC). The next run is the 14:45 UTC tick on 19 Dec,
+  and it carries on from repo 166. The hourly continue cron (`CONTINUE_CRON`) resumes only git sources.
 - **The one bug in a repo already passed** is `NousResearch/hermes-agent` GHSA-rfch-f32v-386j.
   - The cursor's mark for that repo (`2026-12-16T19:22:09Z GHSA-jhq9…`) is later than the advisory's `updated_at`,
     so the pattern handed it on.
@@ -229,6 +232,32 @@ So it is not used. The 365-day merge-age guard is the cheap form of the same ide
   missing). When the derive fix lands, rows are derived from the re-parsed refs.
 - **Until the re-pass reaches a repo,** its stored `ref_other`/`ref_web` refs are already low under the new derive,
   because they are not `ref_fix`. So nothing ambiguous is served in between.
+
+## 8. Review follow-up: a fix cue after the link must be about the link
+
+The review of #106 found that a fix cue anywhere after a link made the link the fix: in "#12 made the route
+public, upgrade to the patched release", #12 was read as the fix. Now a cue after the link counts only as §1 says.
+Re-run on the same inputs (no new GitHub reads):
+
+| Set | Before this change | After |
+| --- | --- | --- |
+| **#105's 100 rows** | 72 / 75 = 0.960 [0.889, 0.986] | **72 / 75 = 0.960** [0.889, 0.986]: no row changed |
+| **Holdout**, 120 advisories | 109 medium rows | **109 medium rows**, the same rows; one `low` row is no longer read |
+| **Bench**, 120 GHSA-only bugs | 78 exact fixes served, 18 bugs with another row served (this script's count) | **78 and 18** |
+
+- **The first form of the change lost one correct row.** GHSA-fjgc (`744c36e581`, PR #13699) is named under
+  "Credit" as "PR #13699 (token lifetime, GHSA fix)". A Credits heading makes a link context unless its sentence
+  calls it the fix. The parenthesis rule restores it. No sample, holdout or bench row changes because of the
+  parenthesis rule otherwise.
+- **The bench changed in two rows, and both were checked by hand (not blind).**
+  - GHSA-3jqg `571e2b3dd8` (PR #4971) is no longer served: "The line came in with #4971 …, whose description lists
+    it under 'Characterized (pinned, not fixed)'". That is the bug's origin, not its fix. It was not the bench fix.
+  - GHSA-f3r7 `77d1bf3fea` (PR #5628) became medium: with one PR fewer taken as the fix, the pattern read PR #5628
+    as well. The text says "Two related closed pull requests are [#4723 — fix(git): …] and [#5628 — fix(git): …]",
+    and `77d1bf3fea` is the bench fix of the sibling advisory GHSA-3whj. "related" is now a context cue, which takes
+    it out again. On the sample and the holdout, "related" changes no row.
+- **Precision did not drop, so the stricter rule stays.** Rows: `sample/rows-new.json`, `holdout/rows-new.json`,
+  `bench/rows-new.json` (regenerated).
 
 ## Reproduce
 

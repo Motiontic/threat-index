@@ -17,9 +17,10 @@ rule then makes them `medium`, which `GET /v1/fixes` serves by default. 25 of #1
 ## Behaviour
 
 1. **Roles.** Each PR or commit link in an advisory's text gets the role its sentence gives it:
-   - **fix**: fix wording before it, or a Fix, Patches or Resolution heading, or a heading that starts with
-     Remediation or Mitigation;
-   - **context**: introduced, root cause, until, incomplete, earlier, sibling or mirror wording; another
+   - **fix**: fix wording before it; or fix wording after it that is about the link ("#12 fixes", "#12, which
+     fixed", "PR #12 (… fix)"), never in another clause ("#12 made the route public, upgrade to the patched
+     release"); or a Fix, Patches or Resolution heading, or a heading that starts with Remediation or Mitigation;
+   - **context**: introduced, root cause, until, incomplete, earlier, sibling, mirror or related wording; another
      advisory's id; or a Root cause, Background or Credits heading;
    - **ambiguous**: anything else.
 

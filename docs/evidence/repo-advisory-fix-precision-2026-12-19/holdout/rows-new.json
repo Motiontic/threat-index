@@ -240,16 +240,6 @@
   ]
  },
  {
-  "advisory": "modelcontextprotocol/inspector GHSA-6977-jcvm-w66h",
-  "vuln_key": "GHSA-6977-jcvm-w66h",
-  "repo": "https://github.com/modelcontextprotocol/inspector",
-  "sha": "616d9face4d5a4b8b50ac4f1c22725411f3ff9f8",
-  "confidence": "low",
-  "kinds": [
-   "ref_other"
-  ]
- },
- {
   "advisory": "open-webui/open-webui GHSA-6fjc-5cg3-mgvh",
   "vuln_key": "CVE-2026-109284",
   "repo": "https://github.com/open-webui/open-webui",

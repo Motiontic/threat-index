@@ -30,17 +30,26 @@ links are read from the advisory text, and how they are graded, at the root. Evi
 
 - **57 are in repos the first pass has not reached yet.** The source has had one run, 18 Dec 12:01–12:30 UTC. It
   ended `github-deferred` at the GitHub hourly cap after 97 steps, with the cursor at repo 166 of 225. The 57 bugs
-  sit in 12 of the 59 repos left; 21 of them are in `siyuan-note/siyuan`. The source is `daily` (14:45 UTC) and
-  carries on from its cursor.
+  sit in 12 of the 59 repos left; 21 of them are in `siyuan-note/siyuan`. The source is `daily`, and a daily
+  source is due once 23.5 hours have passed since its last success (`isDue`, `apps/collector/src/planner.ts`). The
+  14:45 UTC tick on 18 Dec came under three hours after the 12:01 run, so the next run is the 14:45 UTC tick on
+  19 Dec. It carries on from repo 166. The hourly continue resumes only git sources; a separate PR closes that gap.
 - **1 is GHSA-rfch** (hermes-agent). Its repo was passed and the advisory handed on. It names CVE-2026-153028,
   which has no record in staging yet, so the linker's CVE-keyed rule keeps it out of D1. It loads once CVE List
   publishes the CVE. This is by design.
 - **None** is off the watchlist or skipped. The bench's `siyuan-harmony` row is published in `siyuan-note/siyuan`.
 
+- **Review follow-up (§8 of the evidence README).** A fix cue after a link now counts only when it is about the link
+  ("#12 fixes", "#12, which fixed", "PR #12 (… fix)"). Before, a cue anywhere later in the sentence counted, so
+  "#12 made the route public, upgrade to the patched release" read #12 as the fix. "related" is now a context cue.
+  Re-run on the same inputs: the 100 rows stay at **0.960** with no row changed; the holdout serves the same
+  **109** medium rows; and the bench is unchanged (78 exact, 18 with another row). One origin row
+  (GHSA-3jqg, "came in with #4971") is no longer served.
+
 ## What changed
 
 - **`packages/core/src/advisory-text.ts`.** `linkMentions` gives each PR or commit link the role its sentence gives
-  it: fix, ambiguous or context. A bare `#N` is a PR only when its role is fix or context. `ownRepoPrs` returns fix
+  it: fix, ambiguous or context. A fix cue after the link counts only when it is about the link. A bare `#N` is a PR only when its role is fix or context. `ownRepoPrs` returns fix
   PRs first and never context PRs.
 - **`packages/parsers/src/github-repo-advisory.ts`.**
   - Fix links become `ref_fix`. Ambiguous links become `ref_web` or `ref_other`. Context links are dropped.
@@ -57,7 +66,7 @@ links are read from the advisory text, and how they are graded, at the root. Evi
 
 ## Testing
 
-- `pnpm build` is clean: Biome, `tsc`, and 2,395 unit tests passed, 5 skipped. The heap messages in the log come
+- `pnpm build` is clean: Biome, `tsc`, and 2,416 unit tests passed, 5 skipped. The heap messages in the log come
   from tests that crash child processes on purpose.
 - **New tests:**
   - every #105 error type in `advisory-text.test.ts` ("Lookup #1", stack frame, `(#3-0)`, introduced, until, another
@@ -67,7 +76,10 @@ links are read from the advisory text, and how they are graded, at the root. Evi
   - the derive's text-link rule;
   - the pattern reads only fix and ambiguous PRs;
   - an old cursor re-reads from each repo's first page and keeps its place;
-  - a text of 5,000 links is read in bounded time, keeping at most 220 links.
+  - a text of 5,000 links is read in bounded time, keeping at most 220 links;
+  - a fix cue after the link counts only when it is about the link ("#12 made the route public, upgrade to the
+    patched release" is not a fix; "#12 fixes", "PR #13, which fixed", "PR #16 (… GHSA fix)" are), and a
+    "related" PR is context. These fail on the previous rule.
 - **The re-run** (`rerun.mts`) bundles each checkout's own pattern, parser, linker and derive. The old rules
   reproduce staging's confidence for 98 of the 100 rows; the other 2 are explained in the README §2.
 - **Reads only.** GitHub reads were read-only `gh api` calls. Staging D1 reads were SELECTs. Nothing was written to

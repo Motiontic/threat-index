@@ -91,6 +91,29 @@ describe('advisory text links', () => {
         '### Affected versions and remediation\n\n[Owner-role change](https://github.com/own/tool/pull/1383)',
       )[1383],
     ).toBe('ambiguous');
+    // A fix cue after the link counts only when it is about the link, not in another clause of the sentence.
+    expect(role('#12 made the route public, upgrade to the patched release.')).toEqual({});
+    expect(role('PR #12 made the route public; 1.4.2 is patched.')).toEqual({ 12: 'ambiguous' });
+    expect(
+      role('https://github.com/own/tool/pull/12 changed the default, so upgrade to a fixed version.'),
+    ).toEqual({ 12: 'ambiguous', 'https://github.com/own/tool/pull/12': 'ambiguous' });
+    expect(role('#12 fixes this. PR #13, which fixed the parser. See #14 for the fix.')).toEqual({
+      12: 'fix',
+      13: 'fix',
+      14: 'fix',
+    });
+    expect(
+      role('Two related closed pull requests are [#17 \u2014 fix(git): refuse a junction](#x).'),
+    ).toEqual({
+      17: 'context',
+    });
+    expect(role('## Credit\n\nRemediation by @dev in PR #16 (token lifetime, GHSA fix).')).toEqual({
+      16: 'fix',
+    });
+    expect(role('[#15](https://github.com/own/tool/pull/15) is the fix.')).toEqual({
+      15: 'fix',
+      'https://github.com/own/tool/pull/15': 'fix',
+    });
     // A deployed revision is not the fix itself, and fenced code is skipped.
     const sha = 'a'.repeat(40);
     expect(

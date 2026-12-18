@@ -283,16 +283,6 @@
   "advisory": "modelcontextprotocol/servers GHSA-3jqg-r5pp-rmp2",
   "vuln_key": "GHSA-3jqg-r5pp-rmp2",
   "repo": "https://github.com/modelcontextprotocol/servers",
-  "sha": "571e2b3dd8606b46cd59f6d31bdfa9b514bbd137",
-  "confidence": "medium",
-  "kinds": [
-   "ref_fix"
-  ]
- },
- {
-  "advisory": "modelcontextprotocol/servers GHSA-3jqg-r5pp-rmp2",
-  "vuln_key": "GHSA-3jqg-r5pp-rmp2",
-  "repo": "https://github.com/modelcontextprotocol/servers",
   "sha": "a8370070a19e5dc11a8a50ba3d69543e5d9de2e2",
   "confidence": "medium",
   "kinds": [
