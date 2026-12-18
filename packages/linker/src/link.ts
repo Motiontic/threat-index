@@ -17,7 +17,7 @@ import { ALERT_WINDOW_DAYS, ageQuiet, DAY_MS } from './age';
 import { linkNotices, noticeOut } from './breach';
 import { noticeChange, vulnChanges } from './changes';
 import { differs, isoDate, text, vulnId } from './clean';
-import { isHot } from './detect';
+import { HOT_ADVISORY_SOURCES, isHot } from './detect';
 import { attach, baseFromStored, baseFromSummary, emptyVulnRow, mergeVulnRows, newDraft } from './draft';
 import { FIX_SOURCES, fixRefRows, fixRefWrites } from './fixes';
 import { candidateIds, type HubRecord, resolveHubs } from './hubs';
@@ -88,6 +88,23 @@ interface HubItem {
 }
 
 const unique = <T>(xs: Iterable<T>): T[] => [...new Set(xs)];
+
+/**
+ * The earliest `published` (an ISO date) among `items`' advisories from HOT_ADVISORY_SOURCES, withdrawn ones
+ * included, or null. It counts for the hot-set rule: a reviewed GitHub advisory of 2024 or later is hot whatever
+ * the CVE it names.
+ */
+export function hotAdvisoryPublished(items: readonly { kind: string; r: unknown }[]): string | null {
+  let out: string | null = null;
+  for (const it of items) {
+    if (it.kind !== 'advisory') continue;
+    const a = it.r as AdvisoryRecord;
+    if (!HOT_ADVISORY_SOURCES.has(a.source)) continue;
+    const p = isoDate(a.published);
+    if (p && (out === null || p < out)) out = p;
+  }
+  return out;
+}
 const isPromoting = (r: HubRecord, kind: HubItem['kind']): boolean =>
   kind === 'signal' &&
   (((r as SignalRecord).kind === 'exploited_wild' && r.source === KEV_SOURCE) ||
@@ -275,7 +292,11 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
       for (const id of merging) base = mergeVulnRows(base, baseFromStored(id, vulnStored(id) as Row));
     }
     const promoted = !fromD1 && items.some((it) => isPromoting(it.r, it.kind));
-    if (promoted) {
+    const advisoryPublished = hotAdvisoryPublished(items);
+    // A hub made hot by its own reviewed advisory (not by a signal) takes the cold summary too, so a pre-2024
+    // CVE keeps its CVSS, title and dates, but it is a first insert, not a promotion: no `before`, no alerts.
+    const advisoryHot = !fromD1 && !promoted && isHot({ advisoryPublished });
+    if (promoted || advisoryHot) {
       const summary = await deps.lookupCold(hub);
       base = summary ? baseFromSummary(hub, summary) : null;
     }
@@ -323,6 +344,7 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
     const hot =
       fromD1 ||
       promoted ||
+      advisoryHot ||
       isHot({
         published: d.row.published as string | null,
         kevAdded: d.row.kev_added as string | null,
@@ -333,6 +355,8 @@ export async function link(records: ParsedRecord[], deps: LinkDeps): Promise<Lin
       skipped += d.attached;
       continue;
     }
+    // An entry no record dated (a CVE with no CVE record, reserved or rejected) takes its advisory's date.
+    if (!text(d.row.published) && advisoryPublished) d.row.published = advisoryPublished;
 
     // Claim merges and aliases only for a hot hub; the first hub to name an ID keeps it.
     for (const id of merging) {
