@@ -1,0 +1,166 @@
+{
+ "tier": "silver",
+ "population": 21178,
+ "population_sha256": "ed3afcb76331f6066769b487bbf4184827d1bfe0d1bc2a410593c2e7d0f416bd",
+ "seed": 2026121802,
+ "n": 100,
+ "verdict_scheme": "Y fix, P partial/companion, N not the fix, U cannot tell; strict precision = Y/(n-U)",
+ "agreement": 97,
+ "cohen_kappa": 0.8303,
+ "judge1": {
+  "counts": {
+   "Y": 90,
+   "P": 2,
+   "N": 6,
+   "U": 2
+  },
+  "judged": 98,
+  "strict_precision_Y": 0.9184,
+  "wilson95_strict": [
+   0.8471,
+   0.9581
+  ],
+  "lenient_precision_YP": 0.9388,
+  "wilson95_lenient": [
+   0.8728,
+   0.9716
+  ]
+ },
+ "judge2": {
+  "counts": {
+   "Y": 91,
+   "P": 2,
+   "N": 6,
+   "U": 1
+  },
+  "judged": 99,
+  "strict_precision_Y": 0.9192,
+  "wilson95_strict": [
+   0.8486,
+   0.9585
+  ],
+  "lenient_precision_YP": 0.9394,
+  "wilson95_lenient": [
+   0.874,
+   0.9719
+  ]
+ },
+ "both_judges_Y": {
+  "k": 89,
+  "n": 99,
+  "precision": 0.899,
+  "wilson95": [
+   0.824,
+   0.9442
+  ]
+ },
+ "by_origin": {
+  "advisory": {
+   "n": 39,
+   "judge1": {
+    "counts": {
+     "Y": 35,
+     "P": 1,
+     "N": 3,
+     "U": 0
+    },
+    "judged": 39,
+    "strict_precision_Y": 0.8974,
+    "wilson95_strict": [
+     0.7642,
+     0.9594
+    ],
+    "lenient_precision_YP": 0.9231,
+    "wilson95_lenient": [
+     0.7968,
+     0.9735
+    ]
+   },
+   "judge2": {
+    "counts": {
+     "Y": 34,
+     "P": 2,
+     "N": 3,
+     "U": 0
+    },
+    "judged": 39,
+    "strict_precision_Y": 0.8718,
+    "wilson95_strict": [
+     0.7329,
+     0.944
+    ],
+    "lenient_precision_YP": 0.9231,
+    "wilson95_lenient": [
+     0.7968,
+     0.9735
+    ]
+   }
+  },
+  "patch_ref": {
+   "n": 61,
+   "judge1": {
+    "counts": {
+     "Y": 55,
+     "P": 1,
+     "N": 3,
+     "U": 2
+    },
+    "judged": 59,
+    "strict_precision_Y": 0.9322,
+    "wilson95_strict": [
+     0.8382,
+     0.9733
+    ],
+    "lenient_precision_YP": 0.9492,
+    "wilson95_lenient": [
+     0.8608,
+     0.9826
+    ]
+   },
+   "judge2": {
+    "counts": {
+     "Y": 57,
+     "P": 0,
+     "N": 3,
+     "U": 1
+    },
+    "judged": 60,
+    "strict_precision_Y": 0.95,
+    "wilson95_strict": [
+     0.863,
+     0.9829
+    ],
+    "lenient_precision_YP": 0.95,
+    "wilson95_lenient": [
+     0.863,
+     0.9829
+    ]
+   }
+  }
+ },
+ "disagreements": [
+  {
+   "row": "s10",
+   "judge1": "U",
+   "judge2": "Y"
+  },
+  {
+   "row": "s27",
+   "judge1": "Y",
+   "judge2": "P"
+  },
+  {
+   "row": "s98",
+   "judge1": "P",
+   "judge2": "Y"
+  }
+ ],
+ "not_fix_rows": [
+  "s4",
+  "s8",
+  "s11",
+  "s13",
+  "s83",
+  "s91"
+ ]
+}

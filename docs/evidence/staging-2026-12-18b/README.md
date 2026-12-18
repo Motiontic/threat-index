@@ -2,8 +2,14 @@
 
 Staging was deployed from `main` `4302bfe04b6855fe970abdb570badc1ebfd96164` (#95: a per-source share of the
 GitHub hour, a 3,000 file pool and a 1,000 floor, CVE List big commits through the commit and contents API, control
-migration 0006). It follows `docs/evidence/staging-2026-12-18/` (#94). Production was not touched, no GitHub
-Actions ran, and no `fix-commits-backfill-cve` fill was started (day 3 is a separate run at 00:20 on 19 Dec).
+migration 0006). It follows `docs/evidence/staging-2026-12-18/` (#94). Production was not touched and no GitHub
+Actions ran. §1–§9 cover the #95 deploy and the cycles to 10:28.
+
+Later the same day, staging was deployed three more times: `74e7f6b` (#97), `4552d40` (#98, #99) and `adf49bf` (#103).
+By the owner's decision, every queued staging step then ran on 18 Dec: `fix-commits-backfill-cve` days 3 and 4, the
+GHSA backfill, the CPE first load, and the MIT AI risk and GitHub repo advisories first runs. Going past the 1 M
+first-load cap was approved for this. §10–§17 cover those steps, the D1 cost and the blind hand check of the
+fix-commit tiers.
 
 Times are UTC on 2026-12-18. Every D1 number comes from a read-only query, run as in #94:
 
@@ -210,6 +216,207 @@ By writer, for the whole day to 10:21 (about 2.0 M units):
 - **CVE List's two archive loads** are the cost of open item 1. Each one reloads about 240,000–270,000 records, where an
   in-Worker catch-up of the same range writes only the changed files (1,707 written for 64 commits in hour 09).
 
+## 10. Deploys of #97, #98/#99 and #103
+
+Each deploy used the same procedure as §1. First, a green Witness `base-deploy` build (`MTI-0`) of the `main`
+commit. Then `pnpm deploy:staging` from a clean detached checkout, with the root `.env` sourced. Then the E2B jobs
+template was rebuilt (`node e2b/build-template.mjs threat-index-jobs-staging`) when the jobs image changed.
+
+| `main` commit | PRs | Witness | Deployed | Migrations | Template |
+| --- | --- | --- | --- | --- | --- |
+| `74e7f6b` | #97 (cpe-dictionary, mit-ai-risk, NVD shared budget) | MTI-0 attempt 8, green | 10:36 → 10:38 | control `0007_rate_budget` (10:36:04), advisories `0009_cpe_products` (10:36:08) | rebuilt, build `d96cfa78…` |
+| `4552d40` | #98 (GHSA backfill), #99 (github-repo-advisories) | MTI-0 attempt 9, green | 11:04 → 11:06 | none | rebuilt, build `d1711bce…` |
+| `adf49bf` | #103 (per-environment first-load cap) | MTI-0 attempt 10, green | 12:24 → 12:26, with `TI_FIRST_LOAD_DAILY_CAP_STAGING=4000000` | none | not needed |
+| `adf49bf` | the same, cap restored | (same build) | 12:49, with the variable unset | none | not needed |
+
+`/v1/health` returned `ok` after each deploy.
+
+## 11. `fix-commits-backfill-cve` days 3 and 4
+
+The state is in R2 at `lake/state/fix-commits-backfill-cve/state.json`. Its `day` had already been used for 18 Dec
+(`writesToday` 299,995, day 2). So `day` was set back to `2026-12-17` before each run, which gave the job a fresh
+300,000-unit day. The original state is kept outside the repo.
+
+Columns:
+
+- **AC17**: distinct CVEs published since 2024 that have a high- or medium-confidence fix commit.
+- **2024+ CVEs with gold or silver**: distinct CVEs published since 2024 that have a gold or silver fix commit.
+- **Meter**: `budget.d1_writes` for 18 Dec.
+
+| Step | Job | Ran | Units (`counts.json`) | Inbox rows | Meter after | AC17 | 2024+ CVEs with gold or silver | `fix_commits` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | | | | | 2,013,045 | 33,080 | 25,469 | 164,343 |
+| day 3 | `01MA4EK67KZ253DTP1W6K25VYF` | 11:29 → 11:33 | 299,990 | 59,998 | 2,316,391 | 35,293 | 27,800 | 171,679 |
+| day 4 | `01MA4F80ZF05Y4FNRJVEGSJ2A3` | 11:40 → 11:44 | 112,850 | 22,570 | 2,429,697 | **36,681** | **29,203** | **174,153** |
+
+Day 4 finished the walk. The state is now `{"day":"2026-12-18","writesToday":112850,"after":"nvd\u0000CVE-2026-98432","done":true}`.
+
+`fix_commits` by origin and grade after day 4:
+
+| Origin | gold | silver | none |
+| --- | --- | --- | --- |
+| `cna_git` | 112,264 | | |
+| `patch_ref` | | 12,954 (4,974 before day 3) | 2,493 (663 before day 3) |
+| `advisory` | | 8,224 | 38,218 |
+
+The days added no gold rows: gold comes from CNA git references, which the earlier days had already covered. The new
+rows are `patch_ref` silver and `none`.
+
+## 12. GHSA backfill (#98)
+
+The first job `01MA4FSGGQHM8Y7BSD0Y6T00P2` (head `f936684`) queued 1,768 rows. All of them were deferred, because the
+day was past the 1 M first-load cap. After #103 raised the cap (§15), the re-run `01MA4HWMTG0WF6TJ374J9WKP9J` loaded.
+
+| | 2024 | 2025 | 2026 | 2024+ |
+| --- | --- | --- | --- | --- |
+| before (11:06) | 3,463 | 3,582 | 12,629 | 19,674 |
+| after | 3,566 | 3,674 | 13,318 | **20,558** |
+
+That is **20,558 of GitHub's 20,753**, exactly #98's expected count. The 195 left out each name a CVE that MTI has no
+record of: 151 cold pre-2024 CVEs, 39 reserved ids that were never published, and 5 rejected (#98's own check).
+`github-advisory-db` now holds 21,238 advisories rows in all.
+
+## 13. CPE first load (#97)
+
+The KV override `source:cpe-dictionary` → `{"ingest":false}` had held the source back. The first job
+`01MA4GBVCT2XX9DAXH74KBRXA6` wrote 190,989 rows in 382 chunks and set the cursor to `2026-12-18T04:50:00.000Z`. Its
+chunks were deferred by the cap. Once the cursor was set, the override was deleted, and `/v1/sources` showed
+`cpe-dictionary` as `stored`. After #103, the re-run `01MA4J93JAFM31Q9AA5ZA482ZY` loaded every chunk with no load
+failure.
+
+- **`cpe_products` = 154,354 rows** (3,362 renamed; 25,006 vendors).
+- The 190,989 manifest rows include product keys that repeat across the feed's chunks, which explains the gap. This
+  was checked against the deferred job's chunks, still in R2; the loaded job's chunks are deleted after loading.
+- #97 estimated about 230,000 rows from a 66k-name sample. The real count is a third lower.
+
+## 14. MIT AI risk, NVD shared budget, GitHub repo advisories
+
+- **mit-ai-risk:** a `big-file` job (`01MA4GC1J3QSJZFTQSB585KX4P-0`) ran 12:00 → 12:01 and loaded 3,438 rows.
+  `SELECT COUNT(*) FROM techniques WHERE framework = 'airisk'` = **3,438**, and `/v1/sources` shows it as `stored`.
+- **NVD shared budget (#97):** `rate_budget` group `nvd` at 12:54 had 88 windows of 30 s, **at most 4 requests in any
+  window**, and 258 requests in all. NVD's 12:00 run was still `running` and live (133 found, 102 written).
+- **github-repo-advisories (#99):** its first run `01MA4GC1J3YY2B3X96DCM1JJZW` ran from 12:01:30 to 12:30:27 and ended
+  `ok`: 4,688 found and 8,725 written, then paced (`github-deferred`) after 97 steps. It resumes from its saved cursor.
+  - `advisories` rows with `source = 'github-repo-advisories'`: **2,885**.
+  - GitHub requests: **927 in hour 12** (its share is 1,000), and 927 for 18 Dec in all.
+  - New `fix_commits` rows: none yet. The total is still 174,153, the same as after day 4.
+- The run's pacing message reads `the GitHub hourly cap is reached (4000)`, but hour 12 had only 2,366 requests. Of
+  those, 1,366 were file reads, so the other 1,000 had filled the 1,000 floor pool that non-file requests share.
+  `githubRefusal` has no floor-pool case and falls through to `hour-cap`, so the message names the wrong limit (open
+  item 6). The guard itself worked: nothing went past 1,000 a reader, or past 1,000 in the floor pool.
+
+GitHub requests for all of 18 Dec, by reader (`github_source_budget`): CVE List 3,932 (at most 1,000 in an hour),
+Vulnrichment 1,418 (585), `fix-reach` 1,050 (150), github-repo-advisories 927, GHSA DB 143, PoC-in-GitHub 101, OpenSSF
+95, Nuclei 32, Metasploit 3. In all, 13,887 (`github_budget`). No reader passed its 1,000 share in any hour.
+
+## 15. First-load cap raised to 4 M, then restored
+
+#103 reads the staging first-load cap from `TI_FIRST_LOAD_DAILY_CAP_STAGING`. For the queued loads:
+
+1. The line `TI_FIRST_LOAD_DAILY_CAP_STAGING=4000000` was added to the root `.env` (gitignored, not committed), and
+   `adf49bf` was deployed at 12:24 → 12:26 with `FIRST_LOAD_DAILY_CAP=4000000`.
+2. Chunks that were already deferred stay delayed in the queue until after 00:00, so the GHSA and CPE first loads were
+   run again (§12, §13). They loaded at once.
+3. When they finished, the line was removed and staging was redeployed at 12:49. The deploy log says
+   `TI_FIRST_LOAD_DAILY_CAP_STAGING is unset, dropped`, and the loader is version
+   `b53b1820-c548-458c-b3e6-40d56df35dd3`. **Staging is back to the 1,000,000 default.** The root `.env` matches its
+   earlier copy.
+
+The deferred chunks of the first GHSA job (11:55) and CPE job (12:03) are still in the queue. They arrive after 00:00 on
+19 Dec, at first-load priority, under the restored 1 M cap: about 193,000 units of rows that are already loaded (open
+item 7).
+
+## 16. Rows written per step, and the D1 cost
+
+Meter rises (`budget.d1_writes`, 18 Dec):
+
+| Step | Meter before → after | Rise | Rows by the step's own count |
+| --- | --- | --- | --- |
+| Fill day 3 | 2,013,045 → 2,316,391 | 303,346 | 299,990 units |
+| Fill day 4 | 2,316,391 → 2,429,697 | 113,306 | 112,850 units |
+| 11:44 → 12:24: MIT load, the deferred first jobs, the 12:00 cycle, repo advisories starting | 2,429,697 → 2,461,354 | 31,657 | MIT 3,438 rows |
+| Cap raised: GHSA and CPE re-runs load (with steady writes alongside) | 2,461,354 → 2,664,139 | 202,785 | CPE 154,354 `cpe_products`; GHSA 884 new 2024+ advisories |
+| **18 Dec at 12:55** | | **2,664,213** | |
+
+The owner-approved steps (§11–§15) wrote about **0.65 M** units. Those before them on 18 Dec (§9) wrote about 2.0 M.
+
+**Cost.** On the paid plan, about $1 per million rows written beyond the included amount:
+
+| Item | Units | Cost |
+| --- | --- | --- |
+| The approved steps | about 0.65 M | about **$0.65** |
+| All of 18 Dec so far | 2.66 M | about **$2.66** |
+| The duplicate chunks due on 19 Dec | up to about 0.19 M | up to about **$0.19** |
+
+These are upper bounds: writes inside the monthly included amount cost nothing.
+
+## 17. Blind hand check of the fix-commit tiers
+
+Files in `handcheck/`:
+
+- `draw.py`, `sample-*.json`: the samples.
+- `RULES.md`: the verdict rules.
+- `verdicts-*.tsv`: both judges' verdicts with a one-line reason each.
+- `precision-*.json`: the numbers below.
+- `packets.sha256`: hashes of the packets that were judged.
+
+**Population.** Every staging `fix_commits` row of the tier, read after day 4: gold 112,264 (all `cna_git`), silver
+21,178 (12,954 `patch_ref`, 8,224 `advisory`). Each population's sha256 over (vuln_key, repo, ref) is in its sample file.
+
+**Draw.** `random.Random(seed).sample(pop, 100)` over the tier sorted by (vuln_key, repo, ref):
+
+- gold: seed 2026121801, sample 100 `cna_git`.
+- silver: seed 2026121802, sample 61 `patch_ref` and 39 `advisory`.
+
+**Packets.** Each sampled row became one text packet:
+
+- the CVE id and description, from the staging lake;
+- the commit's repo, sha, message, file list and a capped diff, fetched from the forge.
+
+One packet (s70) could not be fetched. The packets hold third-party text, so they are not committed; only their
+sha256 is. The packets carry no grade, origin or confidence, so neither judge knew the tier's rule.
+
+**Judges.** Both judges worked from `RULES.md` alone:
+
+- **Y**: the fix, or a backport of it.
+- **P**: partial or companion, such as tests only or a follow-up.
+- **N**: not the fix.
+- **U**: cannot tell from the packet.
+
+Judge 2 was four fresh-context agents, 50 packets each. Each wrote its verdicts to a file and returned only "done 50".
+Judge 1 (this session) judged all 200 packets before opening any judge 2 file.
+
+| Tier | Agreement | Judge 1: Y / P / N / U | Judge 2: Y / P / N / U | Strict precision Y/(n−U) | Wilson 95% |
+| --- | --- | --- | --- | --- | --- |
+| gold | 100 / 100 | 100 / 0 / 0 / 0 | 100 / 0 / 0 / 0 | 1.000 (both) | **[0.963, 1.000]** |
+| silver | 97 / 100 (κ 0.83) | 90 / 2 / 6 / 2 | 91 / 2 / 6 / 1 | 0.918 (judge 1), 0.919 (judge 2) | **[0.847, 0.958]** (judge 1), [0.849, 0.958] (judge 2) |
+
+Silver only where both judges said Y: 89 of 99, precision 0.899, Wilson 95% **[0.824, 0.944]**. Counting P as
+correct, the lenient precision is 0.939 [0.873, 0.972].
+
+Silver by origin (judge 1):
+
+| Origin | Sample | Y / P / N / U | Strict precision | Wilson 95% |
+| --- | --- | --- | --- | --- |
+| `patch_ref` | 61 | 55 / 1 / 3 / 2 | 0.932 | [0.838, 0.973] |
+| `advisory` | 39 | 35 / 1 / 3 / 0 | 0.897 | [0.764, 0.959] |
+
+- **The six N rows, where both judges agree:**
+  - s4: a clipboard size check against a smartcard null dereference.
+  - s8: an LXC fd change against socket permissions.
+  - s11: an LXD change against an Incus CVE.
+  - s13: a test-only signature update.
+  - s83: the Go client of a library whose CVE names the Java library.
+  - s91: an E2E key check against a data wipe on account removal.
+
+  Each is a reference to the wrong commit or the wrong product. None is a wrong reading of the right commit.
+- **The three disagreements:**
+  - s10: U against Y. A fuzzer fix whose tie to the CVE's decode overflow is thin.
+  - s27: Y against P. A hardening on top of an earlier fix in the same file.
+  - s98: P against Y. A null-byte follow-up to the location-bar check.
+- **Lower bounds.** Gold's 95% lower bound is **0.963**. Silver's is **0.847** by either judge, or **0.824** on rows
+  where both judges agree.
+
 ## Open items
 
 1. **CVE List narrowing:** a range of more than 250 commits still goes to the archive, because `compare.commits[0]` is
@@ -223,5 +430,11 @@ By writer, for the whole day to 10:21 (about 2.0 M units):
    Worker instead of as a job.
 4. The fair share on a backlog like OpenSSF's of hour 00 was not seen: that backlog was gone before the deploy (§6).
    CVE List's catch-up showed the same mechanism (share reached, paced, skipped, resumed).
-5. `fix-commits-backfill-cve` day 3 runs separately at 00:20 on 19 Dec. The 18 Dec meter does not affect it, since the
-   budget resets at 00:00.
+5. `fix-commits-backfill-cve` days 3 and 4 ran on 18 Dec by the owner's decision (§11), so the walk is `done`. The
+   separate run planned for 00:20 on 19 Dec has nothing left to fill.
+6. **`githubRefusal` names the wrong limit:** a refusal by the 1,000 floor pool (non-file requests) is reported as
+   `the GitHub hourly cap is reached (4000)` (§14). Add a `floor-pool` case so the run's message names the floor pool.
+7. **Duplicate first-load chunks on 19 Dec:** the deferred chunks of the first GHSA and CPE jobs arrive after 00:00
+   and load rows that are already in place, up to about 193,000 units against 19 Dec's 1 M first-load cap (§15).
+8. **#102 recovery** (Ubuntu 52,060 missing and 1,769 stale package rows; GHSA 68 missing and 4 stale; CVE List 17
+   stale) waits for #101 and #102 to be merged and deployed. It has not been run.
