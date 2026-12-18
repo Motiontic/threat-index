@@ -1,0 +1,15 @@
+before: fix_refs rows with no fix_commits row (rough; some rightly derive none)
+source	fix_refs	no_commit
+cve-list	114449	219
+github-advisory-db	37883	6
+github-repo-advisories	1078	872
+nvd	90311	1
+osv	20818	0
+planned 9/9 parts
+staging plan: 449 keys read, 449 to derive; 1080 upserts (872 new), 0 deletes; gold +0, silver +0, downgraded 0
+source	keys	refs_derived	upserts	new_rows	gold+	silver+	downgraded
+github-advisory-db	130	0	206	0	0	0	0
+github-repo-advisories	449	872	1078	872	0	0	0
+nvd	58	0	79	0	0	0	0
+osv	83	0	120	0	0	0	0
+dry run: nothing written. Add --apply to write.

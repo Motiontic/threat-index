@@ -1,0 +1,48 @@
+before: fix_refs rows with no fix_commits row (rough; some rightly derive none)
+source	fix_refs	no_commit
+cve-list	114449	219
+github-advisory-db	37883	6
+github-repo-advisories	1078	872
+nvd	90311	1
+osv	20818	0
+planned 9/9 parts
+staging plan: 449 keys read, 449 to derive; 1080 upserts (872 new), 0 deletes; gold +0, silver +0, downgraded 0
+source	keys	refs_derived	upserts	new_rows	gold+	silver+	downgraded
+github-advisory-db	130	0	206	0	0	0	0
+github-repo-advisories	449	872	1078	872	0	0	0
+nvd	58	0	79	0	0	0	0
+osv	83	0	120	0	0	0	0
+derived 20/449 keys (+39 -0, 2 rounds)
+derived 40/449 keys (+57 -0, 2 rounds)
+derived 60/449 keys (+48 -0, 2 rounds)
+derived 80/449 keys (+42 -0, 2 rounds)
+derived 100/449 keys (+45 -0, 2 rounds)
+derived 120/449 keys (+44 -0, 2 rounds)
+derived 140/449 keys (+37 -0, 2 rounds)
+derived 160/449 keys (+48 -0, 2 rounds)
+derived 180/449 keys (+44 -0, 2 rounds)
+derived 200/449 keys (+41 -0, 2 rounds)
+derived 220/449 keys (+48 -0, 2 rounds)
+derived 240/449 keys (+52 -0, 2 rounds)
+derived 260/449 keys (+56 -0, 2 rounds)
+derived 280/449 keys (+49 -0, 2 rounds)
+derived 300/449 keys (+54 -0, 2 rounds)
+derived 320/449 keys (+55 -0, 2 rounds)
+derived 340/449 keys (+48 -0, 2 rounds)
+derived 360/449 keys (+43 -0, 2 rounds)
+derived 380/449 keys (+56 -0, 2 rounds)
+derived 400/449 keys (+64 -0, 2 rounds)
+derived 420/449 keys (+51 -0, 2 rounds)
+derived 440/449 keys (+41 -0, 2 rounds)
+derived 449/449 keys (+18 -0, 2 rounds)
+applied: 449 keys, 1080 upserts, 0 deletes, 46 rounds
+planned 9/9 parts
+left after apply (expect 0): 449 keys read, 0 to derive; 0 upserts (0 new), 0 deletes; gold +0, silver +0, downgraded 0
+source	keys	refs_derived	upserts	new_rows	gold+	silver+	downgraded
+after: fix_refs rows with no fix_commits row (rough; some rightly derive none)
+source	fix_refs	no_commit
+cve-list	114449	216
+github-advisory-db	37883	6
+github-repo-advisories	1078	0
+nvd	90311	1
+osv	20818	0
