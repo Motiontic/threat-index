@@ -59,9 +59,11 @@ describe('fix_refs write paths', () => {
   });
 
   it('the loader and the collector write data rows through @ti/db/write', () => {
-    for (const p of ['apps/loader/src/consume.ts', 'apps/collector/src/deps.ts']) {
+    const uses = (p: string, fn: string) => {
       const text = files.find((f) => f.path === p)?.text ?? '';
-      expect(text, p).toMatch(/import \{[^}]*\bwriteRows\b[^}]*\} from '@ti\/db\/write'/);
-    }
+      expect(text, p).toMatch(new RegExp(`import \\{[^}]*\\b${fn}\\b[^}]*\\} from '@ti/db/write'`));
+    };
+    uses('apps/loader/src/consume.ts', 'writeRows');
+    uses('apps/collector/src/deps.ts', 'writeRowParts');
   });
 });

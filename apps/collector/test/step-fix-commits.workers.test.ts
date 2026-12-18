@@ -46,7 +46,7 @@ describe('runStep: fix_refs become fix_commits', () => {
         docs: [],
         skipped: 0,
       }),
-      writeRows: real.writeRows,
+      writeParts: real.writeParts,
       patternFor: () => ({ check: async () => 'changed', fetch: async () => result() }),
     });
     const body = msgBody('cisa-kev');

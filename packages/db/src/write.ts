@@ -44,18 +44,38 @@ export interface WriteResult extends RowsResult {
  * Every rule is idempotent, so after a failure a retry is safe. Rows that "newer wins" skips still
  * count, so the meter errs high.
  */
-export async function writeRows(
+export async function writeRows(dbs: DatabaseMap, rows: InboxRow[], opts: WriteOpts): Promise<WriteResult> {
+  return writeRowParts(dbs, [rows], opts);
+}
+
+export interface WriteOpts {
+  priority: WritePriority;
+  now?: Date;
+  /** Defaults to FIRST_LOAD_DAILY_CAP. */
+  firstLoadCap?: number;
+}
+
+/**
+ * `writeRows` over several parts (each within the per-call limits), deriving `fix_commits` once, after the last part,
+ * for every vulnerability any part's `fix_refs` touched. The collector writes a step's rows this way, so a step
+ * derives once however many parts it has. A deferred part stops there: later parts are not written and nothing is
+ * derived (the caller retries the whole write).
+ */
+export async function writeRowParts(
   dbs: DatabaseMap,
-  rows: InboxRow[],
-  opts: {
-    priority: WritePriority;
-    now?: Date /** Defaults to FIRST_LOAD_DAILY_CAP. */;
-    firstLoadCap?: number;
-  },
+  parts: readonly InboxRow[][],
+  opts: WriteOpts,
 ): Promise<WriteResult> {
-  // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
-  const fixKeys = await fixKeysTouched(dbs, rows);
-  const result = await writeRowsOnly(dbs, rows, opts);
-  if (result.deferred || fixKeys.length === 0) return result;
-  return { ...result, fixes: await deriveFixCommitsFor(dbs, fixKeys) };
+  const fixKeys = new Set<string>();
+  const total: WriteResult = { written: 0, statements: 0, deferred: false };
+  for (const rows of parts) {
+    // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
+    for (const k of await fixKeysTouched(dbs, rows)) fixKeys.add(k);
+    const res = await writeRowsOnly(dbs, rows, opts);
+    if (res.deferred) return { ...total, deferred: true };
+    total.written += res.written;
+    total.statements += res.statements;
+  }
+  if (fixKeys.size === 0) return total;
+  return { ...total, fixes: await deriveFixCommitsFor(dbs, [...fixKeys].sort()) };
 }

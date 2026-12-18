@@ -2,7 +2,7 @@ import type { WritePriority } from '@ti/core/budget';
 import type { JobRequest } from '@ti/core/control';
 import type { InboxRow } from '@ti/core/inbox';
 import type { ParsedRecord } from '@ti/core/types';
-import { type DatabaseMap, type WriteResult, writeRows } from '@ti/db/write';
+import { type DatabaseMap, type WriteResult, writeRowParts } from '@ti/db/write';
 import { type LinkDeps, type LinkResult, link } from '@ti/linker/link';
 import { loadParser, type ParserModule } from '@ti/parsers/load';
 import { patternFor } from '@ti/patterns/by-name';
@@ -16,9 +16,10 @@ export interface StepDeps {
   patternFor(name: PatternName): Pick<Pattern, 'check' | 'fetch'>;
   loadParser(name: string): Promise<ParserModule>;
   link(records: ParsedRecord[], deps: LinkDeps): Promise<LinkResult>;
-  writeRows(
+  /** Writes a step's parts and derives fix_commits once for them (`writeRowParts`). */
+  writeParts(
     dbs: DatabaseMap,
-    rows: InboxRow[],
+    parts: InboxRow[][],
     opts: { priority: WritePriority; now?: Date },
   ): Promise<WriteResult>;
   startJob(req: JobRequest): Promise<{ jobId?: string }>;
@@ -40,7 +41,7 @@ export function defaultDeps(env: Env): StepDeps {
     patternFor,
     loadParser,
     link,
-    writeRows,
+    writeParts: writeRowParts,
     startJob: (req) => startHeavyJob(env, req, new Date()),
     fetch: (input, init) => globalThis.fetch(input, init),
     wait: (ms) => scheduler.wait(ms),

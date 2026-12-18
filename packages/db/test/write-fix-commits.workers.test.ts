@@ -3,7 +3,7 @@ import { reserveWrites } from '@ti/core/budget';
 import type { InboxRow } from '@ti/core/inbox';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { planWrites } from '../src/plan';
-import { databasesFromEnv, writeRows } from '../src/write';
+import { type DatabaseMap, databasesFromEnv, writeRowParts, writeRows } from '../src/write';
 
 /**
  * `writeRows` derives `fix_commits` from any `fix_refs` it writes, whoever calls it (the loader's chunks, the
@@ -109,5 +109,29 @@ describe('writeRows derives fix_commits from fix_refs', () => {
       { priority: 'steady', now: NOW },
     );
     expect(res.fixes).toBeUndefined();
+  });
+
+  // protects=review of #104: a collector step derives once, not once per part; fails_when=each part derives on its
+  // own (twice the reads and writes for a key two parts touch); no_claim=the split itself (split-rows.test.ts).
+  it('writeRowParts derives once after the last part, for every key any part touched', async () => {
+    let reads = 0;
+    const counted: DatabaseMap = {
+      ...dbs,
+      ti_advisories: {
+        prepare: (q: string) => {
+          if (q.startsWith('SELECT * FROM fix_commits')) reads++;
+          return env.DB_ADVISORIES.prepare(q);
+        },
+        batch: (s: D1PreparedStatement[]) => env.DB_ADVISORIES.batch(s),
+      } as unknown as D1Database,
+    };
+    const res = await writeRowParts(
+      counted,
+      [[ref()], [ref({ source: 'osv', source_id: 'PYSEC-1', kind: 'ref_web', ecosystem: 'PyPI' })]],
+      { priority: 'steady', now: NOW },
+    );
+    expect(res.fixes).toMatchObject({ keys: 1, upserts: 1, rounds: 2 });
+    expect(reads).toBe(2); // one derive: the planning read and the re-read that finds nothing left
+    expect((await commits()).map((r) => r.confidence)).toEqual(['high']);
   });
 });

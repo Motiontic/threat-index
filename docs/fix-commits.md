@@ -63,11 +63,11 @@ now).
 `grade` is the label to filter on when only fixes that hold up are wanted. Commits only; a pull request is never
 graded.
 
-| Grade    | Rows                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gold`   | `cna_git` commits (the CNA names the commit; Linux kernel)                                                                                                   |
-| `silver` | `patch_ref` commits (CVE List and NVD patch links), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
-| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                       |
+| Grade    | Rows                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gold`   | `cna_git` commits in the kernel's stable and mainline trees (the kernel CNA names the commit)                                                                                                                                                                 |
+| `silver` | `patch_ref` commits (CVE List and NVD patch links), `cna_git` commits outside the kernel's trees (another CNA's git range, not measured on its own), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
+| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                                                                                                                        |
 
 `bisected: true` marks a row that only OSS-Fuzz records (`OSV-YYYY-N`) name and at least one names by a `GIT`
 range: the commit was found by automated bisection, which is often a nearby commit rather than the fix. Such a row

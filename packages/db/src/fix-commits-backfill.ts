@@ -22,8 +22,11 @@ export type Exec = (
   sql: string,
 ) => Promise<Array<{ results?: Record<string, unknown>[]; meta?: { changes?: number } }>>;
 
-/** Over this, one call's SQL is refused rather than risk the command-line limit; send fewer keys per call. */
-export const MAX_SQL_BYTES = 400_000;
+/**
+ * Over this, one call's SQL is refused rather than risk the command-line limit (macOS ARG_MAX is 1 MiB with the
+ * environment) or a D1 statement limit; send fewer keys per call.
+ */
+export const MAX_SQL_BYTES = 100_000;
 
 /** A SQL literal for a bound value. Strings are quoted with '' doubled, the only escape SQLite string literals have. */
 export function sqlLiteral(v: unknown): string {
@@ -269,16 +272,38 @@ export function summarise(keysRead: number, plans: readonly FixCommitPlanFor[]):
   return out;
 }
 
-/** Derives `fix_commits` for the planned keys, `perCall` keys a derive, one derive at a time. */
+/** Why a plan may not be applied: it would delete rows or lower a grade. Empty when it may. */
+export function applyBlockers(plan: Pick<BackfillPlan, 'deletes' | 'downgraded'>): string[] {
+  const out: string[] = [];
+  if (plan.deletes > 0) out.push(`${plan.deletes} fix_commits rows would be deleted`);
+  if (plan.downgraded > 0)
+    out.push(`${plan.downgraded} fix_commits rows would lose their grade or drop a tier`);
+  return out;
+}
+
+/** Keys per derive in the apply: a few rows each, so one write stays well under MAX_SQL_BYTES. */
+export const APPLY_KEYS_PER_CALL = 20;
+
+/**
+ * Derives `fix_commits` for the planned keys, `perCall` keys a derive, one derive at a time. Each batch is planned again
+ * just before it is derived and refused (nothing of it written) if it would delete a row or lower a grade: the backfill
+ * only adds and raises, and a plan that changed since the dry run in that way needs a person to look.
+ */
 export async function applyBackfill(
   dbs: DatabaseMap,
   keys: readonly string[],
   opts: { perCall?: number; progress?: (done: number, total: number, r: DeriveResult) => void } = {},
 ): Promise<DeriveResult> {
-  const per = opts.perCall ?? 100;
+  const per = opts.perCall ?? APPLY_KEYS_PER_CALL;
   const total: DeriveResult = { keys: 0, upserts: 0, deletes: 0, rounds: 0 };
   for (let i = 0; i < keys.length; i += per) {
-    const r = await deriveFixCommitsFor(dbs, keys.slice(i, i + per));
+    const batch = keys.slice(i, i + per);
+    const blockers = applyBlockers(summarise(batch.length, await planFixCommitsFor(dbs, batch)));
+    if (blockers.length > 0)
+      throw new Error(
+        `apply stopped before keys ${batch[0]}..${batch[batch.length - 1]}: ${blockers.join('; ')}`,
+      );
+    const r = await deriveFixCommitsFor(dbs, batch);
     total.keys += r.keys;
     total.upserts += r.upserts;
     total.deletes += r.deletes;

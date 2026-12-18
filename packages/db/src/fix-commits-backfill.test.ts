@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { type Exec, execD1, fixRefKeys, inlineParams, sqlLiteral, summarise } from './fix-commits-backfill';
+import {
+  applyBackfill,
+  applyBlockers,
+  type Exec,
+  execD1,
+  fixRefKeys,
+  inlineParams,
+  sqlLiteral,
+  summarise,
+} from './fix-commits-backfill';
 
 describe('sqlLiteral', () => {
   it('quotes strings with doubled quotes and maps the other types', () => {
@@ -144,5 +153,38 @@ describe('summarise', () => {
       },
       osv: { keys: 1, refsDerived: 0, upserts: 0, newRows: 0, gold: 0, silver: 0, downgraded: 0 },
     });
+  });
+});
+
+describe('apply refuses deletes and downgrades', () => {
+  it('applyBlockers names each reason', () => {
+    expect(applyBlockers({ deletes: 0, downgraded: 0 })).toEqual([]);
+    expect(applyBlockers({ deletes: 2, downgraded: 1 })).toEqual([
+      '2 fix_commits rows would be deleted',
+      '1 fix_commits rows would lose their grade or drop a tier',
+    ]);
+  });
+
+  // fails_when=a batch whose fresh plan deletes a row is derived anyway (a write reaches D1).
+  it('applyBackfill re-plans each batch and writes nothing when it would delete', async () => {
+    const sqls: string[] = [];
+    const stored = {
+      vuln_key: 'CVE-1',
+      repo: 'https://github.com/o/r',
+      ref: 'a'.repeat(40),
+      grade: null,
+      first_seen: 't',
+    };
+    const exec: Exec = async (_db, sql) => {
+      sqls.push(sql);
+      // planFixCommitsFor reads fix_refs (none left) and fix_commits (one row): the derive would delete it.
+      return [{ results: [] }, { results: [stored] }];
+    };
+    const d1 = execD1(exec, 'x');
+    await expect(applyBackfill({ ti_advisories: d1, ti_control: d1 }, ['CVE-1'])).rejects.toThrow(
+      /apply stopped before keys CVE-1..CVE-1: 1 fix_commits rows would be deleted/,
+    );
+    expect(sqls).toHaveLength(1);
+    expect(sqls[0]).toMatch(/^SELECT \* FROM fix_refs/);
   });
 });

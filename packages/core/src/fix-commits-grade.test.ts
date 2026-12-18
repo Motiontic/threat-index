@@ -5,6 +5,7 @@ import {
   type FixRefRow,
   fixUrl,
   gradeOf,
+  KERNEL_STABLE_REPO,
   normaliseRepo,
   parseRef,
 } from './fix-commits';
@@ -146,11 +147,22 @@ describe('grades: gold, silver and the OSS-Fuzz label', () => {
   const cna = (o: Partial<FixRefRow> & { kind: FixKind; ref: string }) =>
     ref({ source: 'cve-list', source_id: V, ...o });
 
-  it('cna_git is gold; patch_ref commits are silver; PRs are never graded', () => {
-    expect(one([cna({ kind: 'git_range', ref: sha('a') })])).toBe('cna_git/high/gold/0');
+  it('kernel cna_git is gold; patch_ref commits are silver; PRs are never graded', () => {
+    expect(one([cna({ kind: 'git_range', ref: sha('a'), repo: KERNEL_STABLE_REPO })])).toBe(
+      'cna_git/high/gold/0',
+    );
     expect(one([cna({ kind: 'ref_fix', ref: sha('a') })])).toBe('patch_ref/medium/silver/0');
     expect(one([ref({ source: 'nvd', source_id: V, kind: 'pr', ref: 'pr:4' })])).toBe('patch_ref/low/null/0');
     expect(one([ref({ kind: 'git_range', ref: 'pr:4' })])).toBe('advisory/low/null/0');
+  });
+
+  // Owner rule: gold is kernel cna_git only (review of #104 found 6 non-kernel cna_git rows, e.g. openthread and
+  // zlib-ng/minizip-ng, about to become gold). fails_when=another CNA's git range is gold.
+  it('a cna_git commit outside the kernel trees is silver', () => {
+    expect(one([cna({ kind: 'git_range', ref: sha('a') })])).toBe('cna_git/high/silver/0');
+    expect(
+      one([cna({ kind: 'git_range', ref: sha('a'), repo: 'https://github.com/zlib-ng/minizip-ng' })]),
+    ).toBe('cna_git/high/silver/0');
   });
 
   // Owner decision 2026-12-17 (advisory high measured 56/59 = 94.9%): advisory high is silver, not gold.

@@ -2,7 +2,8 @@
 // loader derived fix_commits; the collector's in-Worker steps wrote fix_refs and stopped. Dry run by default; `--apply`
 // writes. Runs from a laptop where wrangler is logged in (like scripts/quiet-old-changes.mjs); not in a loop sandbox.
 //
-//   node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]
+//   node scripts/fix-commits-derive.mjs --env staging|production [--confirm-production] [--source <id>]
+//     [--exclude-source <id>]... [--apply]
 //
 // `--exclude-source` leaves out every vuln key that has a fix_refs row of that source (a derive reads all of a key's
 // rows, so the other sources' rows of those keys wait too); the plan prints how many keys that skips.
@@ -10,9 +11,10 @@
 // esbuild, against the remote D1 through `wrangler d1 execute --remote` (packages/db/src/fix-commits-backfill.ts).
 // The dry run reads every vuln key with fix_refs (or only those with a row of `--source`), plans each, and prints per
 // source the keys whose fix_commits would change and the rows it would upsert and delete, plus the rough
-// "fix_refs with no fix_commits row" count. `--apply` then derives the planned keys, 100 at a time, and plans them
+// "fix_refs with no fix_commits row" count. `--apply` refuses a plan that would delete a row or lower a grade; otherwise it derives the planned keys, 20 at a time
+// (each batch planned again first and refused on the same grounds), and plans them
 // again (expect 0 left). A second run plans nothing. Every write is an idempotent upsert or delete by primary key, so
-// a run that dies part way is simply run again. Never point it at production without the owner's approval.
+// a run that dies part way is simply run again. Production needs `--confirm-production` too, and the owner's approval.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,10 +26,11 @@ import { loadDotEnv, ROOT } from './wrangler-config.mjs';
 
 const DATABASES = ['ti_control', 'ti_advisories'];
 
-function parseArgs(argv) {
-  const out = { env: null, apply: false, source: null, exclude: [] };
+export function parseArgs(argv) {
+  const out = { env: null, apply: false, confirmProduction: false, source: null, exclude: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--apply') out.apply = true;
+    else if (argv[i] === '--confirm-production') out.confirmProduction = true;
     else if (argv[i] === '--env') out.env = argv[++i] ?? null;
     else if (argv[i] === '--source') out.source = argv[++i] ?? null;
     else if (argv[i] === '--exclude-source') {
@@ -38,8 +41,10 @@ function parseArgs(argv) {
   }
   if (out.env !== 'staging' && out.env !== 'production')
     throw new Error(
-      'usage: node scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]',
+      'usage: node scripts/fix-commits-derive.mjs --env staging|production [--confirm-production] [--source <id>] [--exclude-source <id>]... [--apply]',
     );
+  if (out.env === 'production' && !out.confirmProduction)
+    throw new Error("--env production needs --confirm-production (and the owner's approval)");
   return out;
 }
 
@@ -150,6 +155,12 @@ async function main() {
   printCounts(`${target} plan`, plan);
   if (!apply) {
     console.log('dry run: nothing written. Add --apply to write.');
+    return;
+  }
+  const blockers = b.applyBlockers(plan);
+  if (blockers.length > 0) {
+    console.error(`--apply refused: ${blockers.join('; ')}. The backfill only adds rows and raises grades.`);
+    process.exitCode = 1;
     return;
   }
   const done = await b.applyBackfill(dbs, plan.keys, {

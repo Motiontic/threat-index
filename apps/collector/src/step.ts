@@ -319,21 +319,25 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
     });
     if (linked.rows.length > 0) {
       const databases = databasesFromEnv(env as unknown as Record<string, unknown>);
-      // writeRows also derives fix_commits from any fix_refs rows of a part (packages/db/src/fix-commits.ts), the
-      // same derive the loader's chunks get. A derive failure throws here, so the step is retried and derives again.
-      const fixes = { keys: 0, upserts: 0, deletes: 0 };
-      for (const part of splitRows(linked.rows)) {
-        const res = await deps.writeRows(databases, part, { priority: 'steady', now: deps.now() });
-        if (res.deferred) throw new Error('write deferred');
-        written += res.written;
-        if (res.fixes) {
-          fixes.keys += res.fixes.keys;
-          fixes.upserts += res.fixes.upserts;
-          fixes.deletes += res.fixes.deletes;
-        }
-      }
-      if (fixes.keys > 0)
-        deps.log('fix commits derived', { sourceId: source.id, runId: msg.runId, step: msg.step, ...fixes });
+      // writeParts writes every part, then derives fix_commits once for the vulns any part's fix_refs touched
+      // (packages/db/src/fix-commits.ts), the same derive the loader's chunks get. A derive failure throws here, so
+      // the step is retried and derives again.
+      const res = await deps.writeParts(databases, splitRows(linked.rows), {
+        priority: 'steady',
+        now: deps.now(),
+      });
+      if (res.deferred) throw new Error('write deferred');
+      written += res.written;
+      if (res.fixes)
+        deps.log('fix commits derived', {
+          sourceId: source.id,
+          runId: msg.runId,
+          step: msg.step,
+          keys: res.fixes.keys,
+          upserts: res.fixes.upserts,
+          deletes: res.fixes.deletes,
+          rounds: res.fixes.rounds,
+        });
     }
   }
 

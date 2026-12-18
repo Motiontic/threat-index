@@ -131,7 +131,7 @@ export function mkDeps(over: Partial<StepDeps> = {}): StepDeps & { logs: string[
     patternFor: () => ({ check: async () => 'changed', fetch: async () => result() }),
     loadParser: async () => ({ parse: () => [] }),
     link: async () => ({ rows: [], docs: [], skipped: 0 }),
-    writeRows: async () => ({ written: 0, statements: 0, deferred: false }),
+    writeParts: async () => ({ written: 0, statements: 0, deferred: false }),
     startJob: async () => ({ jobId: 'job' }),
     fetch: (() => {
       throw new Error('network is off in tests');
