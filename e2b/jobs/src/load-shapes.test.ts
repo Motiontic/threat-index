@@ -112,7 +112,7 @@ describe('changelist first load', () => {
     expect(manifest.chunks.reduce((n, c) => n + c.rows, 0)).toBe(rows.length);
     expect(api.puts.at(-1)).toBe(inboxManifestKey(JOB_ID));
     const docsLog = logs.find((l) => l.msg === 'documents parsed')?.extra;
-    expect(docsLog).toEqual({ documents: refs.length, failed: 0, oversize: 0 });
+    expect(docsLog).toEqual({ documents: refs.length, failed: 0, skipped: 0, oversize: 0 });
     const text = JSON.stringify(logs);
     expect(text).not.toContain('security.access.redhat.com');
     // Evidence for the PR: counts.
@@ -767,4 +767,96 @@ describe('package rows in sandbox loads', () => {
     expect(dropped?.reason).toBe('over cap');
     expect(dropped?.rows).toBeGreaterThan(66_000);
   }, 60_000);
+});
+
+describe('tar-json first load (CPE dictionary feed)', () => {
+  const FEED = 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.tar.gz';
+  const chunk = fixture('cpe-dictionary', 'feed-chunk.json');
+  const page = fixture('cpe-dictionary', 'api-page.json');
+  const META = 'https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0.meta';
+  // The real .meta file's shape: the build time carries its US Eastern offset.
+  const META_TEXT =
+    'lastModifiedDate:2026-12-17T23:50:00-05:00\r\nsize:640123456\r\ngzSize:41234567\r\nsha256:ABC\r\n';
+  const serve = (bytes: Uint8Array, meta: string | null = META_TEXT) =>
+    (async (input: RequestInfo | URL) => {
+      if (String(input) === META)
+        return meta === null ? new Response('gone', { status: 404 }) : new Response(meta);
+      if (String(input) !== FEED) throw new Error('unexpected fetch');
+      return new Response(bytes as BodyInit, { headers: { 'content-type': 'application/x-gzip' } });
+    }) as typeof fetch;
+  const manifestCursor = (api: ReturnType<typeof fakeApi>) =>
+    (JSON.parse(new TextDecoder().decode(api.store.get(inboxManifestKey(JOB_ID)))) as { cursor?: unknown })
+      .cursor;
+
+  it('picks tar-json only for the since source’s firstLoad URL', () => {
+    const cpe = source('cpe-dictionary');
+    expect(inputShape(cpe, FEED)).toBe('tar-json');
+    expect(inputShape(cpe, 'https://nvd.nist.gov/feeds/json/cpe/2.0/other.tar.gz')).toBe('file');
+    expect(inputShape(source('nvd'), FEED)).toBe('file');
+  });
+
+  it('parses every JSON chunk and writes one cpe_products row per product', async () => {
+    const api = fakeApi();
+    const { ctx, logs } = fakeCtx(api);
+    const bytes = gzipSync(
+      makeTar([
+        { path: 'nvdcpe-2.0-chunks/', type: '5' },
+        { path: 'nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-00001.json', data: chunk },
+        { path: 'nvdcpe-2.0-chunks/nvdcpe-2.0-chunk-00002.json', data: page },
+        { path: 'nvdcpe-2.0-chunks/README.txt', data: 'not json' },
+      ]),
+    );
+    await firstLoad(job({ sourceId: 'cpe-dictionary', url: FEED }), ctx, { ...base, fetch: serve(bytes) });
+
+    expect(logs.find((l) => l.msg === 'feed read')?.extra).toEqual({ entries: 3, kept: 2, filtered: 1 });
+    expect(logs.find((l) => l.msg === 'documents parsed')?.extra).toMatchObject({
+      documents: 2,
+      failed: 0,
+      skipped: 1,
+    });
+    const rows = lines(api.store.get(inboxChunkKey(JOB_ID, 0))) as { table: string; row: { key: string } }[];
+    expect(rows.every((r) => r.table === 'cpe_products')).toBe(true);
+    expect(rows.map((r) => r.row.key).sort()).toEqual([
+      'cpe:a:3com:3cdaemon',
+      'cpe:a:apache:ofbiz',
+      'cpe:a:apache:open_for_business_project',
+      'cpe:a:microsoft:.net_sdk',
+      'cpe:h:3com:3crwe454g72',
+    ]);
+    expect(api.puts.at(-1)).toBe(inboxManifestKey(JOB_ID));
+    // The cursor is the feed's build time in UTC, so the first API window starts where the snapshot ends.
+    expect(manifestCursor(api)).toEqual({ kind: 'timestamp', value: '2026-12-18T04:50:00.000Z' });
+  });
+
+  it('fails before the download when the feed build time is missing or has no zone', async () => {
+    const tar = gzipSync(makeTar([{ path: 'c/nvdcpe-2.0-chunk-00001.json', data: chunk }]));
+    for (const meta of [null, 'size:1\r\n', 'lastModifiedDate:2026-12-17T23:50:01.32\r\n']) {
+      const api = fakeApi();
+      const { ctx } = fakeCtx(api);
+      await expect(
+        firstLoad(job({ sourceId: 'cpe-dictionary', url: FEED }), ctx, { ...base, fetch: serve(tar, meta) }),
+      ).rejects.toThrow(/build time not found|fetch refused/);
+      expect(api.store.get(inboxManifestKey(JOB_ID))).toBeUndefined();
+    }
+  });
+
+  it('fails, writing no inbox, when a chunk does not parse or there is none', async () => {
+    for (const entries of [
+      [
+        { path: 'c/nvdcpe-2.0-chunk-00001.json', data: chunk },
+        { path: 'c/nvdcpe-2.0-chunk-00002.json', data: '{"x":1}' },
+      ],
+      [{ path: 'c/readme.txt', data: 'x' }],
+    ]) {
+      const api = fakeApi();
+      const { ctx } = fakeCtx(api);
+      await expect(
+        firstLoad(job({ sourceId: 'cpe-dictionary', url: FEED }), ctx, {
+          ...base,
+          fetch: serve(gzipSync(makeTar(entries))),
+        }),
+      ).rejects.toThrow(/feed: /);
+      expect(api.store.get(inboxManifestKey(JOB_ID))).toBeUndefined();
+    }
+  });
 });

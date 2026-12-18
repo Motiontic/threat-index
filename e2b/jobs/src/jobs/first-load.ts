@@ -165,7 +165,7 @@ export function sandboxLinkDeps(ctx: JobContext, now: () => Date) {
   return { deps, merge, prime };
 }
 
-export type InputShape = 'file' | 'changelist' | 'change-item' | 'archive' | 'git-file';
+export type InputShape = 'file' | 'changelist' | 'change-item' | 'archive' | 'git-file' | 'tar-json';
 export type LoadMode = 'first-load' | 'update';
 
 /** Data files only, as in the git pattern (`packages/patterns/src/git.ts`). */
@@ -178,6 +178,34 @@ const PROGRESS_EVERY = 10_000;
 
 /** The most a git archive may take on disk. */
 const ARCHIVE_DOWNLOAD_BYTES = 4 * 1024 ** 3;
+/**
+ * `tar-json` limits. The CPE feed (18 Dec 2026) is 86 MB gzip, 925 MB unpacked, 14 JSON chunks of about 52 MB; the
+ * caps leave room to grow and stop a runaway file. Each chunk is parsed whole, so one chunk must fit in the heap.
+ */
+export const TAR_JSON_DOWNLOAD_BYTES = 512 * 1024 ** 2;
+export const TAR_JSON_MAX_ENTRY_BYTES = 128 * 1024 ** 2;
+export const TAR_JSON_MAX_TOTAL_BYTES = 4 * 1024 ** 3;
+export const TAR_JSON_MAX_ENTRIES = 200;
+
+const AS_OF_BYTES = 4096;
+const ZONED_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?([zZ]|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * When a `firstLoad` feed was built (`firstLoad.asOf`): an ISO timestamp with a zone, as UTC. Read before the download,
+ * so a feed rebuilt meanwhile makes the next update re-read a little, never skip. Throws when it cannot be read.
+ */
+export async function feedAsOf(
+  asOf: { url: string; pattern: string },
+  net: { fetch?: typeof fetch; sleep?: (ms: number) => Promise<void> },
+): Promise<string> {
+  const res = await fetchDocument(asOf.url, net);
+  const text = res ? await readTextLimited(res, 1024 * 1024) : null;
+  const m = text === null ? null : new RegExp(asOf.pattern).exec(text.slice(0, AS_OF_BYTES));
+  const raw = m?.[1]?.trim() ?? '';
+  const t = ZONED_ISO.test(raw) ? Date.parse(raw) : Number.NaN;
+  if (Number.isNaN(t)) throw new Error('feed: build time not found (firstLoad.asOf)');
+  return new Date(t).toISOString();
+}
 
 /** The archive caps for a source: its own values, kept within the hard ceilings. */
 export function archiveLimits(git: { maxFiles?: number; maxBytes?: number }) {
@@ -205,6 +233,13 @@ export function inputShape(source: SourceConfig, url: string): InputShape {
       return 'archive';
     return 'git-file';
   }
+  // A bulk feed of JSON documents (the `since` pattern's `firstLoad.url`): each `.json` entry is one document.
+  if (
+    source.pattern === 'since' &&
+    url === source.pull?.since?.firstLoad?.url &&
+    /\.tar\.gz$/.test(new URL(url).pathname)
+  )
+    return 'tar-json';
   return 'file';
 }
 
@@ -213,6 +248,7 @@ function documentParser(parser: ParserModule) {
   let records: ParsedRecord[] = [];
   let docs = 0;
   let failed = 0;
+  let skipped = 0;
   let firstError: unknown;
   return {
     /** Takes the records parsed so far and starts an empty buffer. */
@@ -227,12 +263,14 @@ function documentParser(parser: ParserModule) {
       try {
         const parsed = parser.parse(input);
         for (const r of (Array.isArray(parsed) ? parsed : parsed.records) as ParsedRecord[]) records.push(r);
+        if (!Array.isArray(parsed)) skipped += parsed.skipped ?? 0;
       } catch (err) {
         failed++;
         firstError ??= err;
       }
     },
-    stats: () => ({ docs, failed }),
+    /** `skipped`: rows the parser dropped on purpose (ParseResult.skipped), summed over documents. */
+    stats: () => ({ docs, failed, skipped }),
     /** Fails with the first error when every document threw. */
     finish(): void {
       if (docs > 0 && failed === docs)
@@ -275,6 +313,9 @@ export async function runLoad(
     source.pull?.changelist?.listUrl ??
     source.urls?.[0];
   if (!url) throw new Error(`source ${source.id} has no URL`);
+  // A `{version}` URL is filled in by the heavy pattern; a job started without that URL cannot guess it.
+  if (url.includes('{version}'))
+    throw new Error(`source ${source.id} needs the job URL (its URL has {version})`);
   const now = jobDeps.now ?? (() => new Date());
   const net = {
     ...(jobDeps.fetch ? { fetch: jobDeps.fetch } : {}),
@@ -295,6 +336,8 @@ export async function runLoad(
   const hasRecords = () => total > 0;
   /** Set when an update stopped short of the end of its window: the last change-list line it took. */
   let reached: Pair | undefined;
+  /** A `tar-json` feed's build time (`firstLoad.asOf`): the source's cursor once the load completes. */
+  let builtAt: string | undefined;
   // Package rows: first-load mode never writes them (they would load at first-load priority, days late, outside
   // the backfill's cap), nor does an update from a whole archive or one over the cap.
   const keepPackages = mode === 'update' && shape !== 'archive';
@@ -452,6 +495,41 @@ export async function runLoad(
           oversize = 1;
           oversizeRefs = [target[1]];
         }
+      } else if (shape === 'tar-json') {
+        const asOf = source.pull?.since?.firstLoad?.asOf;
+        if (asOf) {
+          builtAt = await feedAsOf(asOf, net);
+          ctx.log('feed built', { at: builtAt });
+        }
+        let kept = 0;
+        let filtered = 0;
+        const tar = await withScratch(job.id, async (dir) => {
+          const file = join(dir, 'feed.tar.gz');
+          const t0 = Date.now();
+          const got = await download(url, file, { ...net, gunzip: false, maxBytes: TAR_JSON_DOWNLOAD_BYTES });
+          ctx.log('feed downloaded', { bytes: got.bytes, durationMs: Date.now() - t0 });
+          return readTarGz(
+            createReadStream(file),
+            async (entry) => {
+              if (!/\.json$/i.test(entry.path)) {
+                filtered++;
+                return;
+              }
+              if (++kept > TAR_JSON_MAX_ENTRIES) throw new Error('feed has too many JSON files');
+              docs.feed(JSON.parse(await entry.text()) as unknown);
+              while (docs.pending() >= BATCH) await processBatch(docs.drain());
+              ctx.log('feed document parsed', { document: kept, bytes: entry.size });
+            },
+            { maxEntryBytes: TAR_JSON_MAX_ENTRY_BYTES, maxTotalBytes: TAR_JSON_MAX_TOTAL_BYTES },
+          );
+        });
+        // An entry over the size cap is skipped by the reader; a feed missing part of its data must not load.
+        if (tar.skipped > 0)
+          throw new Error(`feed: ${tar.skipped} entries skipped (over the size limit or not files)`);
+        if (kept === 0) throw new Error('feed: no JSON documents');
+        if (docs.stats().failed > 0)
+          throw new Error(`feed: ${docs.stats().failed} of ${kept} documents did not parse`);
+        ctx.log('feed read', { entries: tar.files, kept, filtered });
       } else if (shape === 'archive') {
         const git = source.pull?.git;
         if (!git) throw new Error(`source ${source.id} has no git config`);
@@ -506,7 +584,12 @@ export async function runLoad(
       }
 
       const stats = docs.stats();
-      ctx.log('documents parsed', { documents: stats.docs, failed: stats.failed, oversize });
+      ctx.log('documents parsed', {
+        documents: stats.docs,
+        failed: stats.failed,
+        skipped: stats.skipped,
+        oversize,
+      });
       if (oversize > 0) {
         // Until 17 Dec 2026 a job whose every document was over the limit threw, the cursor never moved, and
         // the source retried the same documents every run (Red Hat on staging). Skipped now, on record.
@@ -547,7 +630,11 @@ export async function runLoad(
       job.id,
       rows,
       now,
-      reached ? { kind: 'timestamp', value: JSON.stringify(reached) } : undefined,
+      reached
+        ? { kind: 'timestamp', value: JSON.stringify(reached) }
+        : builtAt
+          ? { kind: 'timestamp', value: builtAt }
+          : undefined,
     );
     ctx.log('inbox written', { chunks, rows: rows.length });
   };

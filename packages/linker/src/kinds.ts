@@ -1,5 +1,6 @@
 import type {
   AdvisoryRecord,
+  CpeProductRecord,
   IncidentRecord,
   NoticeRecord,
   ParsedRecord,
@@ -16,6 +17,7 @@ import type {
 type Loose = Record<string, unknown>;
 const has = (r: ParsedRecord, field: string): boolean => (r as unknown as Loose)[field] !== undefined;
 
+export const isCpeProductRecord = (r: ParsedRecord): r is CpeProductRecord => has(r, 'cpeKey');
 export const isNoticeRecord = (r: ParsedRecord): r is NoticeRecord => has(r, 'noticeId');
 export const isIncidentRecord = (r: ParsedRecord): r is IncidentRecord => has(r, 'incidentId');
 export const isAdvisoryRecord = (r: ParsedRecord): r is AdvisoryRecord =>
@@ -36,10 +38,12 @@ export type RecordKind =
   | 'notice'
   | 'incident'
   | 'technique'
-  | 'vulnrichment';
+  | 'vulnrichment'
+  | 'cpe-product';
 
 export function recordKind(r: ParsedRecord): RecordKind {
   if (r && typeof r === 'object') {
+    if (isCpeProductRecord(r)) return 'cpe-product';
     if (isNoticeRecord(r)) return 'notice';
     if (isIncidentRecord(r)) return 'incident';
     if (isAdvisoryRecord(r)) return 'advisory';

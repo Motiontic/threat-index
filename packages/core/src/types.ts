@@ -150,8 +150,9 @@ export interface IncidentRecord {
 }
 
 export interface TechniqueRecord {
-  id: string; // T1190, AML.T0051, CWE-306, CAPEC-66
-  framework: 'attack' | 'atlas' | 'cwe' | 'capec';
+  id: string; // T1190, AML.T0051, CWE-306, CAPEC-66, AIR-2.2 (MIT AI Risk)
+  /** `airisk`: the MIT AI Risk Repository's domains, subdomains and risks. Not listed by the API yet. */
+  framework: 'attack' | 'atlas' | 'cwe' | 'capec' | 'airisk';
   name: string;
   parent?: string;
   summary?: string;
@@ -175,6 +176,8 @@ export interface ParseResult<T> {
   records: T[];
   /** Fields we did not expect. Reported by the watchdog, never a crash. */
   unknownFields: string[];
+  /** Rows the parser dropped on purpose (no usable id, deprecated, over a cap). Logged, never a failure. */
+  skipped?: number;
 }
 
 /**
@@ -197,10 +200,27 @@ export interface VulnrichmentRecord {
   cwe: string[];
 }
 
+/**
+ * One vendor product from NVD's CPE dictionary, folded from its CPE names: one `cpe_products` row (ti_advisories)
+ * per `cpe:<part>:<vendor>:<product>` name key, hot or cold. The product-data change reads it for display names
+ * and renames.
+ */
+export interface CpeProductRecord {
+  source: string; // 'cpe-dictionary'
+  cpeKey: string; // `cpeNameKey` of the CPE name: 'cpe:a:apache:log4j'
+  name: string; // the product's English title with the version removed, at most 120 characters
+  vendor: string; // the CPE vendor field, unescaped, as NVD wrote it
+  product: string; // the CPE product field, unescaped, as NVD wrote it
+  /** `cpeNameKey` of the name NIST deprecated this one for, only when that is another product. */
+  renamedTo?: string;
+  modified: string; // ISO; the CPE name's lastModified
+}
+
 /** Anything a parser can emit. Each record names the source it came from. */
 export type ParsedRecord =
   | VulnRecord
   | VulnrichmentRecord
+  | CpeProductRecord
   | AdvisoryRecord
   | SignalRecord
   | NoticeRecord

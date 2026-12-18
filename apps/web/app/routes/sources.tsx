@@ -72,6 +72,7 @@ type Health = NonNullable<SourceStatus['health']>;
 /** What the source does now, from its runs and jobs (packages/core/src/source-health.ts). */
 const HEALTH_LABEL: Record<Health, string> = {
   live: 'Live',
+  stored: 'Stored, not shown yet',
   behind: 'Behind its target',
   failing: 'Failing',
   'not-built': 'Not built yet',
@@ -80,6 +81,7 @@ const HEALTH_LABEL: Record<Health, string> = {
 };
 const HEALTH_TONE: Record<Health, string> = {
   live: 'chip chip-ok',
+  stored: 'chip',
   behind: 'chip chip-warn',
   failing: 'chip chip-bad',
   'not-built': 'chip',

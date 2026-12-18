@@ -1,5 +1,6 @@
 import { cursorInBounds, readCheckedPair } from '@ti/core/changelist';
 import type { JobRequest } from '@ti/core/control';
+import { feedBuiltAt } from '@ti/core/feed-cursor';
 import { archiveCursor } from '@ti/core/git-archive';
 import type { LoadMessage } from '@ti/core/inbox';
 import { inboxManifestKey } from '@ti/core/inbox';
@@ -489,9 +490,14 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       return c.json({ error: 'invalid_manifest' }, 400);
     };
     // A partial cursor from the job is checked before anything is queued: it must lie inside the planned window.
-    // Only a change-list `big-file` update stops short, so no other kind may send one.
+    // Only a change-list `big-file` update stops short, and only a feed first load (`firstLoad.asOf`) reports
+    // the time its feed was built, so no other kind may send one.
     const partial = parsed.manifest.cursor;
-    if (partial && (!row.source_id || row.kind !== 'big-file')) return badCursor();
+    const feedLoad =
+      row.kind === 'first-load' &&
+      !!row.source_id &&
+      !!SOURCE_BY_ID.get(row.source_id)?.pull?.since?.firstLoad?.asOf;
+    if (partial && (!row.source_id || (row.kind !== 'big-file' && !feedLoad))) return badCursor();
     let nextCursor: z.infer<typeof cursorSchema> | undefined;
     if (row.source_id) {
       const reqObj = await c.env.BUCKET.get(`${jobPrefix(id)}request.json`);
@@ -506,7 +512,13 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       // The target, parsed on its own as before: a `from` of any shape or size must not stop it being stored.
       const r = z.object({ cursor: cursorSchema.optional() }).safeParse(request);
       nextCursor = r.success ? r.data.cursor : undefined;
-      if (partial) {
+      if (partial && feedLoad) {
+        // The feed's build time: the first incremental run asks for changes from there, so nothing
+        // after the snapshot is skipped and nothing before it is read again.
+        const at = feedBuiltAt(partial.value, now().getTime());
+        if (!at) return badCursor();
+        nextCursor = { kind: 'timestamp', value: at };
+      } else if (partial) {
         const f = z
           .object({ from: z.object({ kind: z.literal('timestamp'), value: z.string() }) })
           .safeParse(request);

@@ -38,9 +38,17 @@ export const FIRST_RUN_CRON = '0 */3 * * *';
  */
 export const FIRST_RUN_HEAVY_PER_TICK = 2;
 
-/** A source whose first load goes to an E2B job: `heavy`, the `heavy` pattern, or a git archive load. */
+/**
+ * A source whose first load goes to an E2B job: `heavy`, the `heavy` pattern, a git archive load, or a `since` source
+ * with a `firstLoad` feed (cpe-dictionary).
+ */
 export function isHeavySource(s: SourceConfig): boolean {
-  return s.heavy === true || s.pattern === 'heavy' || s.pattern === 'git';
+  return (
+    s.heavy === true ||
+    s.pattern === 'heavy' ||
+    s.pattern === 'git' ||
+    (s.pattern === 'since' && s.pull?.since?.firstLoad !== undefined)
+  );
 }
 
 /** Cron ticks drift a little; without this slack a 3-hourly source would run on every other tick. */

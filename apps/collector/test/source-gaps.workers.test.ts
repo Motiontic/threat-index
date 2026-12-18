@@ -219,9 +219,11 @@ describe('first run regardless of cadence (fake clock, fresh database)', () => {
     expect(ids).not.toContain('ransomware-live');
   });
 
-  it('starts at most FIRST_RUN_HEAVY_PER_TICK never-run heavy sources per tick and covers all within a day', async () => {
+  it('starts at most FIRST_RUN_HEAVY_PER_TICK never-run heavy sources per tick and covers all within two days', async () => {
     const started = new Set<string>();
-    for (let tick = 0; tick < 8; tick++) {
+    // 18 heavy sources since cpe-dictionary and mit-ai-risk were wired (18 Dec 2026): 9 ticks, 27 hours.
+    const ticks = Math.ceil(heavy.length / FIRST_RUN_HEAVY_PER_TICK);
+    for (let tick = 0; tick < ticks; tick++) {
       const at = new Date(NOW.getTime() + tick * 3 * HOUR);
       const due = await dueSources(E, CRON, at);
       const firstHeavy = due.filter((d) => isHeavySource(d.source) && !started.has(d.source.id));
@@ -233,7 +235,8 @@ describe('first run regardless of cadence (fake clock, fresh database)', () => {
       }
     }
     for (const s of heavy) expect(started.has(s.id)).toBe(true);
-    expect(heavy.length).toBeLessThanOrEqual(8 * FIRST_RUN_HEAVY_PER_TICK);
+    // Two days of 3-hourly ticks (planner.ts, FIRST_RUN_HEAVY_PER_TICK).
+    expect(ticks).toBeLessThanOrEqual(16);
     // first-day coverage: every fetchable source has a run
     const rows = await E.DB_CONTROL.prepare('SELECT DISTINCT source_id FROM runs').all<{
       source_id: string;

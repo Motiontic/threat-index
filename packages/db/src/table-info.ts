@@ -83,8 +83,8 @@ const RAISE_ON_TIE: Record<string, readonly string[]> = {
 };
 
 /**
- * Only budget.ts writes the meter, only github-budget.ts writes the GitHub guard tables, and only the API
- * writes accounts.
+ * Only budget.ts writes the meter, only github-budget.ts writes the GitHub guard tables, only rate-budget.ts
+ * writes rate_budget, and only the API writes accounts.
  */
 const NEVER_WRITTEN = new Set([
   'budget',
@@ -92,6 +92,7 @@ const NEVER_WRITTEN = new Set([
   'github_stop',
   'github_host_stop',
   'github_source_budget',
+  'rate_budget',
   'fix_reach_spend',
 ]);
 
@@ -188,6 +189,7 @@ export const WRITE_ORDER: readonly string[] = [
   'tool_names',
   'tool_vulns',
   'tool_terms',
+  'cpe_products',
 ];
 
 /** The order a call's databases are written in. */

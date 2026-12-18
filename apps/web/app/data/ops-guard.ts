@@ -16,7 +16,7 @@ function nullableNum(o: Record<string, unknown>, key: string, what: string): num
   return num(o, key, what);
 }
 
-const HEALTH = new Set(['live', 'behind', 'failing', 'not-built', 'off', 'paused']);
+const HEALTH = new Set(['live', 'stored', 'behind', 'failing', 'not-built', 'off', 'paused']);
 
 /** The optional health fields (source-health.ts); an unknown state is dropped, not shown. */
 function healthOf(s: Record<string, unknown>): Partial<OpsReport['sources'][number]> {

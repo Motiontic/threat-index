@@ -1,45 +1,44 @@
-# SPEC: GitHub fair share per source, and CVE List big commits through the guard
+# SPEC: build the licence-on not-built sources (CPE dictionary, MIT AI Risk); UK ICO stays unbuilt
 
-Dispatch task_767512a9c64b. Base `main` `53b9b88`. Numbers: `docs/evidence/github-fair-share-2026-12-18.md`.
+Dispatch task_e3e3b89897de. Base `main` `4302bfe`. Plan and measurements: `docs/plans/unbuilt-sources.md` (PR #96).
 
 ## Problem
 
-1. On 18 Dec, OpenSSF's backlog used all 4,000 of the hour-00 GitHub requests (`GITHUB_HOURLY_CAP`) and the run
-   failed. Every other GitHub reader, including the 00:20 reachability tick, got no requests that hour.
-2. CVE List's E2B `big-file` job failed at 03:00 with "download refused: status 429". That error comes from the
-   archive download (codeload), which is anonymous and cannot be budgeted.
+Nine sources show `not-built` on staging. Three have licence `on`: `cpe-dictionary`, `mit-ai-risk`, `uk-ico`. The
+six `ask` sources wait on written permission and are out of scope.
 
 ## Behaviour
 
-1. **Share.** No reader gets more than `GITHUB_SOURCE_HOURLY_SHARE` (1,000) GitHub requests in one hour.
-   - A reader is a registry source id, or `fix-reach`.
-   - The hourly cap and the host stops are unchanged.
-   - The share and the cap are reserved together and atomically (`github_source_budget`, control migration 0006).
-   - **Pools.** Source file reads (contents API or raw, for a source reader) together get at most 3,000 of the hour
-     (`github_budget.file_requests`). Every other request gets the other 1,000, and file reads never take it. That
-     covers head, compare and commit-list calls, `fix-reach`, and a request with no reader.
-     A file read refused for the pool is paced like a share refusal.
-   - `fix-reach` starts a tick only while the floor pool has used less than 500.
-   - Rows of `github_source_budget` older than 3 days are deleted by the daily watchdog.
-2. **Paced, not failed.** A request refused for the share or the cap throws `github-deferred`.
-   - The collector ends the run `ok` if it made progress and `skipped` if it did not. The error column says why.
-   - The run keeps the last saved cursor.
-   - A paced `ok` run does not end a source's first pass, as a step-limit `ok` run does not.
-   - A refusal caused by a host stop is still `github-budget` (failed), as before.
-   - `fix-reach` treats both refusals the same way: it stops for the hour.
-3. **Resume.** The hourly `20 * * * *` cron also plans a paused run, which is any git source where all of these hold:
-   - its cursor is mid-range;
-   - it has had a success;
-   - its latest run is not `running` and not `failed`.
-4. **Big commit.** When compare (300 files at most) cannot list one commit:
-   - the git pattern pages that commit's files from the commit API (50 a page);
-   - it reads each data file through the contents API, at most 40 per step;
-   - all requests go through the guard with the token.
-   - The cursor `{base, head, done, tip, commit: true}` counts positions in the commit's file list.
-   - It falls back to the archive job only when base is not the commit's parent, or the commit has more than 2,950 files (60 pages: the API lists 3,000 at most, so a
-     60th page may be cut).
+1. **`cpe-dictionary`** (NVD CPE API 2.0, `since`, daily, NVD notice).
+   - Parser `cpe-dictionary` folds CPE names to products: one `CpeProductRecord` per `cpe:<part>:<vendor>:<product>`,
+     the newest name in a document winning. The name is the English title with the version removed, only when
+     the version appears as a word; otherwise the name is skipped, never guessed. A `deprecatedBy` that names
+     exactly one other product is `renamedTo`.
+   - Rows land in a new table `cpe_products` (ti_advisories, migration 0009), `newer` on `modified`.
+   - `since.firstLoad.url`: with no cursor, the pattern hands the daily feed (`nvdcpe-2.0.tar.gz`) to the
+     `first-load` job and starts the cursor a day back. The job reads it with a new `tar-json` shape; a skipped
+     entry, a chunk that fails to parse, or no JSON fails the job (no partial load).
+   - `isHeavySource` counts it, so its first run is held to `FIRST_RUN_HEAVY_PER_TICK`.
+2. **`mit-ai-risk`** (`heavy`, monthly, CC BY 4.0).
+   - `heavy.version` reads the sheet id from `airisk.mit.edu/risks`; a `{version}` in `heavy.url` builds the
+     CSV export URL (only `[A-Za-z0-9._-]` is put in).
+   - Parser `mit-ai-risk` gives `airisk` techniques: domains `AIR-n`, subdomains `AIR-n.m` / `AIR-n.X`, risks
+     `AIR-<entry_id>` (parent the subdomain). Code `X` (not coded) gives no parent. Another tab (no header) fails.
+3. **`uk-ico`** stays unbuilt: every ico.org.uk path answers a Cloudflare challenge. Its stub and
+   `fixtures/uk-ico/SOURCE.md` say so, with the owner's options.
+
+## Review fixes (fresh review of #97)
+
+4. The first since cursor after a feed first load is the feed's build time (`firstLoad.asOf`, zoned), checked by
+   ti-api (a UTC instant, not in the future, at most 30 days old); without `asOf` it stays a day back.
+5. Sources that call one service share one request budget (`rateLimit.shared`, `rate_budget` in ti_control):
+   `nvd` and `cpe-dictionary` together send at most 4 NVD requests per 30 s.
+6. A source whose data no page shows (`storedOnly`) has health `stored`, never `live`; the homepage live count
+   leaves it out.
+7. Parser skip counts (`ParseResult.skipped`) are logged by the collector step and the E2B job.
 
 ## Out of scope
 
-- First loads (no cursor) are still a codeload archive in E2B.
-- A single file over 5 MiB still goes to E2B by itself.
+- Showing `airisk` techniques or CPE product names in the API, web or MCP (the API's framework lists are fixed;
+  `cpe_products` is read by the product-data change, not built yet).
+- Every `ask` source.

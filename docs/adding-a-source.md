@@ -43,6 +43,16 @@ How does the source tell you what changed? Each pattern reads its own block of t
 | only a web page                         | `page`        | `page: { url, item, key, fields }`                                       | one row: an object with a value per configured field                                |
 | a big file, or data that changes rarely | `heavy` (E2B) | `heavy: { url }`, optional `version`                                     | none: a job parses the file in E2B, not a Worker                                    |
 
+Two optional knobs for big or moving upstreams:
+
+- `since.firstLoad: { url }`: a bulk file (a `.tar.gz` of JSON documents in the API's own shape) that the first
+  run hands to the E2B `first-load` job instead of paging the API from the start (the `tar-json` input shape in
+  `e2b/README.md`). Add `asOf: { url, pattern }` (a small file holding the feed's build time, with its zone) and
+  the cursor starts at that time, so the first API window neither reads the snapshot again nor skips what changed
+  after it; without `asOf` it starts a day back. Used by `cpe-dictionary` (1.9 M CPE names, `nvdcpe-2.0.meta`).
+- A `{version}` in `heavy.url`: the version that `heavy.version` reads goes into the download URL (only
+  `[A-Za-z0-9._-]`). For files whose URL changes with each release; used by `mit-ai-risk` (the Google Sheet id).
+
 Git sources only request data files (`json`, `csv`, `md`, `xml`, `yaml`, `yml`, `txt`), never code. Read
 `packages/patterns/src/<pattern>.ts` for the exact shapes. One call returns at most 40 items.
 
@@ -68,6 +78,11 @@ export default src(
 
 `extra` takes optional fields: `credit` (default `Source: <name>`), `parser` (the parser file name, step 5),
 `pull` (step 2), `heavy` (hand big files to E2B) with `jobKind` inside `pull`, plus `urls` and `rateLimit`.
+`rateLimit: { perMinute, shared }` paces requests inside a step; with `shared` (a group name) every source in the
+group also draws on one budget in ti_control, `perMinute / 2` requests per 30 s between them, so two sources that
+call one service (`nvd` and `cpe-dictionary`: NVD counts its CVE and CPE APIs together) cannot go over its limit.
+`storedOnly: '<why>'` marks a source whose rows are stored but shown on no page yet: its health is `stored`, never
+`live`, so the homepage's live count stays honest. Remove it when a page reads the data.
 `cadence` is one of `3h`, `daily`, `weekly`, `monthly`, `quarterly`, `with-cve-list`.
 
 The `git` pattern pulls what changed since the last commit it saw. On a source's first run it hands the whole
@@ -79,7 +94,7 @@ When the collector runs a source:
 - On the 3-hourly tick, a source that has a `pull` block, whose ingest is allowed and that has never had a
   successful run is due at once, whatever its `cadence`. After that first success its `cadence` applies. Never-run
   heavy sources (`heavy`, the `heavy` pattern, `git`) start at most `FIRST_RUN_HEAVY_PER_TICK` (2) per tick, so a
-  new environment stays under the E2B job limit and fills within a day.
+  new environment stays under the E2B job limit and fills within two days (18 heavy sources: 9 ticks, 27 hours).
 - A source with no `pull` is recorded as `skipped` on its cadence: `link only: not ingested` for `link` sources,
   `read from CVE List records` for `cisa-vulnrichment`, otherwise `source has no pull config yet`.
 - A source on `sec.gov` is sent `Motiontic Threat Index <contact>`, the contact being `CONTACT_EMAIL`

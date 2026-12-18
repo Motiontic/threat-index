@@ -1,0 +1,134 @@
+{
+ "resultsPerPage": 6,
+ "startIndex": 1,
+ "totalResults": 1899978,
+ "format": "NVD_CPE",
+ "version": "2.0",
+ "timestamp": "2026-12-17T23:50:01.3228158",
+ "products": [
+  {
+   "cpe": {
+    "deprecated": false,
+    "cpeName": "cpe:2.3:a:3com:3cdaemon:-:*:*:*:*:*:*:*",
+    "cpeNameId": "BAE41D20-D4AF-4AF0-AA7D-3BD04DA402A7",
+    "lastModified": "2011-01-12T14:35:43.723",
+    "created": "2007-08-23T21:05:57.937",
+    "titles": [
+     {
+      "title": "3Com 3CDaemon",
+      "lang": "en"
+     },
+     {
+      "title": "スリーコム 3CDaemon",
+      "lang": "ja"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": false,
+    "cpeName": "cpe:2.3:h:3com:3crwe454g72:-:*:*:*:*:*:*:*",
+    "cpeNameId": "DFB483A6-4F16-4B87-A385-F1D25796E5E3",
+    "lastModified": "2011-01-12T14:36:06.600",
+    "created": "2007-08-23T21:05:57.937",
+    "titles": [
+     {
+      "title": "3Com 3Com OfficeConnect Wireless11g Access Point",
+      "lang": "en"
+     },
+     {
+      "title": "スリーコム 3Com OfficeConnect Wireless11g Access Point",
+      "lang": "ja"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": false,
+    "cpeName": "cpe:2.3:h:3com:3crwe454g72:1.0.2:*:*:*:*:*:*:*",
+    "cpeNameId": "E4C67DDC-9176-4482-9C26-11C4FBC9912E",
+    "lastModified": "2011-01-12T14:36:06.693",
+    "created": "2007-08-23T21:16:59.567",
+    "titles": [
+     {
+      "title": "3Com 3Com OfficeConnect Wireless11g Access Point 3CRWE454G72 1.0.2",
+      "lang": "en"
+     },
+     {
+      "title": "スリーコム 3Com OfficeConnect Wireless11g Access Point 3CRWE454G72 1.0.2",
+      "lang": "ja"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": true,
+    "cpeName": "cpe:2.3:a:apache:open_for_business_project:-:*:*:*:*:*:*:*",
+    "cpeNameId": "0A946E88-F410-46F6-85C0-9D5F85985C04",
+    "lastModified": "2019-07-17T17:46:41.163",
+    "created": "2007-08-23T21:05:57.937",
+    "titles": [
+     {
+      "title": "Apache Software Foundation Open For Business Project (aka OFBiz)",
+      "lang": "en"
+     }
+    ],
+    "deprecatedBy": [
+     {
+      "cpeName": "cpe:2.3:a:apache:ofbiz:-:*:*:*:*:*:*:*",
+      "cpeNameId": "61FECA52-563E-4AB4-AF0C-53751B65BB2F"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": false,
+    "cpeName": "cpe:2.3:a:apache:ofbiz:11.04.01:*:*:*:*:*:*:*",
+    "cpeNameId": "625E6048-0593-47A2-A0D1-C105E509C136",
+    "lastModified": "2014-08-22T16:49:11.160",
+    "created": "2014-08-22T16:47:40.343",
+    "titles": [
+     {
+      "title": "Apache Software Foundation OFBiz 11.04.01",
+      "lang": "en"
+     }
+    ],
+    "refs": [
+     {
+      "ref": "http://archive.apache.org/dist/ofbiz/",
+      "type": "Change Log"
+     }
+    ],
+    "deprecates": [
+     {
+      "cpeName": "cpe:2.3:a:apache:open_for_business_project:11.04.01:*:*:*:*:*:*:*",
+      "cpeNameId": "5B7A330E-E0EF-4706-9E95-2F591608782B"
+     }
+    ]
+   }
+  },
+  {
+   "cpe": {
+    "deprecated": false,
+    "cpeName": "cpe:2.3:a:adobe:dreamweaver:6.1:*:*:*:*:*:*:*",
+    "cpeNameId": "E62A70FA-86F7-4AF1-897D-CF76F0AF3C76",
+    "lastModified": "2009-03-05T17:17:03.767",
+    "created": "2007-08-23T21:05:57.937",
+    "titles": [
+     {
+      "title": "Adobe Dreamweaver MX",
+      "lang": "en"
+     },
+     {
+      "title": "アドビシステムズ Dreamweaver MX",
+      "lang": "ja"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,6 +1,8 @@
+import { perWindowOf, RATE_WINDOW_MS, type RateGuard, windowStart } from '@ti/core/rate-budget';
+import { SOURCE_BY_ID, SOURCES, type SourceConfig } from '@ti/sources/registry';
 import { describe, expect, it } from 'vitest';
 import { PatternError } from '../src/errors';
-import { MAX_REQUESTS_PER_STEP, request, validatorOf } from '../src/http';
+import { MAX_REQUESTS_PER_STEP, request, SHARED_TRIES, validatorOf } from '../src/http';
 import { sourceWith } from './examples';
 import { makeCtx, NOW, reply, route } from './helpers';
 
@@ -310,5 +312,126 @@ describe('request', () => {
       expect(`${e.message} ${JSON.stringify(e)} ${String(e.cause)}`).not.toContain(SECRET);
       expect(JSON.stringify(bad.logs)).not.toContain(SECRET);
     });
+  });
+});
+
+describe('a budget shared across sources (rateLimit.shared)', () => {
+  const NVD = 'https://services.nvd.nist.gov/rest/json/cves/2.0';
+  const CPE = 'https://services.nvd.nist.gov/rest/json/cpes/2.0';
+  const registered = (id: string): SourceConfig => {
+    const s = SOURCE_BY_ID.get(id);
+    if (!s) throw new Error(`no source ${id}`);
+    return s;
+  };
+  /** One virtual clock, moved by every wait, and an in-memory rate_budget with the guard's rules. */
+  const world = () => {
+    let t = NOW.getTime();
+    const used = new Map<string, number>();
+    const sent: { at: number; url: string }[] = [];
+    const guard: RateGuard = {
+      take: async (group, perWindow, now) => {
+        const start = windowStart(now);
+        const k = `${group}|${start}`;
+        const n = used.get(k) ?? 0;
+        if (n >= perWindow) return start + RATE_WINDOW_MS - now.getTime();
+        used.set(k, n + 1);
+        return 0;
+      },
+    };
+    const ctxFor = (id: string, url: string, shared: boolean) => {
+      const h = makeCtx({
+        source: registered(id),
+        routes: [
+          route(url, async () => {
+            sent.push({ at: t, url });
+            return new Response('{}');
+          }),
+        ],
+      });
+      h.ctx.now = () => new Date(t);
+      h.ctx.wait = async (ms) => {
+        t += ms;
+      };
+      if (shared) h.ctx.rateGuard = guard;
+      return h;
+    };
+    const perWindow = () => {
+      const counts = new Map<number, number>();
+      for (const s of sent) {
+        const w = Math.floor(s.at / RATE_WINDOW_MS);
+        counts.set(w, (counts.get(w) ?? 0) + 1);
+      }
+      return Math.max(...counts.values());
+    };
+    return { ctxFor, sent, perWindow };
+  };
+
+  it('nvd and cpe-dictionary both draw on the shared nvd budget', () => {
+    expect(sourceWith('nvd').rateLimit).toEqual({ perMinute: 8, shared: 'nvd' });
+    expect(registered('cpe-dictionary').rateLimit).toEqual({ perMinute: 8, shared: 'nvd' });
+    expect(perWindowOf(8)).toBe(4);
+    // Every source in a group is paced alike, so the group's window size does not depend on who asks.
+    const pace = new Map<string, number>();
+    for (const s of SOURCES) {
+      const g = s.rateLimit?.shared;
+      if (!g || !s.rateLimit) continue;
+      expect(pace.get(g) ?? s.rateLimit.perMinute).toBe(s.rateLimit.perMinute);
+      pace.set(g, s.rateLimit.perMinute);
+    }
+  });
+
+  // protects=NVD's 5 requests per 30 s, counted across its CVE and CPE APIs (#97 review); fails_when=two sources
+  // paced only inside their own steps together send more than 4 requests in one 30 s window.
+  it('keeps two sources together to 4 requests per 30 s window', async () => {
+    const w = world();
+    const a = w.ctxFor('nvd', NVD, true);
+    const b = w.ctxFor('cpe-dictionary', CPE, true);
+    for (let i = 0; i < 10; i++) {
+      await request(a.ctx, NVD);
+      await request(b.ctx, CPE);
+    }
+    expect(w.sent).toHaveLength(20);
+    expect(w.perWindow()).toBeLessThanOrEqual(4);
+
+    // The same two steps paced only inside themselves go over.
+    const u = world();
+    const c = u.ctxFor('nvd', NVD, false);
+    const d = u.ctxFor('cpe-dictionary', CPE, false);
+    for (let i = 0; i < 10; i++) {
+      await request(c.ctx, NVD);
+      await request(d.ctx, CPE);
+    }
+    expect(u.perWindow()).toBeGreaterThan(4);
+  });
+
+  it('stops rate-limited after SHARED_TRIES full windows, sending nothing', async () => {
+    const h = makeCtx({ source: sourceWith('nvd'), routes: [route(NVD, reply('{}'))] });
+    h.ctx.rateGuard = { take: async () => 12_000 };
+    const e = await failure(request(h.ctx, NVD));
+    expect(e.code).toBe('rate-limited');
+    expect(e.retryAfterSeconds).toBe(12);
+    expect(h.waits).toEqual(Array(SHARED_TRIES - 1).fill(12_000));
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('fails closed when the budget cannot be read', async () => {
+    const h = makeCtx({ source: sourceWith('nvd'), routes: [route(NVD, reply('{}'))] });
+    h.ctx.rateGuard = {
+      take: async () => {
+        throw new Error('D1 down');
+      },
+    };
+    expect((await failure(request(h.ctx, NVD))).code).toBe('rate-limited');
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('leaves a source without `shared` alone', async () => {
+    const h = makeCtx({
+      source: { ...source, rateLimit: { perMinute: 6 } },
+      routes: [route(URL1, reply('ok'))],
+    });
+    h.ctx.rateGuard = { take: async () => 99_000 };
+    await request(h.ctx, URL1);
+    expect(h.requests).toHaveLength(1);
   });
 });

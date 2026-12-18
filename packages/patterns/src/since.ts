@@ -95,6 +95,14 @@ export async function fetch(ctx: PatternContext): Promise<PatternResult> {
   const nowIso = ctx.now().toISOString();
 
   if (!ctx.cursor) {
+    if (cfg.firstLoad) {
+      const from = new Date(ctx.now().getTime() - DAY_MS).toISOString();
+      return heavyResult(ctx, timestamp(from), {
+        kind: 'first-load',
+        url: cfg.firstLoad.url,
+        reason: reasonOf(null, from),
+      });
+    }
     const lb = lookbackWindow(ctx, cfg.lookbackDays, cfg.maxWindowDays);
     if (!lb)
       return heavyResult(ctx, timestamp(nowIso), {

@@ -135,15 +135,41 @@ describe('healthInputs and healthForAll', () => {
     expect(out.get('epss')?.state).toBe('not-built');
   });
 
-  it('healthCounts: coming = not built + off; paused is neither live nor coming', () => {
-    expect(healthCounts(['live', 'live', 'behind', 'failing', 'not-built', 'off', 'paused'])).toEqual({
-      total: 7,
+  it('healthCounts: coming = not built + off; paused and stored are neither live nor coming', () => {
+    expect(
+      healthCounts(['live', 'live', 'stored', 'behind', 'failing', 'not-built', 'off', 'paused']),
+    ).toEqual({
+      total: 8,
       live: 2,
+      stored: 1,
       behind: 1,
       failing: 1,
       paused: 1,
       coming: 2,
     });
+  });
+
+  // protects=the homepage live count (#97 review): CPE dictionary and MIT AI Risk store rows no page shows yet;
+  // fails_when=a storedOnly source synced within its target is called live, or a stored-only source that is
+  // behind or failing hides that behind `stored`.
+  it('a source whose data no page shows is stored, not live, and still behind or failing when it is', () => {
+    const okRun = { status: 'ok', error: null, startedAt: ago(1) };
+    const stored = { ...src(), storedOnly: true };
+    const h = sourceHealth(stored, { lastSuccess: ago(1), lastRun: okRun, lastJob: null }, NOW);
+    expect(h.state).toBe('stored');
+    expect(h.reason).toMatch(/no page shows it/);
+    expect(sourceHealth(stored, { lastSuccess: ago(30), lastRun: okRun, lastJob: null }, NOW).state).toBe(
+      'behind',
+    );
+    const failed = { status: 'failed', error: 'boom', startedAt: ago(1) };
+    expect(sourceHealth(stored, { lastSuccess: ago(2), lastRun: failed, lastJob: null }, NOW).state).toBe(
+      'failing',
+    );
+    // healthSourceOf carries the registry's storedOnly (the registry side: packages/parsers/test/sources-ai-events.test.ts).
+    expect(
+      healthSourceOf({ id: 'y', cadence: 'daily', licence: 'on', pull: {}, storedOnly: 'why' }).storedOnly,
+    ).toBe(true);
+    expect(healthSourceOf({ id: 'x', cadence: 'daily', licence: 'on', pull: {} }).storedOnly).toBeUndefined();
   });
 
   it('the newer of the run and job decides, whatever the run status', () => {

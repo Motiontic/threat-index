@@ -109,3 +109,14 @@ export const githubSourceBudget = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.hour, t.sourceId] })],
 );
+
+/** migrations/control/0007_rate_budget.sql. Written only by packages/core/src/rate-budget.ts. */
+export const rateBudget = sqliteTable(
+  'rate_budget',
+  {
+    grp: text('grp').notNull(),
+    windowStart: integer('window_start').notNull(),
+    requests: integer('requests').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.grp, t.windowStart] })],
+);

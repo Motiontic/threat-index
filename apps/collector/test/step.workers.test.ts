@@ -429,6 +429,18 @@ describe('runStep', () => {
     expect(merged.lastSeen).toBe(NOW.toISOString());
   });
 
+  // protects=rows a parser drops on purpose (#97 review: cpe-dictionary drops deprecated names); fails_when=a
+  // step whose parser reports `skipped` leaves no trace of the count in its logs.
+  it('logs how many rows the parser skipped', async () => {
+    const deps = mkDeps({
+      loadParser: async () => ({ parse: () => ({ records: [kevRecord], unknownFields: [], skipped: 3 }) }),
+    });
+    await runStep(msgBody('cisa-kev'), 1, E, deps);
+    const line = deps.logs.find((l) => l.includes('parser skipped rows'));
+    expect(line).toContain('"skipped":3');
+    expect(line).toContain('"sourceId":"cisa-kev"');
+  });
+
   it('not-configured: skipped', async () => {
     const deps = mkDeps({
       patternFor: () => ({

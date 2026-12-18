@@ -3,6 +3,7 @@ import { githubGuardFor } from '@ti/core/github-budget';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
 import { canIngest, displayMode } from '@ti/core/licence';
+import { rateGuardFor } from '@ti/core/rate-budget';
 import { readSourceSettings, unknownFieldsKey } from '@ti/core/settings';
 import type { CredentialName, Cursor, ParsedRecord, ParseResult } from '@ti/core/types';
 import { databasesFromEnv } from '@ti/db/write';
@@ -261,6 +262,7 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
   }
   const records: ParsedRecord[] = [];
   const unknown = new Set<string>();
+  let skipped = 0;
   let failures = 0;
   let firstFailure: unknown;
   for (const item of result.items) {
@@ -271,6 +273,7 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
         const res = out as ParseResult<ParsedRecord>;
         records.push(...res.records);
         for (const f of res.unknownFields ?? []) unknown.add(f);
+        skipped += res.skipped ?? 0;
       }
     } catch (err) {
       if (failures === 0) firstFailure = err;
@@ -287,6 +290,10 @@ async function execute(msg: JobMessage, env: Env, deps: StepDeps): Promise<StepO
           500,
         )
       : null;
+
+  // Rows a parser dropped on purpose (no usable id, deprecated, over a cap): logged so a drop is visible.
+  if (skipped > 0)
+    deps.log('parser skipped rows', { sourceId: source.id, runId: msg.runId, step: msg.step, skipped });
 
   // 12.
   if (unknown.size > 0) await mergeUnknownFields(env, source.id, unknown, deps);
@@ -403,6 +410,8 @@ function patternContext(source: SourceConfig, msg: JobMessage, env: Env, deps: S
     // Every request to a GitHub host is reserved in ti_control first (hourly cap, stop on 429 and rate-limit 403s).
     // Each source is held to its own share of the hourly cap (GITHUB_SOURCE_HOURLY_SHARE).
     githubGuard: githubGuardFor(env.DB_CONTROL, source.id),
+    // Sources that call one rate-limited service (rateLimit.shared: NVD's CVE and CPE APIs) share one budget.
+    rateGuard: rateGuardFor(env.DB_CONTROL),
   };
 }
 

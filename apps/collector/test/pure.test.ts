@@ -1,8 +1,9 @@
 import { NotImplementedError } from '@ti/core/errors';
+import { SOURCE_BY_ID } from '@ti/sources/registry';
 import { describe, expect, it } from 'vitest';
 import { MAX_STEPS_PER_RUN, parseJobMessage } from '../src/env';
 import { describeError, isPermanent, PermanentError } from '../src/errors';
-import { CADENCE_MS, isDue } from '../src/planner';
+import { CADENCE_MS, isDue, isHeavySource } from '../src/planner';
 
 const RUN = '01KAH0000000000000000000AB';
 const ok = { sourceId: 'osv', runId: RUN, step: 0, from: null };
@@ -60,5 +61,14 @@ describe('errors', () => {
       'Error: GET https://a.example/p failed',
     );
     expect(describeError(new Error('x'.repeat(900))).length).toBe(500);
+  });
+});
+
+describe('isHeavySource', () => {
+  it('counts a since source with a firstLoad feed, so its first run is held to the per-tick limit', () => {
+    const get = (id: string) => SOURCE_BY_ID.get(id) as NonNullable<ReturnType<typeof SOURCE_BY_ID.get>>;
+    expect(isHeavySource(get('cpe-dictionary'))).toBe(true);
+    expect(isHeavySource(get('mit-ai-risk'))).toBe(true);
+    expect(isHeavySource(get('nvd'))).toBe(false);
   });
 });

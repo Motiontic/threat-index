@@ -1016,3 +1016,54 @@ describe('complete: a job-supplied partial cursor', () => {
     expect(await stored()).toEqual({ kind: 'timestamp', value: JSON.stringify(TO), etag: '"v2"' });
   });
 });
+
+describe('complete: a feed first load reports its build time', () => {
+  const stored = () =>
+    env.DB_CONTROL.prepare('SELECT kind, value FROM cursors WHERE source_id=?1')
+      .bind('cpe-dictionary')
+      .first<{ kind: string; value: string }>();
+  /** A running first load of cpe-dictionary (a since source with firstLoad.asOf); its target is now - 1 day. */
+  const setup = async (n: number, source = 'cpe-dictionary') => {
+    const id = `01HZX3K9ABCDEFGHJKMNPR${String(n).padStart(4, '0')}`;
+    ids.push(id);
+    await seed(id, 'first-load', 'running', source);
+    const target = new Date(clock.getTime() - 86_400_000).toISOString();
+    await env.BUCKET.put(
+      `jobs/${id}/request.json`,
+      JSON.stringify({ cursor: { kind: 'timestamp', value: target } }),
+    );
+    return id;
+  };
+  const complete = async (id: string, cursor?: unknown) => {
+    await putManifest(id, chunks(id, 1), cursor === undefined ? {} : { cursor });
+    return asJob(app(), id, 'complete', { ok: true });
+  };
+  const at = (msAgo: number) => new Date(clock.getTime() - msAgo).toISOString();
+
+  it('stores the build time as the since cursor, not the day-back target', async () => {
+    const id = await setup(1);
+    const built = at(7 * 3_600_000);
+    expect((await complete(id, { kind: 'timestamp', value: built })).status).toBe(200);
+    expect(await stored()).toEqual({ kind: 'timestamp', value: built });
+  });
+  it('without a build time, keeps the day-back target', async () => {
+    const id = await setup(2);
+    expect((await complete(id)).status).toBe(200);
+    expect(await stored()).toEqual({ kind: 'timestamp', value: at(86_400_000) });
+  });
+  it.each([
+    ['in the future', () => at(-3_600_000)],
+    ['older than 30 days', () => at(31 * 86_400_000)],
+    ['not a UTC instant', () => '2026-12-17T23:50:00-05:00'],
+    ['a pair', () => JSON.stringify([at(1000), 'a'])],
+  ])('fails the job with bad cursor when the build time is %s', async (_n, value) => {
+    const id = await setup(3);
+    expect((await complete(id, { kind: 'timestamp', value: value() })).status).toBe(400);
+    expect(String((await row(id))?.error ?? '')).toContain('invalid_manifest: bad cursor');
+    expect(await stored()).toBeNull();
+  });
+  it('refuses a build time from a first load of a source with no firstLoad.asOf', async () => {
+    const id = await setup(4, 'nvd');
+    expect((await complete(id, { kind: 'timestamp', value: at(1000) })).status).toBe(400);
+  });
+});

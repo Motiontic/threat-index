@@ -4,6 +4,8 @@ import { healthCounts, type SourceHealthState } from '@ti/core/source-health';
 export interface SourceCounts {
   total: number;
   live: number;
+  /** Synced, but no page shows the data yet: not counted live. */
+  stored: number;
   behind: number;
   failing: number;
   paused: number;

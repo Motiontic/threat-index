@@ -213,9 +213,11 @@ function sources(): Response {
         row.lastSuccess = sampleLastSuccess(i, s.cadence);
         row.lastRunStatus = 'ok';
       }
-      // Sample health with the live rule's categories: link/wait off, no pull config not built, the rest live.
+      // Sample health with the live rule's categories: link/wait off, no pull config not built, storedOnly stored,
+      // the rest live.
       if (s.licence === 'wait' || s.licence === 'link') row.health = 'off';
       else if (!s.pull && s.id !== 'cisa-vulnrichment') row.health = 'not-built';
+      else if (s.storedOnly) row.health = 'stored';
       else row.health = 'live';
       return row;
     }),

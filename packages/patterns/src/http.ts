@@ -12,6 +12,7 @@ import {
   isGithubUrl,
   stopsGithubHost,
 } from '@ti/core/github-budget';
+import { perWindowOf } from '@ti/core/rate-budget';
 import type { CredentialName } from '@ti/core/types';
 import { MAX_RETRY_AFTER_SECONDS, PatternError } from './errors';
 import type { PatternContext } from './types';
@@ -194,6 +195,7 @@ export async function request(
       await prev;
       if (st.started) await ctx.wait(Math.ceil(60_000 / perMinute));
       st.started = true;
+      await sharedSlot(ctx, perMinute);
       return await send(ctx, st, url, origin, opts);
     } finally {
       release();
@@ -206,6 +208,38 @@ export async function request(
   } finally {
     st.active--;
     st.waiters.shift()?.();
+  }
+}
+
+/** Tries at the shared budget before a step gives up for now; between tries it waits for the next window. */
+export const SHARED_TRIES = 3;
+
+/**
+ * Takes one slot of the source's shared budget (`rateLimit.shared`, rate-budget.ts) before a request. A full window
+ * is waited out; after SHARED_TRIES full windows the step stops `rate-limited` and resumes from its cursor later.
+ */
+async function sharedSlot(ctx: PatternContext, perMinute: number): Promise<void> {
+  const group = ctx.source.rateLimit?.shared;
+  if (!group || !ctx.rateGuard) return;
+  const perWindow = perWindowOf(perMinute);
+  for (let i = 1; ; i++) {
+    let waitMs: number;
+    try {
+      waitMs = await ctx.rateGuard.take(group, perWindow, ctx.now());
+    } catch (cause) {
+      // Fail closed: no slot, no request.
+      throw new PatternError(`rate budget: could not reserve a ${group} request`, 'rate-limited', {
+        retryAfterSeconds: 60,
+        cause,
+      });
+    }
+    if (waitMs <= 0) return;
+    if (i >= SHARED_TRIES)
+      throw new PatternError(`rate budget: the shared ${group} budget is full`, 'rate-limited', {
+        retryAfterSeconds: Math.ceil(waitMs / 1000),
+      });
+    ctx.log('rate budget full', { group, waitMs });
+    await ctx.wait(waitMs);
   }
 }
 
