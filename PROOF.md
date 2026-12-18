@@ -90,7 +90,7 @@ restarted. Recovery comes after the second PR (see Risk).
 
 ## Testing
 
-- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,333 passed, 5 skipped. Biome now also formats this file (`make ci` failed on it before).
+- `pnpm build` (Biome, check-no-fetch, `tsc`, unit tests): green, 2,361 passed, 5 skipped (rebased on `adf49bf`, #103). Biome now also formats this file (`make ci` failed on it before).
 - **Fail on the old code.** With `packages/linker/src/affected.ts` reverted, five tests in `affected.test.ts` fail:
   - the real Ubuntu pair (`fixtures/ubuntu/UBUNTU-CVE-2023-51714{.before,}.json`): the old code sent 7 ranges where
     1 changed;
