@@ -29,3 +29,35 @@ export function creditsFor(sourceIds: readonly string[], display: DisplayMap): C
   }
   return out;
 }
+
+const REPO_ADVISORY_URL =
+  /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/security\/advisories\/GHSA-/;
+
+/**
+ * The `github-repo-advisories` credit names the repositories that published the entry's advisories (from each
+ * advisory's URL, `https://github.com/<owner>/<repo>/security/advisories/<GHSA>`), with the first advisory's URL.
+ * Other credits, and one whose URLs name no repo, are unchanged.
+ */
+export function withRepoAdvisoryCredit(
+  credits: Credit[],
+  advisoryUrls: readonly (string | null)[],
+): Credit[] {
+  const repos: string[] = [];
+  let first: string | undefined;
+  for (const u of advisoryUrls) {
+    const m = u ? REPO_ADVISORY_URL.exec(u) : null;
+    if (!m || !u) continue;
+    first ??= u;
+    if (!repos.includes(m[1] as string)) repos.push(m[1] as string);
+  }
+  if (repos.length === 0) return credits;
+  return credits.map((c) =>
+    c.sourceId === 'github-repo-advisories'
+      ? {
+          ...c,
+          text: `Source: GitHub security advisory published by ${repos.length === 1 ? 'the repository' : 'the repositories'} ${repos.join(', ')}`,
+          url: first,
+        }
+      : c,
+  );
+}

@@ -4,7 +4,7 @@ import { rawReceiptKey } from '@ti/core/r2-keys';
 import { Hono } from 'hono';
 import { requireUser } from '../lib/auth';
 import { cachedPublic, guarded, isSignedIn } from '../lib/cache';
-import { creditsFor } from '../lib/credits';
+import { creditsFor, withRepoAdvisoryCredit } from '../lib/credits';
 import type { AppEnv } from '../lib/env';
 import { ENTRY_FIX_COMMITS, evidenceSources, fixItemsFrom, fixKeysFor, readFixRows } from '../lib/fixes';
 import {
@@ -198,7 +198,10 @@ async function loadEntry(env: ReadEnv, key: string, full: boolean) {
         ...(ssvc ? [ADP_SOURCE] : []),
       ]
     : baseIds;
-  const credits = creditsFor(creditIds, display);
+  const credits = withRepoAdvisoryCredit(
+    creditsFor(creditIds, display),
+    realAdvs.filter((a) => a.source === 'github-repo-advisories').map((a) => a.url),
+  );
 
   return {
     row: base,

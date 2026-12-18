@@ -3,8 +3,10 @@
 Steps 2 to 5 of dispatch task_47e1a62812e5. Spec: `SPEC.md`. Measurements:
 `docs/evidence/repo-advisories-2026-12-18.md`.
 
-**Depends on #98** (step 1, every 2024+ reviewed GitHub advisory reaches D1). This branch is stacked on it: merge
-#98 first. Until then, the diff below includes #98's commit.
+**Depends on #98** (step 1, 2024+ reviewed GitHub advisories reach D1). This branch is stacked on it and on `main`
+`74e7f6b`: merge #98 first. Until then, the diff below includes #98's commits. #98's rule applies here too: a
+repository advisory makes a GHSA-keyed entry hot, but a CVE-keyed one only when the CVE's record is in view and not
+rejected, and it never dates a CVE.
 
 ## Results
 
@@ -19,7 +21,13 @@ Steps 2 to 5 of dispatch task_47e1a62812e5. Spec: `SPEC.md`. Measurements:
 - **Step 2** needed no code; it is checked live on staging and by existing tests.
 - **Step 3:** the watchlist (225 repos) holds 3,922 published 2024+ repository advisories. 1,861 of them are not in
   the reviewed database, and 1,563 of those have no CVE.
-- **Step 4:** of the 151, 150 pass `own_record`, and confidence is 2 high, 143 medium and 6 low.
+- **Step 4:** of the 151, 150 pass `own_record`, and confidence is 2 high, 143 medium and 6 low. All step 4 numbers,
+  reachability included, come from one run of `scripts/measure-bench-fixes.test.ts`. The bench is
+  `Motiontic/agentic-bench` `fixit/new-candidates.jsonl` at `3633fc2`, and the staging inputs are two SELECTs on
+  `ti_advisories_staging` (the script's header and evidence §3 list them).
+- **One GHSA is one record:** copies of a GHSA in `github-advisory-db`, `github-repo-advisories` and OSV count once
+  for confidence, so one maintainer text cannot make a commit high or silver. No stored staging row changes (0 of
+  12,878 high advisory rows rest on such copies alone).
 - **Step 5:** 187,015 unreviewed 2024+ advisories exist. 96.6% are already CVEs in MTI, and of the rest the sampled
   new-id ones were all rejected. Recommendation: do not load; an alias-only load is the option if GHSA aliases are
   wanted.
@@ -39,6 +47,9 @@ was run.
 - `packages/linker/src/detect.ts`: `github-repo-advisories` joins `HOT_ADVISORY_SOURCES`, so its 2024+ advisories
   enter D1.
 - `packages/linker/src/fixes.ts`: `github-repo-advisories` joins `FIX_SOURCES`.
+- `packages/core/src/fix-commits.ts`: `recordIdentity` changes how independent records are counted for confidence.
+- `apps/api/src/lib/credits.ts`, `apps/api/src/routes/entries.ts`: an entry's repository-advisory credit names the
+  repositories that published it.
 - `apps/api/src/lib/world-breach.ts`: the public breach list query (same results, fewer bound parameters).
 - `packages/patterns/src/repo-advisories.ts`: new GitHub API reads through the guard (about 1,050 on the first pass,
   about 225 a day after).
@@ -47,7 +58,7 @@ was run.
 
 ## Testing
 
-- **Laptop:** `pnpm build` passes: Biome, check-no-fetch, `tsc`, and 188 test files with 2,262 tests (5 skipped).
+- **Laptop:** `pnpm build` passes: Biome, check-no-fetch, `tsc`, and 194 test files with 2,310 tests (5 skipped).
   Workers tests run in Witness (`make ci`).
 - **New tests:**
   - `packages/patterns/test/repo-advisories.test.ts` (7):
@@ -67,8 +78,12 @@ was run.
   - `packages/linker/src/link.test.ts` `(repo-advisory)` (2): a 2026 GHSA-only repository advisory gives an entry,
     an advisory row and fix refs; the same GHSA from both GitHub sources is one entry with two advisory rows.
   - `packages/patterns/test/not-configured.test.ts`: the new pattern refuses a source with no pull block.
-- **Measurement:** `scripts/measure-bench-fixes.test.ts`. It is skipped unless `BENCH_DIR` is set, and it gives the
-  step 4 numbers.
+  - `packages/core/src/fix-commits.test.ts`: one GHSA in three sources is one record and never makes high (fails
+    without `recordIdentity`); a second, different record still does.
+  - `apps/api/test/credits-repo-advisory.test.ts` (3): the credit names each publishing repo once, singular and
+    plural, and is unchanged when no URL is a repository advisory.
+- **Measurement:** `scripts/measure-bench-fixes.test.ts`. It is skipped unless `BENCH_DIR` is set, and it prints
+  every step 4 number, reachability included (`GITHUB_TOKEN` to ask GitHub for commits not yet in `reach.json`).
 
 ## Risk
 

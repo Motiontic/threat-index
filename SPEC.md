@@ -1,6 +1,6 @@
 # SPEC: repository advisories from agent-tool repos, with their fix commits
 
-Steps 2 to 5 of dispatch task_47e1a62812e5. Builds on PR #98 (step 1). Owner's scope: advisories published 2024 or
+Steps 2 to 5 of dispatch task_47e1a62812e5. Builds on PR #98 (step 1) and its rule for CVE-keyed entries. Owner's scope: advisories published 2024 or
 later.
 
 ## Goal
@@ -21,7 +21,8 @@ the advisory names it.
    - Each repo is read oldest update first with GitHub's `after` cursor. Every new or updated advisory is handed on
      exactly once, ten repos a step.
    - A repo that answers 404, 410 or 451 is skipped. Advisories published before 2024 are not handed on.
-   - Licence `ask`, like the other GitHub sources beyond the advisory database.
+   - Licence `ask`, like the other GitHub sources beyond the advisory database. An entry's credit names the
+     repositories that published its advisories.
 3. **Entries.**
    - An advisory with no CVE becomes a `ghsa` vuln record.
    - Every advisory becomes an advisory row (source `github-repo-advisories`, not reviewed), and it makes its entry hot
@@ -35,6 +36,8 @@ the advisory names it.
      and 10 per step.
    - Rows are graded by the existing `own_record` (one CVE at most) and reachability (`fix-reach`) rules.
      `github-repo-advisories` joins `FIX_SOURCES`.
+   - Copies of one GHSA in several sources (`github-advisory-db`, `github-repo-advisories`, OSV) count as one record
+     for confidence (`recordIdentity`), so a single maintainer text never makes a commit high or silver.
 5. **Unreviewed advisories (step 5).** Measured and not loaded; see the evidence file.
 
 ## Out of scope

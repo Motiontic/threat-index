@@ -312,10 +312,20 @@ export function parseRef(ref: string): { sha: string } | { pr: number } | null {
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
+ * One advisory's identity for counting independent records. A GHSA id is one advisory whichever source carried it:
+ * GitHub's reviewed database (`github-advisory-db`), the repository advisory it was published from
+ * (`github-repo-advisories`) and OSV's mirror (`osv`) all hold the same maintainer text under the same id, so they
+ * count once. Any other record is its own source and id.
+ */
+export function recordIdentity(r: { source: string; source_id: string }): string {
+  return /^GHSA-/i.test(r.source_id) ? r.source_id.toUpperCase() : `${r.source}\u0000${r.source_id}`;
+}
+
+/**
  * The confidence of one (repo, ref) of a vulnerability, from the rows of the row's own origin only
  * (SPEC fix-commits part B, fix-sources-cve):
  * - advisory: high when a GIT range names it, or at least 2 distinct records do (two reference types in one record
- *   are one); medium for a commit named by a FIX reference, or when the vulnerability's advisory commits all sit
+ *   are one, and copies of one GHSA in several sources are one: recordIdentity); medium for a commit named by a FIX reference, or when the vulnerability's advisory commits all sit
  *   in one repo and number at most 3; low otherwise and for every PR;
  * - cna_git: high (the CNA states the commit ends the affected range);
  * - patch_ref: medium for every commit (one tier, "silver": the one-repo split measured no better, owner decision
@@ -330,7 +340,7 @@ function confidenceOf(
   if (isPr) return 'low';
   if (origin === 'cna_git') return 'high';
   if (origin === 'patch_ref') return 'medium';
-  const records = new Set(rows.map((r) => `${r.source}\u0000${r.source_id}`));
+  const records = new Set(rows.map(recordIdentity));
   if (rows.some((r) => r.kind === 'git_range') || records.size >= 2) return 'high';
   if (rows.some((r) => r.kind === 'ref_fix') || oneSmallRepo) return 'medium';
   return 'low';

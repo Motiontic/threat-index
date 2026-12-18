@@ -1,20 +1,31 @@
 /**
  * How many of the agentic bench's bugs MTI holds the bench's exact fix commit for, before and after the
- * `github-repo-advisories` source, with the real parser, `fixRefRows` and `deriveFixCommits`. Skipped unless
- * BENCH_DIR is set, to a folder holding:
+ * `github-repo-advisories` source, with the real parser, `fixRefRows` and `deriveFixCommits`, and whether each hit
+ * passes `own_record` and is reachable. Skipped unless BENCH_DIR is set, to a folder holding:
  *
- *   new-candidates.jsonl   agentic-bench/fixit/new-candidates.jsonl (repo, fix_commit, cves, advisories)
- *   repoadv/<owner>__<repo>.json   GET /repos/{repo}/security-advisories?state=published, every page, per watched repo
- *   prmerges.json          { ghsa: [{ pr, sha }] }: GET /repos/{repo}/pulls/{n} merge commits, read as the pattern reads them
- *   st/bench-adv.json      staging: SELECT source, source_id, vuln_key FROM advisories WHERE source_id IN (<bench ids>)
- *   st/bench-fixrefs.json  staging: SELECT … FROM fix_refs WHERE vuln_key IN (<their keys>)
+ *   new-candidates.jsonl   the bench's gold set: Motiontic/agentic-bench `fixit/new-candidates.jsonl` (198 bugs: repo,
+ *                          fix_commit, cves, advisories; measured at 3633fc2)
+ *   repoadv/<owner>__<repo>.json   GET /repos/{repo}/security-advisories?state=published&per_page=100, every page,
+ *                          for each repo of packages/sources/src/watchlists/agent-tools.ts
+ *   prmerges.json          { ghsa: [{ pr, sha }] }: GET /repos/{repo}/pulls/{n} for each own-repo PR ref the pattern
+ *                          would read (repo-advisories.ts prsToRead), kept when merged, with merge_commit_sha
+ *   st/bench-adv.json      staging, `wrangler d1 execute ti_advisories_staging --remote --json`:
+ *                          SELECT source, source_id, vuln_key FROM advisories WHERE source_id IN (<bench ids>)
+ *   st/bench-fixrefs.json  staging, same database: SELECT source, source_id, repo, ref, vuln_key, kind, ecosystem,
+ *                          published, record_modified, cves FROM fix_refs
+ *                          WHERE vuln_key IN (<vuln_keys of bench-adv>) OR vuln_key IN (<bench ids>)
  *
- *   BENCH_DIR=… npx vitest run scripts/measure-bench-fixes.test.ts
+ * (<bench ids> is every id in the bugs' `cves` and `advisories`.)
  *
- * Prints JSON to stderr: per bench bug, whether a fix_commits row with the exact commit exists (staging's fix_refs
- * alone, then with the repository advisories' rows), and its confidence and own_record.
+ * Reachability, as fix-reach checks it (apps/collector/src/fix-reach.ts): GET /repos/{o}/{r}/compare/HEAD...{sha};
+ * `behind` or `identical` is reachable (1), `ahead` or `diverged` is not (0), anything else unknown (null). Answers
+ * are kept in BENCH_DIR/reach.json; a commit missing from it is asked only when GITHUB_TOKEN is set.
+ *
+ *   BENCH_DIR=… [GITHUB_TOKEN=…] [BENCH_OUT=per-bug.json] npx vitest run scripts/measure-bench-fixes.test.ts
+ *
+ * Prints the summary as JSON to stderr; BENCH_OUT gets one entry per bug.
  */
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import { deriveFixCommits, type FixRefRow } from '../packages/core/src/fix-commits.ts';
@@ -33,7 +44,41 @@ interface Bug {
   advisories: string[];
 }
 
-it.skipIf(!dir)('measures exact fix commits for the bench bugs', () => {
+type Reach = 'behind' | 'identical' | 'ahead' | 'diverged' | 'unknown';
+const REACHABLE: Record<Reach, 0 | 1 | null> = {
+  behind: 1,
+  identical: 1,
+  ahead: 0,
+  diverged: 0,
+  unknown: null,
+};
+
+/** compare/HEAD...sha status for each `repo@sha`, from BENCH_DIR/reach.json, asking GitHub for missing ones. */
+async function reachOf(wanted: { repo: string; sha: string }[]): Promise<Map<string, Reach>> {
+  const file = join(dir as string, 'reach.json');
+  const cache = new Map<string, Reach>(
+    existsSync(file) ? Object.entries(JSON.parse(readFileSync(file, 'utf8')) as Record<string, Reach>) : [],
+  );
+  const token = process.env.GITHUB_TOKEN;
+  for (const { repo, sha } of wanted) {
+    const k = `${repo}@${sha}`;
+    if (cache.has(k) || !token) continue;
+    const slug = repo.replace(/^https:\/\/github\.com\//, '');
+    const res = await fetch(`https://api.github.com/repos/${slug}/compare/HEAD...${sha}?per_page=1`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: 'application/vnd.github+json',
+        'user-agent': 'ti-measure',
+      },
+    });
+    const status = res.ok ? ((await res.json()) as { status?: string }).status : undefined;
+    cache.set(k, status && status in REACHABLE ? (status as Reach) : 'unknown');
+  }
+  writeFileSync(file, JSON.stringify(Object.fromEntries(cache), null, 1));
+  return cache;
+}
+
+it.skipIf(!dir)('measures exact fix commits for the bench bugs', { timeout: 600_000 }, async () => {
   const bugs = readFileSync(join(dir as string, 'new-candidates.jsonl'), 'utf8')
     .split('\n')
     .filter(Boolean)
@@ -82,6 +127,14 @@ it.skipIf(!dir)('measures exact fix commits for the bench bugs', () => {
       after,
     };
   });
+  const hits = per.flatMap((p) =>
+    p.before || p.after ? [{ repo: p.repo.toLowerCase(), sha: p.fix.toLowerCase() }] : [],
+  );
+  const reach = await reachOf(hits);
+  const reachable = (p: (typeof per)[number]) => {
+    const r = reach.get(`${p.repo.toLowerCase()}@${p.fix.toLowerCase()}`);
+    return r === undefined ? undefined : REACHABLE[r];
+  };
   const count = (f: (p: (typeof per)[number]) => boolean) => per.filter(f).length;
   const summary = {
     bugs: per.length,
@@ -96,7 +149,24 @@ it.skipIf(!dir)('measures exact fix commits for the bench bugs', () => {
       low: count((p) => p.after?.confidence === 'low'),
     },
     ghsaOnlyExactAfter: count((p) => p.ghsaOnly && p.after !== null),
+    reachChecked: count((p) => (p.before !== null || p.after !== null) && reachable(p) !== undefined),
+    reachOfExactAfter: Object.fromEntries(
+      (['behind', 'identical', 'ahead', 'diverged', 'unknown'] as Reach[]).map((r) => [
+        r,
+        count((p) => p.after !== null && reach.get(`${p.repo.toLowerCase()}@${p.fix.toLowerCase()}`) === r),
+      ]),
+    ),
+    exactOwnReachableBefore: count((p) => p.before?.own_record === 1 && reachable(p) === 1),
+    exactOwnReachableAfter: count((p) => p.after?.own_record === 1 && reachable(p) === 1),
   };
-  if (process.env.BENCH_OUT) writeFileSync(process.env.BENCH_OUT, JSON.stringify(per, null, 1));
+  if (process.env.BENCH_OUT)
+    writeFileSync(
+      process.env.BENCH_OUT,
+      JSON.stringify(
+        per.map((p) => ({ ...p, reachable: reachable(p) ?? null })),
+        null,
+        1,
+      ),
+    );
   process.stderr.write(`\n${JSON.stringify(summary, null, 1)}\n`);
 });

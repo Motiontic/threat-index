@@ -68,12 +68,25 @@ Cost:
 
 ## 3. Step 4: fix commits from advisory references and linked PRs
 
-`scripts/measure-bench-fixes.test.ts` runs the real parser, `fixRefRows` and `deriveFixCommits` over:
+`scripts/measure-bench-fixes.test.ts` runs the real parser, `fixRefRows` and `deriveFixCommits`, then checks each
+bug's gold fix commit and whether it is reachable. Every number in this section is printed by one run:
 
-- staging's fix refs for the bench's CVEs;
-- the repository advisories for its GHSA-only bugs, with their PR merges.
+```sh
+BENCH_DIR=<folder> GITHUB_TOKEN=<token> BENCH_OUT=per-bug.json npx vitest run scripts/measure-bench-fixes.test.ts
+```
 
-It then checks each bug's gold fix commit. Reachability uses `GET /compare/HEAD...<sha>`, as `fix-reach` does.
+Inputs in `BENCH_DIR` (the script's header gives each file's exact query):
+
+- **Bench:** `new-candidates.jsonl` from `Motiontic/agentic-bench` at `3633fc2` (`fixit/new-candidates.jsonl`, 198
+  bugs with repo, gold fix commit, CVEs and advisory ids).
+- **Staging** (`wrangler d1 execute ti_advisories_staging --remote --json`, SELECTs on 18 Dec 2026):
+  `st/bench-adv.json` (the `advisories` rows of the bench's ids, for their entry keys) and `st/bench-fixrefs.json`
+  (every `fix_refs` row of those keys).
+- **GitHub** (read-only REST, 18 Dec 2026): `repoadv/*.json`, every published repository advisory of each watched
+  repo; `prmerges.json`, the merge commits of the own-repo PRs the pattern would read.
+- **Reachability:** `reach.json`, the `compare/HEAD...<sha>` status of each hit. The script asks GitHub for any
+  commit missing from it (with `GITHUB_TOKEN`), using `fix-reach`'s rule: `behind` or `identical` is reachable,
+  `ahead` or `diverged` is not.
 
 | Bench bugs (198) with the exact gold fix commit | Before | After |
 | ----------------------------------------------- | -----: | ----: |
@@ -81,11 +94,16 @@ It then checks each bug's gold fix commit. Reachability uses `GET /compare/HEAD.
 | … with `own_record`                             |      — |   150 |
 | … exact, `own_record` and reachable             |      5 | **114** |
 
-- "Before" is the simulator over staging's fix refs (28). Staging's `fix_commits` table holds 27 of them.
-- Confidence of the 151: 2 high, 143 medium, 6 low.
+- "Before" is staging's fix refs alone (28). Staging's `fix_commits` table holds 27 of them.
+- Confidence of the 151: 2 high, 143 medium, 6 low. It is the same with the GHSA dedupe below.
 - 98 of the 151 are GHSA-only bugs.
-- Compare status of the 151: 115 behind, 33 diverged, 3 ahead.
+- Compare status of the 151 (today's default branch): 115 behind, 33 diverged, 3 ahead.
 - Only one bench hit depended on a short-SHA link, so no short-SHA lookup was built.
+
+**One GHSA is one record.** A repository advisory, its reviewed copy in `github-advisory-db` and OSV's mirror carry
+the same maintainer text under the same GHSA id. `deriveFixCommits` now counts them as one record
+(`recordIdentity`), so they can no longer make a commit `high` (and silver) by agreeing with themselves. On staging,
+none of the 12,878 `high` advisory rows rests on such copies alone, so no stored row changes.
 
 ## 4. Step 5: unreviewed advisories (measured, not loaded)
 
