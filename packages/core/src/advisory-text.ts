@@ -90,25 +90,41 @@ function sentences(line: string): { text: string; at: number }[] {
 /** The kind of heading a line sits under: Fix / Patches, Root cause / Background / Credits, or any other. */
 type Heading = 'fix' | 'context' | null;
 
-/** The role of a link at `pos` in `sentence`, given the kind of heading it sits under. */
-function roleAt(sentence: string, pos: number, heading: Heading, selfIds: ReadonlySet<string>): LinkRole {
-  if (CONTEXT_CUE.test(sentence)) return 'context';
+/** What one sentence says, read once: whether it is context, and where its fix and deploy cues are. */
+interface SentenceCues {
+  context: boolean;
+  /** Fix and deploy cues by position, in order. */
+  cues: { at: number; role: LinkRole }[];
+}
+
+function cuesOf(sentence: string, selfIds: ReadonlySet<string>): SentenceCues {
   // A sentence about another advisory (its fix, its report) is context for this one.
-  for (const re of [GHSA_IN_TEXT, CVE_IN_TEXT])
-    for (const m of sentence.matchAll(re)) if (!selfIds.has(m[0].toUpperCase())) return 'context';
-  let nearest: { at: number; role: LinkRole } | null = null;
-  for (const [re, role] of [
-    [FIX_CUE, 'fix'],
-    [DEPLOY_CUE, 'ambiguous'],
-  ] as const)
-    for (const m of sentence.matchAll(re)) {
-      const at = m.index as number;
-      if (at < pos && (!nearest || at > nearest.at)) nearest = { at, role };
-    }
-  if (nearest) return nearest.role;
-  if (sentence.search(FIX_CUE) !== -1) return 'fix';
+  const otherAdvisory = [GHSA_IN_TEXT, CVE_IN_TEXT].some((re) =>
+    [...sentence.matchAll(re)].some((m) => !selfIds.has(m[0].toUpperCase())),
+  );
+  if (CONTEXT_CUE.test(sentence) || otherAdvisory) return { context: true, cues: [] };
+  const cues: { at: number; role: LinkRole }[] = [];
+  for (const m of sentence.matchAll(FIX_CUE)) cues.push({ at: m.index as number, role: 'fix' });
+  for (const m of sentence.matchAll(DEPLOY_CUE)) cues.push({ at: m.index as number, role: 'ambiguous' });
+  cues.sort((a, b) => a.at - b.at);
+  return { context: false, cues };
+}
+
+/**
+ * The role of a link at `pos` in a sentence: context when the sentence is; else the nearest cue before the link;
+ * else fix when the sentence has a fix cue after it; else what the heading it sits under says.
+ */
+function roleAt(s: SentenceCues, pos: number, heading: Heading): LinkRole {
+  if (s.context) return 'context';
+  let nearest: LinkRole | null = null;
+  for (const c of s.cues) if (c.at < pos) nearest = c.role;
+  if (nearest) return nearest;
+  if (s.cues.some((c) => c.role === 'fix')) return 'fix';
   return heading ?? 'ambiguous';
 }
+
+/** At most this many distinct links are read from one text. */
+const MAX_MENTIONS = MAX_TEXT_URLS + MAX_TEXT_PRS;
 
 const ROLE_RANK: Record<LinkRole, number> = { context: 2, fix: 1, ambiguous: 0 };
 
@@ -149,7 +165,7 @@ export function linkMentions(
   const out = new Map<string, Mention>();
   const put = (key: string, m: Mention) => {
     const prev = out.get(key);
-    if (!prev || ROLE_RANK[m.role] > ROLE_RANK[prev.role]) out.set(key, m);
+    if (!prev ? out.size < MAX_MENTIONS : ROLE_RANK[m.role] > ROLE_RANK[prev.role]) out.set(key, m);
   };
   let heading: Heading = null;
   let fenced = false;
@@ -166,21 +182,23 @@ export function linkMentions(
           ? 'fix'
           : null;
     for (const s of sentences(line)) {
+      let cues: SentenceCues | null = null;
+      const role = (pos: number) => roleAt((cues ??= cuesOf(s.text, selfIds)), pos, heading);
       for (const m of s.text.matchAll(URL_RE)) {
         const url = m[0].replace(/[.,;:!?*_~]+$/, '');
-        put(`u ${url}`, { url, role: roleAt(s.text, m.index as number, heading, selfIds) });
+        put(`u ${url}`, { url, role: role(m.index as number) });
       }
       const seen = new Set<number>();
       for (const { re, bare } of prForms)
         for (const m of s.text.matchAll(re)) {
           const n = Number(m[1]);
           if (!Number.isSafeInteger(n) || n <= 0) continue;
-          const role = roleAt(s.text, m.index as number, heading, selfIds);
+          const r = role(m.index as number);
           // A bare `#N` already matched as `PR #N` or a link in this sentence keeps that reading. One the text
           // neither calls the fix nor puts in the bug's context is not taken as a PR at all.
-          if (bare && (seen.has(n) || role === 'ambiguous')) continue;
+          if (bare && (seen.has(n) || r === 'ambiguous')) continue;
           seen.add(n);
-          put(`p ${n}`, { pr: n, role });
+          put(`p ${n}`, { pr: n, role: r });
         }
     }
   }

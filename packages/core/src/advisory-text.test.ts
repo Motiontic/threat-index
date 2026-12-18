@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { linkMentions, namesOwnCommit, ownRepoPrs, textUrls } from './advisory-text';
+import {
+  linkMentions,
+  MAX_TEXT_PRS,
+  MAX_TEXT_URLS,
+  namesOwnCommit,
+  ownRepoPrs,
+  textUrls,
+} from './advisory-text';
 
 describe('advisory text links', () => {
   it('textUrls: in order, no trailing punctuation, no duplicates', () => {
@@ -93,5 +100,17 @@ describe('advisory text links', () => {
     ).toEqual({
       [`https://github.com/own/tool/commit/${sha}`]: 'ambiguous',
     });
+  });
+
+  it('linkMentions: a text of thousands of links is read in bounded time and keeps at most MAX_TEXT_URLS + MAX_TEXT_PRS', () => {
+    // protects=the Worker's CPU budget; fails_when=each link re-reads its whole sentence or the list grows unbounded.
+    const line = Array.from(
+      { length: 5000 },
+      (_, i) => `https://github.com/own/tool/pull/${i + 1} fixed #${i + 1}`,
+    ).join(' ');
+    const t0 = Date.now();
+    const got = linkMentions(line, 'own/tool');
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(got.length).toBe(MAX_TEXT_URLS + MAX_TEXT_PRS);
   });
 });
