@@ -3,10 +3,13 @@
 Steps 2 to 5 of dispatch task_47e1a62812e5. Spec: `SPEC.md`. Measurements:
 `docs/evidence/repo-advisories-2026-12-18.md`.
 
-**Depends on #98** (step 1, 2024+ reviewed GitHub advisories reach D1). This branch is stacked on it and on `main`
-`74e7f6b`: merge #98 first. Until then, the diff below includes #98's commits. #98's rule applies here too: a
-repository advisory makes a GHSA-keyed entry hot, but a CVE-keyed one only when the CVE's record is in view and not
-rejected, and it never dates a CVE.
+**Builds on #98** (merged as `bb5e1f8`; step 1, 2024+ reviewed GitHub advisories reach D1). This branch is based on
+`main` at that commit. #98's rule applies here too: a repository advisory makes a GHSA-keyed entry hot, but a
+CVE-keyed one only when the CVE's record is in view and not rejected, and it never dates a CVE.
+
+**Fixture redaction:** `fixtures/github-repo-advisories/nginx-ui-commit-links.json` is a real advisory whose
+description quoted a PEM private key. The key block is replaced by `<redacted private key>` (and the quoted PEM
+markers by placeholders) in every commit of this branch; the fixture still tests the same links.
 
 ## Results
 
