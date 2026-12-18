@@ -275,6 +275,9 @@ export async function runLoad(
     source.pull?.changelist?.listUrl ??
     source.urls?.[0];
   if (!url) throw new Error(`source ${source.id} has no URL`);
+  // A `{version}` URL is filled in by the heavy pattern; a job started without that URL cannot guess it.
+  if (url.includes('{version}'))
+    throw new Error(`source ${source.id} needs the job URL (its URL has {version})`);
   const now = jobDeps.now ?? (() => new Date());
   const net = {
     ...(jobDeps.fetch ? { fetch: jobDeps.fetch } : {}),

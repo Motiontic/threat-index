@@ -150,8 +150,9 @@ export interface IncidentRecord {
 }
 
 export interface TechniqueRecord {
-  id: string; // T1190, AML.T0051, CWE-306, CAPEC-66
-  framework: 'attack' | 'atlas' | 'cwe' | 'capec';
+  id: string; // T1190, AML.T0051, CWE-306, CAPEC-66, AIR-2.2 (MIT AI Risk)
+  /** `airisk`: the MIT AI Risk Repository's domains, subdomains and risks. Not listed by the API yet. */
+  framework: 'attack' | 'atlas' | 'cwe' | 'capec' | 'airisk';
   name: string;
   parent?: string;
   summary?: string;

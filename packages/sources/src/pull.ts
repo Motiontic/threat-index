@@ -56,6 +56,7 @@ export interface PullConfig {
     order?: 'newest-first' | 'oldest-first';
     fields: Record<string, string | { selector: string; attr: string }>;
   };
+  /** A `{version}` in `url` is replaced by the version the `version` block reads (`[A-Za-z0-9._-]` only). */
   heavy?: { url: string; version?: { url: string; pattern: string; bytes?: number } };
   /** For `heavy: true` sources. Default 'big-file'. */
   jobKind?: JobRequest['kind'];

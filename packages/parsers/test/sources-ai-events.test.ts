@@ -57,10 +57,25 @@ const WIRED = {
       },
     },
   },
+  'mit-ai-risk': {
+    parser: 'mit-ai-risk',
+    pattern: 'heavy',
+    licence: 'on',
+    credit: 'Source: MIT AI Risk Repository (CC BY 4.0)',
+    pull: {
+      heavy: {
+        url: 'https://docs.google.com/spreadsheets/d/{version}/export?format=csv&gid=962737254',
+        version: {
+          url: 'https://airisk.mit.edu/risks',
+          pattern: 'docs\\.google\\.com/spreadsheets/d/([A-Za-z0-9_-]{20,80})',
+          bytes: 65_536,
+        },
+      },
+    },
+  },
 } as const;
 
 const UNWIRED = {
-  'mit-ai-risk': { licence: 'on', credit: 'Source: MIT AI Risk Repository' },
   csis: { licence: 'ask', credit: 'Source: CSIS significant incidents' },
   'umd-cissm': { licence: 'ask', credit: 'Source: UMD CISSM' },
 } as const;
@@ -104,7 +119,7 @@ describe('the AI-event sources', () => {
   }
 
   it('the parser files are Worker-safe', () => {
-    for (const name of ['avid', 'aiaaic', 'cfr-cyber-ops']) {
+    for (const name of ['avid', 'aiaaic', 'cfr-cyber-ops', 'mit-ai-risk']) {
       const text = sources[`../src/${name}.ts`] ?? '';
       expect(text.length, name).toBeGreaterThan(0);
       expect(text, name).not.toMatch(/node:|Buffer|process\.|require\(/);

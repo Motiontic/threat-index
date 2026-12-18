@@ -1,7 +1,7 @@
 import type { Cursor } from '@ti/core/types';
 import { describe, expect, it } from 'vitest';
 import { fixture } from '../../../test/fixtures';
-import { check, fetch } from '../src/heavy';
+import { check, fetch, heavyUrl } from '../src/heavy';
 import { EXAMPLES, sourceWith } from './examples';
 import { makeCtx, ranged, reply, route } from './helpers';
 
@@ -109,5 +109,23 @@ describe('heavy with a validator', () => {
     });
     await expect(check(h.ctx)).rejects.toMatchObject({ code: 'not-configured', retryable: false });
     await expect(fetch(h.ctx)).rejects.toMatchObject({ code: 'not-configured' });
+  });
+});
+
+describe('heavyUrl: a {version} in pull.heavy.url', () => {
+  it('puts the version in; a URL without the placeholder is unchanged', () => {
+    expect(heavyUrl('https://x.test/d/{version}/export', { kind: 'version', value: 'Ab_1-2.3' })).toBe(
+      'https://x.test/d/Ab_1-2.3/export',
+    );
+    expect(heavyUrl('https://x.test/file.zip', { kind: 'etag', value: '"e"' })).toBe('https://x.test/file.zip');
+  });
+
+  it('refuses a version with URL characters, and a placeholder with no version block', () => {
+    expect(() => heavyUrl('https://x.test/{version}', { kind: 'version', value: '../a?b' })).toThrow(
+      /characters/,
+    );
+    expect(() => heavyUrl('https://x.test/{version}', { kind: 'etag', value: 'abc' })).toThrow(
+      /no version block/,
+    );
   });
 });
