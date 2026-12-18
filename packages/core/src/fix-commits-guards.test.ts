@@ -6,6 +6,9 @@ import {
   type FixCommitRow,
   type FixRefRow,
   gradeOf,
+  isKernelRepo,
+  KERNEL_MAINLINE_REPO,
+  KERNEL_STABLE_REPO,
 } from './fix-commits';
 import type { FixKind } from './types';
 
@@ -45,8 +48,23 @@ describe('advisory gold is closed until the guards and a fresh sample clear it',
     expect(gradeOf('advisory', 'high', false, false)).toBe('silver');
     expect(gradeOf('advisory', 'high', false, true, { ownRecord: true, reachable: 1 })).toBeNull();
     expect(gradeOf('advisory', 'medium', false, false, { ownRecord: true, reachable: 1 })).toBeNull();
-    expect(gradeOf('cna_git', 'high', false, false)).toBe('gold');
+    expect(gradeOf('cna_git', 'high', false, false, undefined, KERNEL_STABLE_REPO)).toBe('gold');
     expect(gradeOf('patch_ref', 'medium', false, false)).toBe('silver');
+  });
+
+  // protects=owner rule "gold = kernel cna_git only" (review of #104: 6 non-kernel cna_git rows would have been gold);
+  // fails_when=a non-kernel CNA's git range is graded gold; no_claim=the precision of those rows.
+  it('cna_git is gold only in the kernel trees; any other repo, or none given, is silver', () => {
+    expect(gradeOf('cna_git', 'high', false, false, undefined, KERNEL_MAINLINE_REPO)).toBe('gold');
+    expect(isKernelRepo(KERNEL_STABLE_REPO)).toBe(true);
+    for (const repo of [
+      'https://github.com/openthread/openthread',
+      'https://github.com/zlib-ng/minizip-ng',
+      'https://git.kernel.org/pub/scm/linux/kernel/git/next/linux-next',
+      '',
+    ])
+      expect(gradeOf('cna_git', 'high', false, false, undefined, repo), repo).toBe('silver');
+    expect(gradeOf('cna_git', 'high', true, false, undefined, KERNEL_STABLE_REPO)).toBeNull();
   });
 
   it('both guards are needed, and an unchecked commit fails guard (b)', () => {

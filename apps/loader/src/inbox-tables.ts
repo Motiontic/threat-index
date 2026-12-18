@@ -3,7 +3,7 @@
  * written from it: not licence switches (`sources`), cursors, run and job bookkeeping, or the budget meter.
  * `affected`, `package_advisories` and the four software-registry tables (`tools`, `tool_names`, `tool_vulns`,
  * `tool_terms`) are written by the linker and by a backfill job, and so is `fix_refs`. `fix_commits` is never
- * here: the loader derives it from `fix_refs` (fix-commits.ts), so a sandbox cannot write it. The stack tables (ti_users) are never here.
+ * here: `writeRows` derives it from `fix_refs` (packages/db/src/fix-commits.ts), so a sandbox cannot write it. The stack tables (ti_users) are never here.
  */
 export const INBOX_TABLES: ReadonlySet<string> = new Set([
   'vulns',

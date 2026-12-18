@@ -223,7 +223,8 @@ export type FixConfidence = 'high' | 'medium' | 'low';
 /**
  * The grade a buyer filters on (SPEC fix-sources-cve, owner decisions of 2026-12-17). Commits only; a PR is never
  * graded. Gold is claimed only at 95% or higher measured precision.
- * - gold: the CNA names the commit as the end of a git range (cna_git; kernel 155/155 on 2026-12-17). An advisory row
+ * - gold: the kernel CNA names the commit as the end of a git range (cna_git in the kernel's trees; 155/155 on
+ *   2026-12-17; another CNA's cna_git row is silver until measured on its own). An advisory row
  *   is gold only when ADVISORY_GOLD_CLEARED is true and it passes both guards (see advisoryGuardsPass).
  * - silver: every other row named by a public record that is not measured at 95%: a CVE patch link (patch_ref), and
  *   an advisory `high` row that does not rest on an OSS-Fuzz bisection alone (it measured 56/59 = 94.9% on
@@ -365,16 +366,28 @@ export function advisoryGuardsPass(g: { ownRecord: boolean; reachable: 0 | 1 | n
   return g.ownRecord && g.reachable === 1;
 }
 
-/** The row's grade (see FixGrade). `guards` is needed only for an advisory row. */
+/**
+ * The Linux kernel's trees. Gold is kernel `cna_git` only (owner rule, 2026-12-17: the kernel part measured 155/155):
+ * another CNA's git range is silver until it is measured at 95% on its own.
+ */
+export function isKernelRepo(repo: string): boolean {
+  return repo === KERNEL_STABLE_REPO || repo === KERNEL_MAINLINE_REPO;
+}
+
+/**
+ * The row's grade (see FixGrade). `guards` is needed only for an advisory row, `repo` only for a `cna_git` row
+ * (omitted, it is not the kernel's, so the row is silver).
+ */
 export function gradeOf(
   origin: FixOrigin,
   confidence: FixConfidence,
   isPr: boolean,
   bisected: boolean,
   guards: { ownRecord: boolean; reachable: 0 | 1 | null } = { ownRecord: false, reachable: null },
+  repo = '',
 ): FixGrade | null {
   if (isPr) return null;
-  if (origin === 'cna_git') return 'gold';
+  if (origin === 'cna_git') return isKernelRepo(repo) ? 'gold' : 'silver';
   if (origin === 'patch_ref') return 'silver';
   if (confidence !== 'high' || bisected) return null;
   return ADVISORY_GOLD_CLEARED && advisoryGuardsPass(guards) ? 'gold' : 'silver';
@@ -481,7 +494,7 @@ export function deriveFixCommits(
       url,
       origin,
       confidence,
-      grade: gradeOf(origin, confidence, isPr, bisected, { ownRecord, reachable }),
+      grade: gradeOf(origin, confidence, isPr, bisected, { ownRecord, reachable }, g.repo),
       bisected: bisected ? 1 : 0,
       own_record: ownRecord ? 1 : 0,
       reachable,

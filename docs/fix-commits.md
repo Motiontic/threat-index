@@ -32,8 +32,12 @@ scope.
 | `ref_other` | any other reference type that is a commit link     | `INTRODUCED` links are skipped       |
 | `pr`        | a GitHub pull request or GitLab merge request link |                                      |
 
-Each record's links are kept in `fix_refs` (one row per record, repo and ref). The loader derives
-`fix_commits` (one row per vulnerability, repo and ref) from every record that names the same commit.
+Each record's links are kept in `fix_refs` (one row per record, repo and ref). `fix_commits` (one row per
+vulnerability, repo and ref) is derived from every record that names the same commit, by `writeRows`
+(`packages/db/src/write.ts`) whenever it writes `fix_refs`: the loader's inbox chunks and the collector's in-Worker
+steps alike. Until 19 Dec 2026 only the loader derived, so rows from Worker sources (github-repo-advisories and
+the incremental osv, github-advisory-db, cve-list and nvd runs) were missing or stale; `scripts/fix-commits-derive.mjs`
+derives them again (dry run by default, `--apply` to write; the same derive, run through `wrangler --remote`).
 Repos are normalised to one spelling (`https://host/owner/repo`, lower case on github.com, gitlab.com and
 bitbucket.org), so the same commit named by two sources joins.
 
@@ -59,11 +63,11 @@ now).
 `grade` is the label to filter on when only fixes that hold up are wanted. Commits only; a pull request is never
 graded.
 
-| Grade    | Rows                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `gold`   | `cna_git` commits (the CNA names the commit; Linux kernel)                                                                                                   |
-| `silver` | `patch_ref` commits (CVE List and NVD patch links), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
-| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                       |
+| Grade    | Rows                                                                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gold`   | `cna_git` commits in the kernel's stable and mainline trees (the kernel CNA names the commit)                                                                                                                                                                 |
+| `silver` | `patch_ref` commits (CVE List and NVD patch links), `cna_git` commits outside the kernel's trees (another CNA's git range, not measured on its own), and `advisory` `high` commits that do not rest on an OSS-Fuzz bisection alone; `origin` tells them apart |
+| none     | `advisory` `medium` and `low`, bisection-only rows, every pull request                                                                                                                                                                                        |
 
 `bisected: true` marks a row that only OSS-Fuzz records (`OSV-YYYY-N`) name and at least one names by a `GIT`
 range: the commit was found by automated bisection, which is often a nearby commit rather than the fix. Such a row

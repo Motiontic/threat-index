@@ -1,10 +1,10 @@
-import { releaseWrites, reserveWrites, type WritePriority } from '@ti/core/budget';
+import type { WritePriority } from '@ti/core/budget';
 import type { InboxRow } from '@ti/core/inbox';
 import type { DatabaseName } from './databases';
-import { planWrites } from './plan';
-import { DB_WRITE_ORDER } from './table-info';
+import { type DeriveResult, deriveFixCommitsFor, fixKeysTouched } from './fix-commits';
+import { type DatabaseMap, type WriteResult as RowsResult, writeRowsOnly } from './write-rows';
 
-export type DatabaseMap = Partial<Record<DatabaseName, D1Database>>;
+export { type DatabaseMap, DataWriteError } from './write-rows';
 
 const BINDINGS: Record<string, DatabaseName> = {
   DB_CONTROL: 'ti_control',
@@ -25,19 +25,9 @@ export function databasesFromEnv(env: Record<string, unknown>): DatabaseMap {
   return map;
 }
 
-/** A data-row statement failed in D1. Budget and control statements throw their own errors, not this one. */
-export class DataWriteError extends Error {
-  constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
-    this.name = 'DataWriteError';
-  }
-}
-
-export interface WriteResult {
-  written: number;
-  statements: number;
-  /** True when a first-load write was not made because today's budget is used up. */
-  deferred: boolean;
+export interface WriteResult extends RowsResult {
+  /** Set when the rows held `fix_refs` and were written: what deriving `fix_commits` for their vulns did. */
+  fixes?: DeriveResult;
 }
 
 /**
@@ -45,61 +35,47 @@ export interface WriteResult {
  * bound-parameter limits, and counts every row in the ti_control budget. Steady writes always proceed;
  * first-load writes stop at the daily cap and return `deferred: true` without writing.
  *
+ * When the rows hold `fix_refs`, `fix_commits` is then derived for every vulnerability they touch
+ * (`deriveFixCommitsFor`, steady priority, metered like any write). This is the one place that happens, so the
+ * loader's chunks and the collector's in-Worker steps keep `fix_commits` in step the same way. A deferred write
+ * derives nothing; a derive failure throws after the `fix_refs` rows are written, and a retry of the same rows
+ * derives again.
+ *
  * Every rule is idempotent, so after a failure a retry is safe. Rows that "newer wins" skips still
  * count, so the meter errs high.
  */
-export async function writeRows(
+export async function writeRows(dbs: DatabaseMap, rows: InboxRow[], opts: WriteOpts): Promise<WriteResult> {
+  return writeRowParts(dbs, [rows], opts);
+}
+
+export interface WriteOpts {
+  priority: WritePriority;
+  now?: Date;
+  /** Defaults to FIRST_LOAD_DAILY_CAP. */
+  firstLoadCap?: number;
+}
+
+/**
+ * `writeRows` over several parts (each within the per-call limits), deriving `fix_commits` once, after the last part,
+ * for every vulnerability any part's `fix_refs` touched. The collector writes a step's rows this way, so a step
+ * derives once however many parts it has. A deferred part stops there: later parts are not written and nothing is
+ * derived (the caller retries the whole write).
+ */
+export async function writeRowParts(
   dbs: DatabaseMap,
-  rows: InboxRow[],
-  opts: {
-    priority: WritePriority;
-    now?: Date /** Defaults to FIRST_LOAD_DAILY_CAP. */;
-    firstLoadCap?: number;
-  },
+  parts: readonly InboxRow[][],
+  opts: WriteOpts,
 ): Promise<WriteResult> {
-  if (rows.length === 0) return { written: 0, statements: 0, deferred: false };
-  const now = opts.now ?? new Date();
-
-  // Validation and database lookup both happen before any I/O.
-  const plan = planWrites(rows);
-  const control = dbs.ti_control;
-  if (!control) throw new Error('writeRows needs ti_control for the budget, but it is missing');
-  for (const s of plan.statements) {
-    if (!dbs[s.db]) throw new Error(`writeRows needs ${s.db} for table ${s.table}, but it is missing`);
+  const fixKeys = new Set<string>();
+  const total: WriteResult = { written: 0, statements: 0, deferred: false };
+  for (const rows of parts) {
+    // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
+    for (const k of await fixKeysTouched(dbs, rows)) fixKeys.add(k);
+    const res = await writeRowsOnly(dbs, rows, opts);
+    if (res.deferred) return { ...total, deferred: true };
+    total.written += res.written;
+    total.statements += res.statements;
   }
-
-  if (opts.priority === 'first-load') {
-    const ok = await reserveWrites(control, plan.cost, 'first-load', now, opts.firstLoadCap);
-    if (!ok) return { written: 0, statements: 0, deferred: true };
-  }
-
-  let written = 0;
-  try {
-    for (const name of DB_WRITE_ORDER) {
-      const db = dbs[name];
-      const stmts = plan.statements.filter((s) => s.db === name);
-      if (!db || stmts.length === 0) continue;
-      let results: D1Result[];
-      try {
-        results = await db.batch(stmts.map((s) => db.prepare(s.sql).bind(...s.params)));
-      } catch (err) {
-        throw new DataWriteError(err);
-      }
-      for (const r of results) written += r.meta.changes ?? 0;
-    }
-  } catch (err) {
-    if (opts.priority === 'first-load') {
-      try {
-        await releaseWrites(control, plan.cost, now);
-      } catch (releaseErr) {
-        console.error(
-          JSON.stringify({ event: 'release_failed', cost: plan.cost, error: String(releaseErr) }),
-        );
-      }
-    }
-    throw err;
-  }
-
-  if (opts.priority === 'steady') await reserveWrites(control, plan.cost, 'steady', now);
-  return { written, statements: plan.statements.length, deferred: false };
+  if (fixKeys.size === 0) return total;
+  return { ...total, fixes: await deriveFixCommitsFor(dbs, [...fixKeys].sort()) };
 }

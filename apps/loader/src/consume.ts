@@ -6,7 +6,6 @@ import { DataWriteError, databasesFromEnv, writeRows } from '@ti/db/write';
 import { CorruptChunkError, readChunk } from './chunk';
 import { deferDelaySeconds, LOADER_MAX_RETRIES, retryDelaySeconds } from './delays';
 import { recordLoadFailure } from './failure';
-import { deriveFixCommitsFor, fixKeysTouched } from './fix-commits';
 
 /** ti-loader. See docs/IMPLEMENTATION_PLAN.md §7. One message = one inbox chunk (≤ 500 rows). */
 export interface Env {
@@ -90,8 +89,8 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: num
     // A sandbox cannot read what is stored, so its chunk may repeat rows D1 already holds (a re-sent archive's
     // ADP rows, a record's unchanged package ranges). Dropped here, before they are written or metered.
     const { rows, dropped } = await dropNoOpRows(dbs, sent);
-    // Read before the write: deletes carry no vuln_key, and an upsert may move a record to a new key.
-    const fixKeys = await fixKeysTouched(dbs, rows);
+    // writeRows also derives fix_commits from the chunk's fix_refs. A derive failure retries the chunk; every write
+    // is idempotent.
     const result = await writeRows(dbs, rows, { priority, now, firstLoadCap });
     if (result.deferred) {
       // A fresh message, not msg.retry(): a first load lasts about two weeks, so retries would use up
@@ -102,8 +101,7 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: num
       msg.ack();
       return;
     }
-    // fix_commits follows the chunk's fix_refs. A failure here retries the chunk; every write is idempotent.
-    const fixes = fixKeys.length > 0 ? await deriveFixCommitsFor(dbs, fixKeys) : null;
+    const fixes = result.fixes;
     await env.BUCKET.delete(chunkKey);
     log('load_ok', {
       jobId,

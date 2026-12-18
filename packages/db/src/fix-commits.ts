@@ -1,11 +1,13 @@
 import { deriveFixCommits, type FixCommitRow, type FixRefRow } from '@ti/core/fix-commits';
 import { type InboxRow, MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
-import { type DatabaseMap, writeRows } from '@ti/db/write';
+import { type DatabaseMap, writeRowsOnly } from './write-rows';
 
 /**
- * `fix_commits` is derived here, never sent in an inbox (SPEC fix-commits, part B). After a chunk's `fix_refs`
- * rows are written, every vulnerability they touch is recomputed from all its `fix_refs` rows, and the
- * difference is written at steady priority, so it is metered like any other write.
+ * `fix_commits` is derived here, never sent in an inbox (SPEC fix-commits, part B). `writeRows` (./write) calls this
+ * after any rows holding `fix_refs` are written, from the loader's chunks and the collector's in-Worker steps alike:
+ * every vulnerability they touch is recomputed from all its `fix_refs` rows, and the difference is written at steady
+ * priority, so it is metered like any other write. scripts/fix-commits-derive.mjs runs the same derive over stored
+ * rows (the backfill for rows the collector wrote before it derived).
  */
 
 /** Keys per SELECT: well under D1's 100 bound parameters. */
@@ -64,12 +66,12 @@ export const MAX_DERIVE_ROUNDS = 4;
 
 /**
  * Recomputes `fix_commits` for these vulnerability keys and writes the difference, until a re-read finds
- * nothing left to write. Loaders run several chunks at once, so another chunk's derive can write a plan read
+ * nothing left to write. Loaders and collector steps run several writes at once, so another chunk's derive can write a plan read
  * before this chunk's `fix_refs` landed (or the reverse); checking again after every write means the last
  * loader to write also re-reads after its own write, so the rows converge on the stored `fix_refs`.
  * `clock` is read just before each write, so `first_seen` is never earlier than the moment the row can become
  * visible to a reader (pollers still overlap their `seenSince`; see docs/fix-commits.md).
- * Throws when the rows have not settled after MAX_DERIVE_ROUNDS; the chunk is then retried.
+ * Throws when the rows have not settled after MAX_DERIVE_ROUNDS; the caller's write is then retried.
  */
 export async function deriveFixCommitsFor(
   dbs: DatabaseMap,
@@ -100,15 +102,32 @@ export async function deriveFixCommitsFor(
   return result;
 }
 
-async function deriveRound(
-  db: D1Database,
+export interface FixCommitPlanFor {
+  key: string;
+  upserts: FixCommitRow[];
+  deletes: object[];
+  /** The sources of the key's `fix_refs` rows (for counts; the derive itself does not use them). */
+  sources: string[];
+  /** What the plan was made from: the key's `fix_refs` and stored `fix_commits` rows (for the backfill's counts). */
+  refs: FixRefRow[];
+  stored: FixCommitRow[];
+}
+
+/**
+ * What a derive would write for these keys now: one entry per key whose stored `fix_commits` differ from what its
+ * `fix_refs` give. Reads only. The derive below writes these plans; the backfill's dry run counts them.
+ */
+export async function planFixCommitsFor(
   dbs: DatabaseMap,
   vulnKeys: readonly string[],
-  clock: () => Date,
-  write: boolean,
-): Promise<{ upserts: number; deletes: number; written: string[] }> {
-  const out = { upserts: 0, deletes: 0, written: [] as string[] };
-  const plans: Array<{ key: string; upserts: FixCommitRow[]; deletes: object[] }> = [];
+): Promise<FixCommitPlanFor[]> {
+  const db = dbs.ti_advisories;
+  if (!db) throw new Error('fix commits: ti_advisories is missing');
+  return planRound(db, vulnKeys);
+}
+
+async function planRound(db: D1Database, vulnKeys: readonly string[]): Promise<FixCommitPlanFor[]> {
+  const plans: FixCommitPlanFor[] = [];
   for (let i = 0; i < vulnKeys.length; i += KEYS_PER_QUERY) {
     const part = vulnKeys.slice(i, i + KEYS_PER_QUERY);
     const marks = part.map((_, j) => `?${j + 1}`).join(', ');
@@ -120,15 +139,31 @@ async function deriveRound(
     const refsBy = group(refs?.results ?? []);
     const storedBy = group(stored?.results ?? []);
     for (const key of part) {
-      const plan = deriveFixCommits(
-        key,
-        (refsBy.get(key) ?? []) as unknown as FixRefRow[],
-        (storedBy.get(key) ?? []) as unknown as FixCommitRow[],
-        STAMP,
-      );
-      if (plan.upserts.length + plan.deletes.length > 0) plans.push({ key, ...plan });
+      const keyRefs = (refsBy.get(key) ?? []) as unknown as FixRefRow[];
+      const keyStored = (storedBy.get(key) ?? []) as unknown as FixCommitRow[];
+      const plan = deriveFixCommits(key, keyRefs, keyStored, STAMP);
+      if (plan.upserts.length + plan.deletes.length > 0)
+        plans.push({
+          key,
+          ...plan,
+          sources: [...new Set(keyRefs.map((r) => r.source))].sort(),
+          refs: keyRefs,
+          stored: keyStored,
+        });
     }
   }
+  return plans;
+}
+
+async function deriveRound(
+  db: D1Database,
+  dbs: DatabaseMap,
+  vulnKeys: readonly string[],
+  clock: () => Date,
+  write: boolean,
+): Promise<{ upserts: number; deletes: number; written: string[] }> {
+  const out = { upserts: 0, deletes: 0, written: [] as string[] };
+  const plans = await planRound(db, vulnKeys);
   if (plans.length === 0) return out;
   if (!write) return { ...out, written: plans.map((p) => p.key) };
   const now = clock();
@@ -149,7 +184,7 @@ async function deriveRound(
     out.written.push(p.key);
   }
   for (let i = 0; i < writes.length; i += MAX_ROWS_PER_CHUNK) {
-    await writeRows(dbs, writes.slice(i, i + MAX_ROWS_PER_CHUNK), { priority: 'steady', now });
+    await writeRowsOnly(dbs, writes.slice(i, i + MAX_ROWS_PER_CHUNK), { priority: 'steady', now });
   }
   return out;
 }

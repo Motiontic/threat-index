@@ -1,50 +1,57 @@
-# SPEC: update jobs stop short at the package cap; dropped package rows are tracked and recovered
+# SPEC: every fix_refs write derives fix_commits
 
-Dispatch task_05aba1a8c57d, second PR (after #101). Base `main` `4552d40`. Coordinator's decision: no inline item
-limit for Ubuntu; silently dropping package rows over `UPDATE_PACKAGE_WRITE_CAP` is data loss and must go.
+Dispatch task_866585603c5c. Found on staging on 19 Dec 2026: the collector's in-Worker step
+(`apps/collector/src/step.ts`, step 13) writes the linker's rows, `fix_refs` included, with `writeRows` and never
+derives `fix_commits`. Only the loader's chunk path (`apps/loader/src/consume.ts`) did. So `fix_refs` from sources
+that run in the Worker never become fix commits, or leave a stale grade: github-repo-advisories had 872 of 1,078
+`fix_refs` rows with no `fix_commits` row, and the incremental osv, github-advisory-db, cve-list and nvd runs are
+affected the same way.
 
-## Problem
+## Fix at the root
 
-A change-list update (`big-file`) whose package rows came to more than 200,000 meter units (counted in the sandbox,
-before any diff) dropped all of them and logged "package rows left to the backfill". 7 of Ubuntu's 8 update jobs
-did (205 k–5.9 M units each). Staging now has 53,829 Ubuntu records with stale or missing package rows.
+- `writeRows` (`packages/db/src/write.ts`) is the one function every data write goes through. When its rows hold
+  `fix_refs`, it reads the vuln keys they touch before the write (`fixKeysTouched`) and derives `fix_commits` for
+  them after it (`deriveFixCommitsFor`). Both move from `apps/loader/src/fix-commits.ts` to
+  `packages/db/src/fix-commits.ts` unchanged: same guards (`own_record`, `reachable` never written by a derive),
+  same grading (`deriveFixCommits` in `@ti/core`), same race handling (re-read rounds), idempotent.
+- The derive writes at steady priority through the plain writer (`packages/db/src/write-rows.ts`,
+  `writeRowsOnly`), so it is metered in the D1 budget like any write, as the loader's derive was.
+- A deferred first-load write derives nothing (its rows were not written). A derive failure throws after the
+  `fix_refs` rows are written; the caller retries (loader: the chunk; collector: the step), and the retry derives
+  again.
+- The loader stops calling the derive itself and logs `result.fixes`. The collector step logs
+  `fix commits derived` with the summed counts.
+- Only `write.ts` and `fix-commits.ts` may use the plain writer, and no module writes `fix_refs` with its own SQL;
+  a unit test checks both, so a later write path cannot skip the derive.
 
-## Behaviour
+## Backfill
 
-1. A change-list update counts each document's package units as the sandbox sends them (`packageUnitsOf`: ranges,
-   the `package_advisories` row, `fix_refs`). It fetches the window in list order, 200 lines at a time.
-2. It takes documents until the next one would pass the cap. It always takes the first, so a run moves on. Lines
-   over the size limit are passed over, as before.
-3. When it stops short, the manifest cursor is the last line it took. ti-api already accepts such a cursor (inside
-   the window) for `big-file`. The next run carries on from there.
-4. A change-list update never drops package rows. Logged: `package units` (units, lines, cap, stoppedShort, reached).
-5. Unchanged: first loads never write package rows; an archive update (git sources) still leaves them out, since an
-   archive has no line to stop at. Both are now tracked (6) and recovered (7).
-6. **Tracked.** A load job that leaves package rows out writes `jobs/<id>/package-drop.json`. On complete, ti-api
-   writes the pending marker `lake/state/affected-backfill/pending/<source>/<job>.json` (key and contents from the job
-   row, never from the sandbox) before it queues anything; a failed write fails the call and the job retries it.
-7. **Recovered.** `affected-backfill` gets a recovery pass, `{ only: 'recover', jobs?, dryRun? }`:
-   - its input is the pending jobs (markers, plus `jobs: { <source>: [<job id>] }` for drops from before markers);
-   - it reads the records those jobs wrote to the lake (newest copy per record among them, from the start: no
-     cursor) and the source's stored `package_advisories` (new read-only `rows` access for `affected-backfill`,
-     always filtered to one source);
-   - each record is `missing` (packages, no stored row), `stale` (stored row older, or the malicious flag differs) or
-     `current`;
-   - a missing or stale record goes out whole through `packageWrites` with its stored ranges: every range, a delete
-     for each stored range it no longer has (all of them when withdrawn), then its `package_advisories` row; one
-     record never spans two chunks;
-   - it keeps no cursor, so a rerun recomputes from D1 and sends nothing twice. Markers go only when a run finds
-     nothing missing or stale for the source;
-   - its cap is the environment's `AFFECTED_RECOVER_DAILY_CAP` (ti-api var, stamped into the request; unset is
-     600,000; at most 1,280,000, the watchdog line). Owner decision: about 1,000,000 a day;
-   - all three passes (main, malicious, recover) count each other's writes today against their own cap;
-   - it sends at most `1,280,000 - 200,000 - meter at start`, so it cannot carry the day past the watchdog line;
-   - a source with work for 30 write runs in a row logs `recovery not converging`;
-   - `dryRun` writes only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`id, job, missing|stale`).
-8. **Picked up.** The collector's 02:30 cron starts the recovery pass (`requestId` per day) whenever a marker exists.
+`scripts/fix-commits-derive.mjs --env staging|production [--source <id>] [--exclude-source <id>]... [--apply]`, from a laptop with wrangler
+logged in. It runs the same derive (bundled with esbuild) against the remote D1 through `wrangler d1 execute
+--remote` (`packages/db/src/fix-commits-backfill.ts`: a D1 adapter that inlines bound values as SQL literals).
 
-## Out of scope (follow-ups)
+- Dry run by default: lists every vuln key with `fix_refs` (or only those with a row of `--source`), plans each with
+  `planFixCommitsFor` (the derive's own read-and-plan step), and prints per source the keys whose `fix_commits`
+  would change and the upserts and deletes, plus a rough "fix_refs rows with no fix_commits row" count.
+- `--apply` derives the planned keys, 100 per call, then plans them again (expect 0) and prints the counts after.
+- Writes are metered in `ti_control.budget` (steady). Idempotent: a second run plans nothing; a run that dies part
+  way is run again.
+- `--exclude-source` leaves out every key that has a row of that source (a derive reads all of a key's rows).
+- Per source it reports the `fix_refs` rows that get a `fix_commits` row, new rows, and gold and silver gained.
+- Run `--apply` from `main` after merge, never from the PR branch. The first staging apply leaves out
+  github-repo-advisories (its extraction is being tightened in a separate PR).
+- Production only with the owner's approval.
 
-- Archive updates reading stored rows in the sandbox, so unchanged records send nothing and are not marked.
-- Running the recovery: it needs #101 and this PR deployed, and `TI_AFFECTED_RECOVER_DAILY_CAP[_STAGING]` set
-  (Ubuntu's 53,829 records come to about 14 M units: about 14 days at 1,000,000 a day, 24 at 600,000).
+## Tests
+
+The two Workers test files fail on main's code (Witness MTI-20 attempt 1: 6 failed tests); their deferred and
+no-`fix_refs` cases pass there too, as they should.
+
+- `packages/db/test/write-fix-commits.workers.test.ts`: `writeRows` of `fix_refs` leaves the derived row; grades
+  across sources; a delete removes it; idempotent; derived writes are metered; a deferred first-load and rows with no
+  `fix_refs` derive nothing.
+- `apps/collector/test/step-fix-commits.workers.test.ts`: `runStep` with the real writer
+  (`defaultDeps(env).writeRows`) leaves `fix_commits`.
+- The loader path keeps its tests (`apps/loader/test/fix-commits.workers.test.ts`, now importing the moved module).
+- `scripts/fix-refs-write-paths.test.ts`: the plain writer and raw `fix_refs` SQL stay out of every other module.
+- `packages/db/src/fix-commits-backfill.test.ts`: literal inlining, the adapter, per-source counts.

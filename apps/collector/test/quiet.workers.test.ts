@@ -31,7 +31,8 @@ function deps(n: number, over: { more?: boolean; nextCursor?: ReturnType<typeof 
       docs: [],
       skipped: 0,
     }),
-    writeRows: async (_dbs, rows) => {
+    writeParts: async (_dbs, parts) => {
+      const rows = parts.flat();
       for (const r of rows) written.push(r as never);
       return { written: rows.length, statements: 1, deferred: false };
     },

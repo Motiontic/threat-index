@@ -75,9 +75,9 @@ describe('runStep', () => {
           skipped: 0,
         };
       },
-      writeRows: async (_dbs, rows, opts) => {
+      writeParts: async (_dbs, parts, opts) => {
         priority = opts.priority;
-        return { written: rows.length * 3, statements: 1, deferred: false };
+        return { written: parts.flat().length * 3, statements: 1, deferred: false };
       },
     });
     const out = await runStep(body, 1, E, deps);
@@ -131,12 +131,12 @@ describe('runStep', () => {
     expect(await getCursor('cisa-kev')).toMatchObject({ value: 't1' });
   });
 
-  it('writeRows throws: cursor unchanged, retry delay, error set, run stays running', async () => {
+  it('writeParts throws: cursor unchanged, retry delay, error set, run stays running', async () => {
     const body = msgBody('cisa-kev');
     const deps = mkDeps({
       loadParser: async () => ({ parse: () => [kevRecord] }),
       link: async () => ({ rows: [{ table: 'vulns', op: 'upsert', row: {} }], docs: [], skipped: 0 }),
-      writeRows: async () => {
+      writeParts: async () => {
         throw new Error('d1 busy');
       },
     });
@@ -150,7 +150,7 @@ describe('runStep', () => {
     const deps = mkDeps({
       loadParser: async () => ({ parse: () => [kevRecord] }),
       link: async () => ({ rows: [{ table: 'vulns', op: 'upsert', row: {} }], docs: [], skipped: 0 }),
-      writeRows: async () => ({ written: 0, statements: 0, deferred: true }),
+      writeParts: async () => ({ written: 0, statements: 0, deferred: true }),
     });
     const out = await runStep(msgBody('cisa-kev'), 1, E, deps);
     expect(out.ack).toBe(false);
