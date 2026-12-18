@@ -417,6 +417,41 @@ Silver by origin (judge 1):
 - **Lower bounds.** Gold's 95% lower bound is **0.963**. Silver's is **0.847** by either judge, or **0.824** on rows
   where both judges agree.
 
+### How the silver sample failed
+
+Judge 1's strict precision of 90/98, with Wilson 95% lower bound 0.847, counts 8 rows as failures: 6 N and 2 P. The
+2 U rows (s70, whose commit could not be fetched, and s10) are left out of the denominator. Every failure is a
+reference that points at the wrong commit. None is a right commit misread, a bad sha, or a commit in an unrelated
+repository.
+
+| Error type | Rows | Origin | What the row links |
+| --- | --- | --- | --- |
+| **Right repository, different commit** | 4 (N) | 3 `patch_ref`, 1 `advisory` | s4 FreeRDP: a clipboard size check, for a smartcard reader-state null dereference. s8 Docker: an LXC-driver fd change, for world-writable socket permissions. s13 ImageMagick: a test signature update, for a divide-by-zero. s91 Nextcloud Android: an E2E key check, for an incomplete wipe on account removal. |
+| **Sibling product's repository** | 2 (N) | 2 `advisory` | s11 LXD, for an Incus CVE (the fork). s83 SAP `cloud-security-client-go`, for a CVE in the Java library of the same family. |
+| **Companion commit, not the fix** | 2 (P) | 1 `advisory`, 1 `patch_ref` | s45 Glance: the merge that adds only the release note for the qcow2 fix. s98 Nextcloud server: a null-byte follow-up to the location-bar check (judge 2 said Y). |
+
+By origin:
+
+- `patch_ref`: 4 failures in 59 judged (3 N, 1 P).
+- `advisory`: 4 failures in 39 judged (3 N, 1 P).
+
+Neither origin is clearly worse at n = 100. Their Wilson intervals overlap: 0.838–0.973 for `patch_ref`, 0.764–0.959
+for `advisory`.
+
+What the error types point to:
+
+- **Right repository, different commit.** The reference lists several commits from one release, often for several
+  CVEs. Docker 1.0.1 and FreeRDP's multi-CVE releases are examples. A row is made for each commit, so the CVE also gets
+  the commits of its sibling bugs. Checking that the commit message or diff names the CVE's component would catch
+  these, but not cheaply.
+- **Sibling product's repository.** The advisory links a related project's fix (fork, or same vendor, other language).
+  Matching the repository against the CVE's affected product would catch these.
+- **Companion commit.** The commit is a release note or a follow-up. These are harmless for "is it fixed", but they
+  are not the fix.
+
+None of the six N rows is gold-shaped. They come from NVD and advisory reference lists, not from a CNA git reference,
+which is consistent with gold's 100/100.
+
 ## Open items
 
 1. **CVE List narrowing:** a range of more than 250 commits still goes to the archive, because `compare.commits[0]` is
