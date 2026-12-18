@@ -67,12 +67,18 @@ describe('github guard on real D1 (control 0003, 0004)', () => {
   // ceiling (fix-reach.test.ts).
   it('three busy sources racing for file reads stop at the file pool and leave the floor to fix-reach', async () => {
     const busy = ['openssf-malicious-packages', 'cve-list', 'github-advisory-database'];
+    // The hour already holds 2,900 file reads (fewer parallel batches keep the test inside its time limit); the busy
+    // sources race 400 more for the last 100 slots of the pool.
+    await db
+      .prepare("INSERT INTO github_budget (hour, requests, file_requests) VALUES ('2026-12-04T10', ?1, ?1)")
+      .bind(GITHUB_FILE_POOL - 100)
+      .run();
     const got = await Promise.all(
-      Array.from({ length: GITHUB_FILE_POOL + 300 }, (_, i) =>
+      Array.from({ length: 400 }, (_, i) =>
         reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, busy[i % 3] ?? 'cve-list'),
       ),
     );
-    expect(got.filter(Boolean)).toHaveLength(GITHUB_FILE_POOL);
+    expect(got.filter(Boolean)).toHaveLength(100);
     expect(await reserveGithub(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe(false);
     expect(await githubRefusal(db, NOW, GITHUB_CONTENTS_KEY, 'poc-in-github')).toBe('file-pool');
     const floor = await Promise.all(

@@ -86,7 +86,8 @@ New and changed tests:
   - the floor fills only with floor requests;
   - the prune deletes shares older than 3 days and meters the deletes.
 - `packages/db/test/github-budget.workers.test.ts` (real D1), the pools:
-  - 3,300 parallel file reads by three sources: exactly 3,000 are granted;
+  - with the hour seeded at 2,900 file reads, 400 parallel file reads by three sources: exactly 100 are granted,
+    so the pool stops at 3,000;
   - 150 floor requests by `fix-reach` and a fourth source are all granted;
   - a prune test.
 - The same SQL was also run on the real control migrations with `node:sqlite` (a local scratch script, not
