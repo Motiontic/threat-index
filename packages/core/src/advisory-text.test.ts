@@ -74,6 +74,11 @@ describe('advisory text links', () => {
       7: 'ambiguous',
       'https://github.com/own/tool/pull/7': 'ambiguous',
     });
+    // A Remediation heading is the maintainers' fix; a Suggested remediation is the reporter's advice.
+    expect(
+      role('## Remediation\n\n[PR #7457](https://github.com/own/tool/pull/7457), in 0.14.0.')[7457],
+    ).toBe('fix');
+    expect(role('## Suggested remediation\n\nSee #7457.')).toEqual({});
     // A deployed revision is not the fix itself, and fenced code is skipped.
     const sha = 'a'.repeat(40);
     expect(
