@@ -57,7 +57,7 @@ links are read from the advisory text, and how they are graded, at the root. Evi
 
 ## Testing
 
-- `pnpm build` is clean: Biome, `tsc`, and 2,394 unit tests passed, 5 skipped. The heap messages in the log come
+- `pnpm build` is clean: Biome, `tsc`, and 2,395 unit tests passed, 5 skipped. The heap messages in the log come
   from tests that crash child processes on purpose.
 - **New tests:**
   - every #105 error type in `advisory-text.test.ts` ("Lookup #1", stack frame, `(#3-0)`, introduced, until, another
@@ -66,7 +66,8 @@ links are read from the advisory text, and how they are graded, at the root. Evi
   - the parser's roles and the 365-day guard;
   - the derive's text-link rule;
   - the pattern reads only fix and ambiguous PRs;
-  - an old cursor re-reads from each repo's first page and keeps its place.
+  - an old cursor re-reads from each repo's first page and keeps its place;
+  - a text of 5,000 links is read in bounded time, keeping at most 220 links.
 - **The re-run** (`rerun.mts`) bundles each checkout's own pattern, parser, linker and derive. The old rules
   reproduce staging's confidence for 98 of the 100 rows; the other 2 are explained in the README §2.
 - **Reads only.** GitHub reads were read-only `gh api` calls. Staging D1 reads were SELECTs. Nothing was written to
