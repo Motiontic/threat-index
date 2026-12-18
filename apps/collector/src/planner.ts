@@ -14,10 +14,14 @@ export const CADENCE_BY_CRON: Record<string, SourceConfig['cadence'][]> = {
 };
 
 /**
- * The hourly cron that also continues a paused git run: a git source whose saved cursor is mid-range (its last run
- * used its share of the GitHub hour, github-deferred, or hit the step limit) goes on from that cursor each hour
- * instead of waiting for its next cadence tick. On 18 Dec 2026 OpenSSF's backlog took the whole hour 00 cap; with
- * GITHUB_SOURCE_HOURLY_SHARE it now takes at most 1,000 an hour and resumes the next hour from where it stopped.
+ * The hourly cron that also continues a paused run, instead of waiting for the source's next cadence tick:
+ * - a git source whose saved cursor is mid-range (its last run used its share of the GitHub hour, github-deferred,
+ *   or hit the step limit) goes on from that cursor. On 18 Dec 2026 OpenSSF's backlog took the whole hour 00 cap;
+ *   with GITHUB_SOURCE_HOURLY_SHARE it now takes at most 1,000 an hour and resumes the next hour from where it stopped.
+ * - any other source whose latest run stopped at the GitHub hour (isGithubDeferredRun) while its first pass is not
+ *   finished goes on from its saved cursor. On 18 Dec 2026 github-repo-advisories (daily) stopped at repo 166 of 225
+ *   at 12:30 UTC, and `isDue` kept it waiting for the next day's 14:45 tick. The step runs under the same GitHub
+ *   guard and per-source share.
  */
 export const CONTINUE_CRON = '20 * * * *';
 
@@ -51,6 +55,27 @@ export function isHeavySource(s: SourceConfig): boolean {
   );
 }
 
+/**
+ * A run the step ended at the GitHub hour (the cap or the source's share): `deferred` before any progress, `ok` after,
+ * with a `github-deferred: ...` error. Not plan()'s `deferred` row for a source held back by the first-run heavy cap
+ * (HELD_REASON): that source has not started at all.
+ */
+export function isGithubDeferredRun(run: { status: string; error?: string | null } | undefined): boolean {
+  return (
+    (run?.status === 'ok' || run?.status === 'deferred') && (run.error ?? '').startsWith('github-deferred')
+  );
+}
+
+/**
+ * Sources that have finished a pass: a run that ended unchanged, or ok without stopping short (step limit,
+ * github-deferred), or a completed first-load or big-file job. The same test as the step's `firstPass`.
+ */
+const PASS_DONE_SQL = `SELECT DISTINCT source_id FROM runs
+  WHERE source_id IN (SELECT value FROM json_each(?1)) AND (status = 'unchanged'
+    OR (status = 'ok' AND (error IS NULL OR (error NOT LIKE 'step limit reached%' AND error NOT LIKE 'github-deferred%'))))
+  UNION SELECT source_id FROM jobs WHERE source_id IN (SELECT value FROM json_each(?1)) AND status = 'complete'
+    AND kind IN ('first-load', 'big-file')`;
+
 /** Cron ticks drift a little; without this slack a 3-hourly source would run on every other tick. */
 export const DUE_SLACK_MS = 30 * 60_000;
 
@@ -69,6 +94,7 @@ interface LatestRun {
   source_id: string;
   status: string;
   started_at: string;
+  error: string | null;
 }
 interface LastSuccess {
   source_id: string;
@@ -120,7 +146,7 @@ export async function planSources(
       s.loadedBy === undefined &&
       (cadences.includes(s.cadence) ||
         (firstRunTick && s.pull !== undefined) ||
-        (continueTick && s.pattern === 'git')),
+        (continueTick && s.pull !== undefined)),
   );
   if (candidates.length === 0) return { due: [], held: [] };
 
@@ -135,10 +161,12 @@ export async function planSources(
   const window = 2 * Math.max(...allowed.map((s) => CADENCE_MS[s.cadence]));
   const since = new Date(at.getTime() - window).toISOString();
   const db = env.DB_CONTROL;
-  const [latestRes, successRes, cursorRes] = await db.batch([
+  // Only the continue tick asks which sources have finished a pass, and only for its non-git candidates.
+  const passIds = continueTick ? allowed.filter((s) => s.pattern !== 'git').map((s) => s.id) : [];
+  const [latestRes, successRes, cursorRes, passRes] = await db.batch([
     db
       .prepare(
-        'SELECT source_id, status, MAX(started_at) AS started_at FROM runs WHERE started_at >= ?1 GROUP BY source_id',
+        'SELECT source_id, status, error, MAX(started_at) AS started_at FROM runs WHERE started_at >= ?1 GROUP BY source_id',
       )
       .bind(since),
     db
@@ -150,7 +178,9 @@ export async function planSources(
          WHERE status IN ('ok', 'unchanged', 'heavy') GROUP BY source_id`,
       ),
     db.prepare('SELECT source_id, kind, value, etag FROM cursors'),
+    db.prepare(PASS_DONE_SQL).bind(JSON.stringify(passIds)),
   ]);
+  const passDone = new Set(((passRes?.results ?? []) as { source_id: string }[]).map((r) => r.source_id));
   const latest = new Map(((latestRes?.results ?? []) as LatestRun[]).map((r) => [r.source_id, r]));
   const success = new Map(
     ((successRes?.results ?? []) as LastSuccess[]).map((r) => [r.source_id, r.started_at]),
@@ -171,9 +201,16 @@ export async function planSources(
     const last = success.get(source.id);
     const c = cursors.get(source.id);
     if (continueTick && !inCadence) {
-      // Only a paused run goes on here: a mid-range cursor and a success behind it (a first load stays on
-      // FIRST_RUN_CRON). A failed run waits for its cadence tick, so a broken source is not retried every hour.
-      if (!last || !isMidCursor(c) || run?.status === 'failed') continue;
+      // Only a paused run goes on here, with a success behind it (a first load stays on FIRST_RUN_CRON). A failed
+      // run waits for its cadence tick, so a broken source is not retried every hour.
+      if (!last || run?.status === 'failed') continue;
+      if (source.pattern === 'git') {
+        if (!isMidCursor(c)) continue; // a git run paused mid-range
+      } else if (!c || isHeavySource(source) || passDone.has(source.id) || !isGithubDeferredRun(run)) {
+        // Any other source: its first pass stopped at the GitHub hour and has a cursor to go on from. plan()'s
+        // HELD_REASON row is not github-deferred, and a held source is heavy with no success, so it never gets here.
+        continue;
+      }
     } else {
       if (!inCadence && last) continue; // off-cadence candidates are only here for a first run
       if (!isDue(source.cadence, last ? new Date(last) : null, at)) continue;
