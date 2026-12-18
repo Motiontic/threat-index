@@ -20,10 +20,16 @@
  * at the cap, or whose chunks did not load, is picked up again by the next run. The collector's 02:30 cron starts the
  * pass while any marker exists (apps/collector/src/daily-jobs.ts).
  *
- * Writes share `DAILY_WRITE_CAP` with the main and malicious passes (each reads the others' state). `dryRun: true`
+ * Its cap is this environment's `AFFECTED_RECOVER_DAILY_CAP` (ti-api stamps it into the request; unset is 600,000, the
+ * main and malicious passes' `DAILY_WRITE_CAP`). All three passes count each other's writes today against their own
+ * cap (each reads the others' state), so together they never pass the largest cap. ti-api also stamps the D1 meter as
+ * the job starts: the pass sends at most `WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE - meterAtStart`, so it cannot
+ * be what carries the day past the watchdog's line, whatever the cap. `dryRun: true`
  * counts and writes `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`<id>\t<job>\tmissing|stale`, the same
  * shape as the 18 Dec measurement) and changes nothing else.
  */
+
+import { RECOVER_STEADY_RESERVE, WATCHDOG_WRITE_LINE } from '@ti/core/budget';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
@@ -43,11 +49,12 @@ import {
   MALICIOUS_STATE_KEY,
   packageSources,
   parseState,
+  RECOVER_STATE_KEY,
   RUN_BUDGET_MS,
   STATE_KEY,
 } from './affected-backfill.ts';
 
-export const RECOVER_STATE_KEY = 'lake/state/affected-backfill/recover.json';
+export { RECOVER_STATE_KEY };
 
 export interface RecoverOptions {
   /** Load jobs whose package rows to recover, by source, on top of the pending markers. */
@@ -55,15 +62,26 @@ export interface RecoverOptions {
   /** Only these sources' pending jobs. */
   sources?: readonly string[];
   dryRun?: boolean;
+  /** Today's D1 meter as the job started (ti-api). Unset: no stop short of the watchdog line, only the cap. */
+  meterAtStart?: number;
 }
 
 type Verdict = 'missing' | 'stale';
+
+/**
+ * Write runs in a row that may still find work for one source before each run logs `recovery not converging`. Ubuntu's
+ * 14 M units take about 24 nights at 600k (about 14 at 1 M), so the warning starts past that.
+ */
+export const STUCK_RUNS = 30;
 
 export interface RecoverCounts {
   jobId: string;
   createdAt: string;
   dryRun: boolean;
   dailyWriteCap: number;
+  /** The meter ti-api saw at start, and what the watchdog line left this run (null: no meter given). */
+  meterAtStart: number | null;
+  watchdogRoom: number | null;
   sources: Record<
     string,
     {
@@ -124,6 +142,18 @@ export async function recover(
     if (other && other.day === today) othersToday += other.writesToday;
   }
   let remaining = limits.dailyWriteCap - state.writesToday - othersToday;
+  // The meter already holds what loaded today, this pass's earlier chunks included; the reserve is for the rest of
+  // the day's steady writes, which are never stopped.
+  const watchdogRoom =
+    opts.meterAtStart === undefined ? null : WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE - opts.meterAtStart;
+  if (watchdogRoom !== null && watchdogRoom < remaining) {
+    ctx.log('watchdog line', {
+      meterAtStart: opts.meterAtStart,
+      room: Math.max(0, watchdogRoom),
+      cap: remaining,
+    });
+    remaining = watchdogRoom;
+  }
 
   // Pending jobs by source: the markers, then the request's jobs (written as markers on a write run, so a run that
   // stops short is carried on by the cron).
@@ -167,6 +197,8 @@ export async function recover(
     createdAt: now().toISOString(),
     dryRun: dry,
     dailyWriteCap: limits.dailyWriteCap,
+    meterAtStart: opts.meterAtStart ?? null,
+    watchdogRoom,
     sources: {},
     ignored,
   };
@@ -242,9 +274,30 @@ export async function recover(
       // Nothing left: every record these jobs carried has its package rows. The markers go.
       for (const key of markers.get(source.id) ?? []) await ctx.api.deleteObject(key);
       c.done = true;
+      delete state.sources[source.id];
       ctx.log('source', { source: source.id, missing: 0, stale: 0, current: c.current, done: true });
       continue;
     }
+    // Write runs in a row that still found work for this source (`records` in its state entry). A record that never
+    // becomes current, say a row the loader refuses, would keep the nightly job alive for good: say so loudly.
+    const runs = state.sources[source.id] ?? {
+      after: null,
+      done: false,
+      completedAt: null,
+      records: 0,
+      rows: 0,
+      writes: 0,
+    };
+    runs.records++;
+    state.sources[source.id] = runs;
+    if (runs.records >= STUCK_RUNS)
+      ctx.log('recovery not converging', {
+        source: source.id,
+        runs: runs.records,
+        missing: c.missing,
+        stale: c.stale,
+        units: c.units,
+      });
     if (stopped) continue;
     for (const t of todo) {
       if (now().getTime() - started >= limits.runBudgetMs) {
@@ -277,6 +330,7 @@ export async function recover(
       c.units += cost;
       c.sent++;
     }
+    runs.writes += c.units;
     ctx.log('source', {
       source: source.id,
       missing: c.missing,

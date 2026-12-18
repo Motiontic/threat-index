@@ -36,6 +36,11 @@ export type Bindings = {
   MCP_HMAC_SECRET_NEXT?: string;
   /** The public site URL (a var). */
   SITE_ORIGIN?: string;
+  /**
+   * The `affected-backfill` recovery pass's daily write cap (a var), stamped into each recover request. Unset: 600,000;
+   * a bad value falls back to 600,000 and logs `recover_cap_invalid` (packages/core/src/budget.ts).
+   */
+  AFFECTED_RECOVER_DAILY_CAP?: string;
   /** "1" turns on the software registry and My Stack routes (a var). Anything else: they answer 404. */
   TOOLS_ENABLED?: string;
   // Vars (wrangler.jsonc) and secrets for the E2B bridge. Optional: a missing value turns the feature off.

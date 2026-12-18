@@ -1,3 +1,4 @@
+import { budgetUsage, parseRecoverCap } from '@ti/core/budget';
 import { cursorInBounds, readCheckedPair } from '@ti/core/changelist';
 import type { JobRequest } from '@ti/core/control';
 import { feedBuiltAt } from '@ti/core/feed-cursor';
@@ -412,6 +413,17 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
         req.kind === 'first-load' && repo && 'url' in req && req.url && !('cursor' in req && req.cursor)
           ? archiveCursor(repo, req.url)
           : null;
+      // The recovery pass's cap is this environment's, never the caller's, and it needs the meter as it starts so
+      // it can stop short of the watchdog line (e2b/jobs/src/jobs/affected-recover.ts). Set last: they win.
+      let recoverLimits: { dailyWriteCap: number; meterAtStart: number } | undefined;
+      if (req.kind === 'affected-backfill' && 'only' in req && req.only === 'recover') {
+        const { cap, invalid } = parseRecoverCap(c.env.AFFECTED_RECOVER_DAILY_CAP);
+        if (invalid) log('recover_cap_invalid', { jobId: id, kind: req.kind }); // never the value itself
+        recoverLimits = {
+          dailyWriteCap: cap,
+          meterAtStart: (await budgetUsage(c.env.DB_CONTROL, now())).d1Writes,
+        };
+      }
       await c.env.BUCKET.put(
         `${jobPrefix(id)}request.json`,
         JSON.stringify({
@@ -419,6 +431,7 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
           ...rest,
           ...(derived ? { cursor: derived } : {}),
           ...(from ? { from } : {}),
+          ...recoverLimits,
         }),
       );
     } catch {

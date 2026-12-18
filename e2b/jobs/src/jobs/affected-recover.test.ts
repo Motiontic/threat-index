@@ -1,4 +1,5 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { RECOVER_STEADY_RESERVE, WATCHDOG_WRITE_LINE } from '@ti/core/budget';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
 import { jobPrefix, pendingPackageKey } from '@ti/core/r2-keys';
 import type { AdvisoryRecord } from '@ti/core/types';
@@ -6,8 +7,8 @@ import { affectedRows } from '@ti/linker/affected';
 import { describe, expect, it } from 'vitest';
 import { deterministicUlid } from '../lib/ulid.ts';
 import { type FakeApi, fakeApi, fakeCtx, job } from '../test-support.ts';
-import { backfill, run, STATE_KEY } from './affected-backfill.ts';
-import { RECOVER_STATE_KEY, type RecoverCounts, recover } from './affected-recover.ts';
+import { backfill, MALICIOUS_STATE_KEY, run, STATE_KEY } from './affected-backfill.ts';
+import { RECOVER_STATE_KEY, type RecoverCounts, recover, STUCK_RUNS } from './affected-recover.ts';
 
 const SRC = 'github-advisory-db';
 const blocked = (async () => {
@@ -37,7 +38,7 @@ const advisory = (n: number, over: Partial<AdvisoryRecord> = {}): AdvisoryRecord
 let part = 0;
 const putPart = (api: FakeApi, jobId: string, records: AdvisoryRecord[]) =>
   api.putObject(
-    `lake/records/${SRC}/2026/part-${deterministicUlid(NOW - 86_400_000 + part++, jobId)}.ndjson.gz`,
+    `lake/records/${SRC}/2026/part-${jobId}${part++ === 0 ? '' : `-p${part}`}.ndjson.gz`, // as first-load.ts names them
     gzipSync(
       `${records.map((r, n) => JSON.stringify({ source: SRC, job_id: jobId, n, record: JSON.stringify(r) })).join('\n')}\n`,
     ),
@@ -144,6 +145,24 @@ describe('affected-backfill only: recover', () => {
     expect(JSON.parse(text(api, RECOVER_STATE_KEY))).toMatchObject({ day: '2026-12-19', writesToday: 22 });
   });
 
+  it("downloads only the pending jobs' lake parts", async () => {
+    // protects=a nightly recovery does not download a source's whole lake (re-review nit); fails_when=another job's
+    // part is fetched; no_claim=parquet decoding
+    const api = seeded();
+    const fetched: string[] = [];
+    const getObject = api.getObject.bind(api);
+    api.getObject = async (key) => {
+      if (key.startsWith('lake/records/')) fetched.push(key);
+      return getObject(key);
+    };
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps(), limits(1_000_000), {
+      dryRun: true,
+    });
+    expect(fetched).toHaveLength(1);
+    expect(fetched[0]).toContain(`part-${DROP_A}`); // the one marker; not DROP_B (not asked) or CLEAN
+    expect(counts(api, RUN).sources[SRC]).toMatchObject({ missing: 1, stale: 1 });
+  });
+
   it('is idempotent: once D1 holds the rows, a rerun sends nothing and removes the markers', async () => {
     const api = seeded();
     await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps(), limits(1_000_000));
@@ -191,6 +210,42 @@ describe('affected-backfill only: recover', () => {
     ).rejects.toThrow('not a package source');
   });
 
+  it("the main and malicious passes count the recovery pass's writes against today's cap too", async () => {
+    // protects=one 600k cap for all three passes (re-review of #102); fails_when=a pass started by hand after the
+    // 02:30 recovery gets a full cap of its own; no_claim=the recovery pass's own reading (tested above)
+    const recovered = (writesToday: number) =>
+      JSON.stringify({ v: 1, countedBy: RUN, day: '2026-12-19', writesToday, sources: {} });
+    const api = seeded();
+    await api.putObject(RECOVER_STATE_KEY, recovered(990), 'application/json');
+    await api.putObject(
+      STATE_KEY,
+      JSON.stringify({ v: 1, countedBy: 'x', day: '2026-12-19', writesToday: 0, sources: {} }),
+      'application/json',
+    );
+    await backfill(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps(), limits(1_000), {});
+    // 10 units left: record 1 (6 units) goes, record 2 (6 more) does not.
+    expect(sentRows(api, RUN).map(brief)).toEqual([
+      'affected:upsert:GHSA-aaaa-bbbb-0001:pkg-1',
+      'package_advisories:upsert:GHSA-aaaa-bbbb-0001',
+    ]);
+
+    const mal = seeded();
+    void putPart(mal, DROP_A, [advisory(6, { malicious: true })]);
+    await mal.putObject(RECOVER_STATE_KEY, recovered(1_000), 'application/json');
+    const malRun = '01MA7000000000000000000000';
+    await backfill(job({ id: malRun, kind: 'affected-backfill' }), fakeCtx(mal).ctx, deps(), limits(1_000), {
+      only: 'malicious',
+    });
+    expect(sentRows(mal, malRun)).toEqual([]);
+    // With the recovery's day over, the same malicious record goes out.
+    await mal.putObject(RECOVER_STATE_KEY, recovered(0), 'application/json');
+    await mal.deleteObject(MALICIOUS_STATE_KEY);
+    await backfill(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(mal).ctx, deps(), limits(1_000), {
+      only: 'malicious',
+    });
+    expect(sentRows(mal, RUN).map(brief)).toContain('package_advisories:upsert:GHSA-aaaa-bbbb-0006');
+  });
+
   it('the main pass sends no deletes for the same records: why recovery is its own pass', async () => {
     const api = seeded();
     await api.putObject(
@@ -231,5 +286,101 @@ describe('affected-backfill only: recover', () => {
     await expect(run(job({ id: bad, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps())).rejects.toThrow(
       'jobs must map',
     );
+  });
+  it("run uses this environment's recovery cap from request.json, above the main pass's 600k", async () => {
+    // protects=the owner's per-environment recovery cap (about 1,000,000 a day); fails_when=the stamped cap is ignored
+    // or the 600k default is kept; no_claim=ti-api's stamping (apps/api internal-jobs.workers.test.ts)
+    const req = (id: string, extra: object) =>
+      api.putObject(
+        `${jobPrefix(id)}request.json`,
+        JSON.stringify({ kind: 'affected-backfill', only: 'recover', ...extra }),
+        'application/json',
+      );
+    const api = seeded();
+    // The main pass used 600k today: at the default cap nothing is left.
+    await api.putObject(
+      STATE_KEY,
+      JSON.stringify({ v: 1, countedBy: 'x', day: '2026-12-19', writesToday: 600_000, sources: {} }),
+      'application/json',
+    );
+    await req(RUN, {});
+    await run(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps());
+    expect(counts(api, RUN)).toMatchObject({
+      dailyWriteCap: 600_000,
+      meterAtStart: null,
+      watchdogRoom: null,
+    });
+    expect(sentRows(api, RUN)).toEqual([]);
+    const big = '01MA8000000000000000000000';
+    await req(big, { dailyWriteCap: 1_000_000, meterAtStart: 50_000 });
+    await run(job({ id: big, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps());
+    expect(counts(api, big)).toMatchObject({ dailyWriteCap: 1_000_000, meterAtStart: 50_000 });
+    expect(counts(api, big).sources[SRC]).toMatchObject({ sent: 2, units: 16 }); // records 1 and 2 (DROP_A, the one marker);
+    const bad = '01MA9000000000000000000000';
+    await req(bad, { dailyWriteCap: 5_000_000 });
+    await expect(run(job({ id: bad, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps())).rejects.toThrow(
+      'dailyWriteCap is out of range',
+    );
+    await req(bad, { meterAtStart: -1 });
+    await expect(run(job({ id: bad, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps())).rejects.toThrow(
+      'meterAtStart',
+    );
+  });
+
+  it('stops short of the watchdog line, whatever the cap', async () => {
+    // protects=recovery cannot carry the day past the watchdog's 80% line (owner, 1 M a day); fails_when=it sends up
+    // to its cap with the meter already near the line; no_claim=steady writes later in the day (never stopped)
+    const api = seeded();
+    const { ctx, logs } = fakeCtx(api);
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), ctx, deps(), limits(1_000_000), {
+      meterAtStart: WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE - 10,
+    });
+    expect(counts(api, RUN)).toMatchObject({ watchdogRoom: 10 });
+    // 10 units of room: record 1 (6 units) goes, record 2 does not.
+    expect(sentRows(api, RUN).map(brief)).toEqual([
+      'affected:upsert:GHSA-aaaa-bbbb-0001:pkg-1',
+      'package_advisories:upsert:GHSA-aaaa-bbbb-0001',
+    ]);
+    expect(logs.some((l) => l.msg === 'watchdog line')).toBe(true);
+    // Meter already past the line: nothing at all, and the markers stay.
+    const over = seeded();
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(over).ctx, deps(), limits(1_000_000), {
+      meterAtStart: WATCHDOG_WRITE_LINE,
+    });
+    expect(sentRows(over, RUN)).toEqual([]);
+    expect(over.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
+  });
+
+  it('logs `recovery not converging` once a source has had work for STUCK_RUNS write runs in a row', async () => {
+    // protects=a record that never becomes current is noticed (re-review nit); fails_when=no log, or the count
+    // survives a run that finishes the source; no_claim=why the record does not load
+    const api = seeded();
+    const entry = {
+      after: null,
+      done: false,
+      completedAt: null,
+      records: STUCK_RUNS - 2,
+      rows: 0,
+      writes: 0,
+    };
+    await api.putObject(
+      RECOVER_STATE_KEY,
+      JSON.stringify({ v: 1, countedBy: RUN, day: '2026-12-18', writesToday: 0, sources: { [SRC]: entry } }),
+      'application/json',
+    );
+    const first = fakeCtx(api);
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), first.ctx, deps(), limits(10));
+    expect(first.logs.some((l) => l.msg === 'recovery not converging')).toBe(false);
+    const second = fakeCtx(api);
+    await recover(
+      job({ id: '01MAA000000000000000000000', kind: 'affected-backfill' }),
+      second.ctx,
+      deps(),
+      limits(10),
+    );
+    expect(second.logs.find((l) => l.msg === 'recovery not converging')?.extra).toMatchObject({
+      source: SRC,
+      runs: STUCK_RUNS,
+    });
   });
 });

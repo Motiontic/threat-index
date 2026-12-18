@@ -86,3 +86,27 @@ it("ti-loader's FIRST_LOAD_DAILY_CAP: never set for production, optional for sta
     FIRST_LOAD_DAILY_CAP: '3000000',
   });
 });
+
+it("ti-api's AFFECTED_RECOVER_DAILY_CAP: optional in each environment, from that environment's own variable", async () => {
+  // protects=the recovery pass's per-environment cap (owner: about 1,000,000 a day); fails_when=staging's value
+  // reaches production or the reverse, or an unset value is stored as an empty var
+  const { readFileSync } = await import('node:fs');
+  const ts = (await import('typescript')).default;
+  const file = new URL('../apps/api/wrangler.jsonc', import.meta.url);
+  const text = readFileSync(file, 'utf8');
+  const parsed = ts.parseConfigFileTextToJson('wrangler.jsonc', text);
+  // Every required placeholder gets a dummy value; optional ones stay unset.
+  const base = Object.fromEntries([...text.matchAll(/\$\{([A-Z0-9_]+)\}/g)].map(([, name]) => [name, 'x']));
+  const prod = (env: Record<string, string>) =>
+    fillConfig(parsed.config, 'production', { ...base, ...env }, quiet);
+  const staging = (env: Record<string, string>) =>
+    fillConfig(parsed.config, 'staging', { ...base, ...env }, quiet).env.staging.vars;
+  expect(
+    prod({ TI_AFFECTED_RECOVER_DAILY_CAP_STAGING: '1000000' }).vars?.AFFECTED_RECOVER_DAILY_CAP,
+  ).toBeUndefined();
+  expect(prod({ TI_AFFECTED_RECOVER_DAILY_CAP: '900000' }).vars?.AFFECTED_RECOVER_DAILY_CAP).toBe('900000');
+  expect(staging({ TI_AFFECTED_RECOVER_DAILY_CAP: '900000' })?.AFFECTED_RECOVER_DAILY_CAP).toBeUndefined();
+  expect(staging({ TI_AFFECTED_RECOVER_DAILY_CAP_STAGING: '1000000' })?.AFFECTED_RECOVER_DAILY_CAP).toBe(
+    '1000000',
+  );
+});

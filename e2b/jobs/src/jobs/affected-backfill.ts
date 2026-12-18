@@ -34,6 +34,7 @@
  * source's `after` back to the run's logged `from`. Every write is idempotent.
  */
 import { gunzipSync } from 'node:zlib';
+import { MAX_RECOVER_DAILY_CAP, MIN_RECOVER_DAILY_CAP, RECOVER_DAILY_CAP } from '@ti/core/budget';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
@@ -65,6 +66,8 @@ export const MAX_SOURCE_BYTES = 8 * 1024 ** 3;
 export const MAX_COPIES = 2_000_000;
 export const STATE_KEY = 'lake/state/affected-backfill/state.json';
 export const MALICIOUS_STATE_KEY = 'lake/state/affected-backfill/malicious.json';
+/** The recovery pass's state (./affected-recover.ts): only its day and `writesToday` matter, for the shared cap. */
+export const RECOVER_STATE_KEY = 'lake/state/affected-backfill/recover.json';
 
 export interface BackfillOptions {
   /** `recover` runs the recovery pass instead (./affected-recover.ts). */
@@ -75,6 +78,10 @@ export interface BackfillOptions {
   jobs?: Readonly<Record<string, readonly string[]>>;
   /** `recover` only: count, write only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv`. */
   dryRun?: boolean;
+  /** `recover` only, set by ti-api (never the caller): this environment's recovery cap (`AFFECTED_RECOVER_DAILY_CAP`). */
+  dailyWriteCap?: number;
+  /** `recover` only, set by ti-api: today's D1 write meter when the job started. */
+  meterAtStart?: number;
 }
 const JOB_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}(-[0-9]{1,5})?$/;
 
@@ -236,6 +243,13 @@ export async function loadHistory(
   const rawFiles: { key: string; size: number }[] = [];
   let bytes = 0;
   for await (const o of ctx.api.list(`lake/records/${source.id}/`)) {
+    // Load jobs name their parts `part-<job id>[-p<n>]` (first-load.ts). With `origins`, another job's part is not
+    // downloaded at all; rows are still filtered by `job_id` below.
+    const named =
+      /\/part-([0-9A-HJKMNP-TV-Z]{26}(?:-[0-9]{1,5})?)(?:-p[0-9]+)?\.(?:parquet|ndjson\.gz)$/.exec(
+        o.key,
+      )?.[1];
+    if (origins && named && !origins.has(named)) continue;
     lakeFiles.push(o);
     bytes += o.size;
   }
@@ -368,10 +382,14 @@ export async function backfill(
     state.writesToday = 0;
   }
   const dry = state.countedBy === null;
-  // One daily cap for both passes: each reads the other's state (never writes it).
-  const otherBytes = await ctx.api.getObject(malicious ? STATE_KEY : MALICIOUS_STATE_KEY);
-  const other = otherBytes ? parseState(otherBytes) : null;
-  const otherToday = other && other.day === today ? other.writesToday : 0;
+  // One daily cap for all three passes: each reads the others' state (never writes it). The recovery pass runs from
+  // the 02:30 cron, so a pass started by hand later that day gets only what it left.
+  let otherToday = 0;
+  for (const key of [malicious ? STATE_KEY : MALICIOUS_STATE_KEY, RECOVER_STATE_KEY]) {
+    const bytes = await ctx.api.getObject(key);
+    const other = bytes ? parseState(bytes) : null;
+    if (other && other.day === today) otherToday += other.writesToday;
+  }
   if (opts.sources) {
     const known = new Set(packageSources().map((s) => s.id));
     for (const id of opts.sources)
@@ -575,6 +593,23 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
       if (typeof req.dryRun !== 'boolean') throw new Error('affected-backfill: dryRun must be true or false');
       out.dryRun = req.dryRun;
     }
+    if (req.dailyWriteCap !== undefined) {
+      const cap = req.dailyWriteCap;
+      if (
+        typeof cap !== 'number' ||
+        !Number.isSafeInteger(cap) ||
+        cap < MIN_RECOVER_DAILY_CAP ||
+        cap > MAX_RECOVER_DAILY_CAP
+      )
+        throw new Error('affected-backfill: dailyWriteCap is out of range');
+      out.dailyWriteCap = cap;
+    }
+    if (req.meterAtStart !== undefined) {
+      const m = req.meterAtStart;
+      if (typeof m !== 'number' || !Number.isSafeInteger(m) || m < 0)
+        throw new Error('affected-backfill: meterAtStart must be a whole number');
+      out.meterAtStart = m;
+    }
     return out;
   }
   if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious" or "recover"');
@@ -591,7 +626,10 @@ export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Pro
   const opts = await readOptions(job, ctx);
   if (opts.only === 'recover') {
     const { recover } = await import('./affected-recover.ts');
-    return recover(job, ctx, jobDeps, DEFAULT_LIMITS, {
+    // Requests from before ti-api stamped these keep the old behaviour: the shared 600k cap, no meter check.
+    const limits = { ...DEFAULT_LIMITS, dailyWriteCap: opts.dailyWriteCap ?? RECOVER_DAILY_CAP };
+    return recover(job, ctx, jobDeps, limits, {
+      ...(opts.meterAtStart !== undefined ? { meterAtStart: opts.meterAtStart } : {}),
       ...(opts.jobs ? { jobs: opts.jobs } : {}),
       ...(opts.sources ? { sources: opts.sources } : {}),
       ...(opts.dryRun !== undefined ? { dryRun: opts.dryRun } : {}),

@@ -69,7 +69,22 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
 - **Idempotent.** Every run recomputes from D1. A record once loaded is `current`, so a rerun sends nothing twice.
   A source's markers are removed only by a run that finds nothing missing or stale for it. A run that stopped at
   the cap, or whose chunks failed to load, is therefore picked up by the next run.
-- **Cap.** It shares the 600,000-unit daily cap with the main and malicious passes (each reads the others' state).
+- **Cap.** Per environment: ti-api's `AFFECTED_RECOVER_DAILY_CAP` var, which it stamps into each recover request
+  (a caller cannot set it). Unset is 600,000; a bad value, or one above the watchdog line (1,280,000), falls back to
+  600,000 and logs `recover_cap_invalid`. The owner's decision is about 1,000,000 a day
+  (`TI_AFFECTED_RECOVER_DAILY_CAP[_STAGING]=1000000`, docs/deploy.md).
+- **One budget for all three passes.** The main, malicious and recovery passes each read the other two's state and
+  count their writes today against their own cap. Before the re-review the main and malicious passes did not read
+  `recover.json`, so a pass started by hand after the 02:30 recovery got a full 600k of its own (about 1.2 M a day).
+- **Watchdog line.** ti-api also stamps today's D1 meter as the job starts. The pass sends at most
+  `1,280,000 - 200,000 - meter`, leaving 200,000 for the rest of the day's steady writes, which are never stopped.
+  On a quiet day (meter about 50,000 at 02:30) that is 1,030,000, so a 1,000,000 cap runs in full; on a day the
+  fills already used the meter, the pass sends less, or nothing. `counts.json` shows `meterAtStart` and
+  `watchdogRoom`.
+- **Stuck sources.** A source that still has work after 30 write runs in a row logs `recovery not converging` each
+  night (Ubuntu needs about 14 at 1,000,000). The count resets when a run finds the source done.
+- **Lake reads.** It downloads only the pending jobs' lake parts (load jobs name them `part-<job id>[-p<n>]`), not
+  the source's whole lake.
 - **Dry run.** Writes only `jobs/<id>/counts.json` (per source and job: records, missing, stale, current, units) and
   `jobs/<id>/recover-ids.tsv` (`<id>\t<job>\tmissing|stale`, the shape of the measured lists).
 - **Reads.** The API's read-only `rows` route now serves `package_advisories` and `affected`, to `affected-backfill`
@@ -79,7 +94,8 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
 
 ## Testing
 
-- `pnpm build` (Biome including this file, `tsc`, unit tests): green, 2,320 passed, 5 skipped.
+- `pnpm build` (Biome including this file, `tsc`, unit tests): green, 2,365 passed, 5 skipped. Rebased on main
+  (3f8ef43, after #103).
 - **Dry run on the real snapshot.** `recover()` ran locally with a fake API holding the 18 Dec staging data: the lake
   rows of the listed jobs and `package_advisories` (with D1's malicious flag). Its output equals the measurement,
   and its id lists equal the measured lists line for line:
@@ -92,7 +108,7 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
 
   Without the malicious flag in the snapshot, GHSA showed 431 more "stale" records. All 431 are rows staging holds
   with `malicious = 1` (checked read-only), so the flag check is right and the snapshot needed the column.
-- `e2b/jobs/src/jobs/affected-recover.test.ts` (7 tests):
+- `e2b/jobs/src/jobs/affected-recover.test.ts` (12 tests):
   - the dry run counts per job, lists the ids, and writes no marker, state or rows;
   - a write run sends a missing record whole; a stale record with a delete for the range it lost; a withdrawn record
     as deletes for every stored range; nothing for a current record or for a job not asked for;
@@ -101,10 +117,21 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
   - a marker for a source without `affected` rows is removed (its `fix_refs` are the fix-commit backfills'); a
     requested one is refused;
   - the main pass on the same data sends no delete and re-sends current records: the old recovery path;
-  - `run` reads `only: 'recover'`, `jobs` and `dryRun` from `request.json` and fails closed on a bad job id.
+  - `run` reads `only: 'recover'`, `jobs` and `dryRun` from `request.json` and fails closed on a bad job id;
+  - `run` uses the stamped `dailyWriteCap` (1,000,000 sends where 600,000 is spent) and refuses one out of range or a
+    bad `meterAtStart`;
+  - with the meter 10 units under the line less the reserve, only the first record goes; past the line, nothing;
+  - the main and malicious passes count `recover.json`'s writes today (the re-review blocker; fails on 10af142);
+  - only the pending job's lake part is downloaded;
+  - `recovery not converging` is logged on the 30th write run in a row.
+- `packages/core/src/budget.test.ts`: `parseRecoverCap` takes 10,000 to 1,280,000 and fails closed to 600,000.
+- `test/wrangler-config.test.ts`: ti-api's `AFFECTED_RECOVER_DAILY_CAP` comes from each environment's own variable
+  and is dropped when unset.
 - Workers tests, run in Witness only:
   - `apps/api/test/internal-jobs.workers.test.ts`: a job with `package-drop.json` gets the marker, with the source
-    and job id from its row; a job without one gets none.
+    and job id from its row; a job without one gets none. A recover request stores the environment's cap and
+    today's meter, never the caller's values; a bad var gives 600,000 and logs without the value; a malicious
+    request gets neither.
   - `apps/api/test/internal-jobs-data.workers.test.ts`: `package_advisories` and `affected` page for
     `affected-backfill` only (403 for other kinds), one source at a time, one record with `source_id`; a missing or
     bad `source` is 400.
@@ -134,16 +161,21 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
 - **Archive updates still leave package rows out.** They have no line to stop at. They are now marked and
   recovered the next night. Follow-up: the sandbox reads stored `package_advisories`, so unchanged records send
   nothing.
-- **Recovery takes weeks for Ubuntu at today's cap.** About 14 M units at 600,000 a day is about 24 days, sharing the
-  cap with the main and malicious passes. Most of it is 200-range kernel records. Raising `DAILY_WRITE_CAP` for the
-  recovery is the owner's call: the D1 limit is 1.6 M a day.
+- **Recovery takes about two weeks for Ubuntu at 1,000,000 a day** (14 M units; 24 days at the 600,000 default).
+  Most of it is 200-range kernel records. The watchdog-line stop only looks at the meter at 02:30: steady writes
+  later that day are never stopped, so a day with an unusually heavy afternoon (more than the 200,000 reserve) can
+  still pass the line. The pass looks at today's meter only, not at earlier days.
 - **The cron runs it every night while markers exist.** A source whose records never become `current` (for
   example, if the loader refused a row) keeps its markers. The job then re-sends those records nightly, inside the
-  cap, and `counts.json` shows them.
+  cap, `counts.json` shows them, and from the 30th run it logs `recovery not converging`. There is no give-up.
+- **Not fixed from the re-review (nits).** A `missing` record does not read stored `affected` rows, so ranges
+  orphaned with no `package_advisories` row would not be deleted (both tables were dropped together, so unlikely).
+  Stale records with any delete are written in full by #101's filter; the cap's count already assumes that.
 - **New read access.** `affected-backfill` can read `package_advisories` and `affected`, one source at a time. These
   are public advisory data, and the route only reads.
 - **Sensitive paths** (`gloop risk`): `apps/api/src/routes/internal-jobs.ts` (job API: new readable tables, the
-  complete route writes a marker), `apps/collector/src/daily-jobs.ts` (a new nightly job start). Human review asked.
+  complete route writes a marker, the start route stamps the recovery cap and reads the meter),
+  `apps/api/wrangler.jsonc` (a new optional var), `apps/collector/src/daily-jobs.ts` (a new nightly job start). Human review asked.
 
 ## Recovery, after #101 and this PR are deployed
 

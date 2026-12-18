@@ -14,6 +14,38 @@ export const FIRST_LOAD_DAILY_CAP = 1_000_000;
 export const MIN_FIRST_LOAD_DAILY_CAP = 10_000;
 export const MAX_FIRST_LOAD_DAILY_CAP = 50_000_000;
 export const EMAIL_DAILY_CAP = 95; // Resend free plan: 100 a day
+/** The watchdog flags a day whose meter passes 80% of D1_DAILY_WRITE_LIMIT (apps/collector/src/watchdog.ts). */
+export const WATCHDOG_WRITE_LINE = 0.8 * D1_DAILY_WRITE_LIMIT;
+
+/**
+ * The `affected-backfill` recovery pass's daily cap (ti-api's `AFFECTED_RECOVER_DAILY_CAP` var, stamped into each
+ * recover request). Unset means 600,000, the cap the main and malicious passes keep. The maximum is the watchdog
+ * line: a value above it could only set the watchdog off. The pass still stops short of the line, whatever the cap
+ * (e2b/jobs/src/jobs/affected-recover.ts).
+ */
+export const RECOVER_DAILY_CAP = 600_000;
+export const MIN_RECOVER_DAILY_CAP = 10_000;
+export const MAX_RECOVER_DAILY_CAP = WATCHDOG_WRITE_LINE;
+/**
+ * What the recovery pass leaves under the watchdog line for the rest of the day's steady writes (update cycles,
+ * fills), after the meter it saw at start: it sends at most `WATCHDOG_WRITE_LINE - meter - this`.
+ */
+export const RECOVER_STEADY_RESERVE = 200_000;
+
+/**
+ * The recovery cap from an environment value, the same rules as parseFirstLoadCap: unset or empty means the
+ * default; anything but a plain whole number from MIN_RECOVER_DAILY_CAP to MAX_RECOVER_DAILY_CAP fails closed to
+ * the default, flagged `invalid`.
+ */
+export function parseRecoverCap(raw: unknown): { cap: number; invalid: boolean } {
+  if (raw === undefined || raw === null || raw === '') return { cap: RECOVER_DAILY_CAP, invalid: false };
+  if (typeof raw !== 'string' || !/^[1-9][0-9]{0,8}$/.test(raw))
+    return { cap: RECOVER_DAILY_CAP, invalid: true };
+  const n = Number(raw);
+  if (n < MIN_RECOVER_DAILY_CAP || n > MAX_RECOVER_DAILY_CAP)
+    return { cap: RECOVER_DAILY_CAP, invalid: true };
+  return { cap: n, invalid: false };
+}
 
 export type WritePriority = 'steady' | 'first-load';
 

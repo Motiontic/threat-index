@@ -35,12 +35,16 @@ did (205 k–5.9 M units each). Staging now has 53,829 Ubuntu records with stale
      record never spans two chunks;
    - it keeps no cursor, so a rerun recomputes from D1 and sends nothing twice. Markers go only when a run finds
      nothing missing or stale for the source;
-   - it shares the 600,000-unit daily cap with the other passes;
+   - its cap is the environment's `AFFECTED_RECOVER_DAILY_CAP` (ti-api var, stamped into the request; unset is
+     600,000; at most 1,280,000, the watchdog line). Owner decision: about 1,000,000 a day;
+   - all three passes (main, malicious, recover) count each other's writes today against their own cap;
+   - it sends at most `1,280,000 - 200,000 - meter at start`, so it cannot carry the day past the watchdog line;
+   - a source with work for 30 write runs in a row logs `recovery not converging`;
    - `dryRun` writes only `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`id, job, missing|stale`).
 8. **Picked up.** The collector's 02:30 cron starts the recovery pass (`requestId` per day) whenever a marker exists.
 
 ## Out of scope (follow-ups)
 
 - Archive updates reading stored rows in the sandbox, so unchanged records send nothing and are not marked.
-- Running the recovery: it needs #101 and this PR deployed, and an owner's call on the daily cap (Ubuntu's 53,829
-  records come to about 14 M units, about 24 days at 600,000 a day).
+- Running the recovery: it needs #101 and this PR deployed, and `TI_AFFECTED_RECOVER_DAILY_CAP[_STAGING]` set
+  (Ubuntu's 53,829 records come to about 14 M units: about 14 days at 1,000,000 a day, 24 at 600,000).
