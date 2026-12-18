@@ -190,10 +190,104 @@ Queries as in #92 §6.
 | `reachable` checked | 0 | **454** (338 reachable, 110 not, 6 open) |
 | Silver rows passing both guards | 0 | **338** |
 
+## 7. Deploy of #93 (`8603099`) and the next two cycles (2026-12-18)
+
+#93 (CWE zip, GitHub file reads through the contents API, health rule, manual first-load cursor) merged as
+`8603099175629a3e11e057c47d30a9c6f3c63917`. It was deployed only after §1–6 were measured.
+
+- **Witness:** MTI-0 attempt 6, from 21:52. Its log shows `ti-ci: commit 8603099…`, `runner from main 8603099…`,
+  `gate files: same as main` and `all 6 steps passed` (21:55:43).
+- **Deploy:** a new clean detached worktree at `8603099`, with the same checks as §1. `pnpm deploy:staging`
+  exited 0 at 21:58. There were no migrations, health was OK, and the site served HTML.
+- **Worker versions:**
+  - loader `28e6b0ff-fcf3-403a-bd50-3ac1dba0c716`
+  - notify `c2c20915-3deb-48f2-828a-8e7328b59212`
+  - api `2ed60723-2b8f-476b-b4c1-57200e8f4399`
+  - collector `39e6a64e-2f21-4dc4-a7d7-0a38c66e6c86`
+  - mcp `5ffd623e-0264-4c87-9f17-05395e2ba8df`
+  - web `f259fa34-e22f-46a7-b79e-2a1a2188c552`
+- **E2B template:** rebuilt (build `063128dc-47eb-4dfd-83d1-d6ab4ec7db66`), since #93 changed the job download code.
+
+### Jobs started by hand on 18 Dec
+
+- **`fix-commits-backfill-cve`, fill day 2:** `01MA37D8X0DM0SJR08DWT9HKXW`, 00:04 → 00:08, `complete`.
+  - `counts.json`: `writes` 299,995 (the daily cap), `done: false`.
+  - `remainingEstimate` is `{units: null, days: null}`, so the job gave no day estimate.
+- **CWE first load:** `01MA3802S9N62TJY9HGJJCWF5A`, with
+  `start-job --kind first-load --source cwe --url https://cwe.mitre.org/data/xml/cwec_latest.xml.zip`.
+  - The first try at 00:04 got 429 `too_many_jobs`: ti-api's concurrent-job limit, while the cycle's jobs ran.
+  - The retry at 00:14 completed at 00:14:39.
+  - `SELECT framework, COUNT(*) FROM techniques` on `ti_world_staging` now reads **cwe 957**, which equals #87's
+    count of non-deprecated v5.1 weaknesses.
+
+### The 00:00 cycle (first after #93)
+
+The raw.githubusercontent.com stop expired at 00:00, and since #93 no Worker request goes to that host.
+
+| Source | 21:00 cycle (before #93) | 00:00 cycle | 03:00 cycle |
+| --- | --- | --- | --- |
+| CVE List | failed (raw refused) | `heavy`: big-file complete 00:26, cursor `5e54f8e` | `heavy`, but **the big-file job failed: "download refused: status 429"** |
+| GitHub Advisory DB | failed (raw refused) | `heavy`: big-file complete 00:11 | `heavy`: big-file complete 03:09 |
+| CISA Vulnrichment | failed (raw refused) | **ok** (764 found, 188 written), cursor `6c2d81f` | ok (302 found) |
+| PoC-in-GitHub | failed (raw refused) | **ok** (5,389 found, 208 written), cursor `ab9e640` | ok (797 found, 21 written) |
+| Metasploit | failed (raw refused) | `heavy`: **one first-load job**, complete 00:05; ETag now `"b0fcc226…"` (the blob SHA) | **`unchanged`**, same ETag |
+| OpenSSF malicious | failed (raw refused) | **failed at 00:29**: "github-budget: GitHub request to api.github.com refused (hourly cap reached…)", after 1,119 found and 2,155 written | running, cursor moving (`done` 80, `tip` true) |
+| CWE | failing (zip not unpacked) | loaded by the manual first load (957) | live |
+
+- **Metasploit's extra heavy job ran exactly once,** as #93's PROOF said it would.
+- **OpenSSF hit the guard's hourly cap,** not a stop: `github_budget` hour 00 reads **4,000 requests** (the cap).
+  Reading OpenSSF's backlog of changed files one contents call each used the whole hour. That hour's reachability
+  tick (00:20) got no requests. It resumed at 03:00 and its cursor is moving.
+- **CVE List failed again at 03:00** in its E2B `big-file` job ("download refused: status 429"). E2B downloads still
+  go to raw (#93 PROOF, "Contents API limits"), and this 429 came from there. It is not a guard stop (E2B does not
+  go through the guard), and the 00:00 job had loaded fine.
+- **GitHub host stops:** none new. `github_host_stop` still holds only the expired raw stop of 17 Dec 18:00.
+- **GitHub requests per hour:** 4,000 (hour 00), 150 (01), 150 (02), 1,511 (03, until 03:25).
+  `rate_remaining` stayed at 2,327 or more.
+
+### Source health
+
+`GET /v1/sources` and the homepage:
+
+| | 21:00 cycle (before #93) | 00:00 cycle | 03:00 cycle |
+| --- | --- | --- | --- |
+| live | 28 | **35** | 34 |
+| failing | 9 | **3** (OpenSSF, Trickest, VCDB) | 3 (**CVE List**, Trickest, VCDB) |
+| behind | 1 (EPSS) | 0 | 1 (OpenSSF, catching up) |
+| EPSS | behind | **live** | live |
+| CISA Vulnrichment | failing | **live** | live |
+| Homepage | "28 live … 17 more coming" | "35 live … 17 more coming" | "34 live … 17 more coming" |
+
+### D1 meter on 18 Dec
+
+The meter read **918,739 at 00:49** and **979,108 at 03:25**. The largest part is fill day 2 (~300,000 estimated),
+plus the GitHub sources catching up after a day of refusals. That is close to `FIRST_LOAD_DAILY_CAP` (1,000,000),
+so later `first-load` jobs on 18 Dec (Nuclei runs one each cycle) will be deferred to 19 Dec. Steady writes are
+not blocked.
+
+### Fix commits after fill day 2 and the 03:20 tick
+
+| Measure | 21:50 (§6) | 18 Dec 03:25 |
+| --- | --- | --- |
+| AC 17 | 23,823 | **33,080** |
+| CVEs since 2024 with a gold or silver row | 16,144 | **25,469** |
+| Gold (`cna_git`) | 59,996 | **112,264** (= the dry run's total) |
+| Silver `patch_ref` | 0 | **4,974** (plus 663 ungraded `patch_ref` PRs) |
+| Silver advisory | 8,224 | 8,224 |
+| Advisory silver `reachable` = 1 / 0 | 338 / 110 | **899 / 295** |
+| Silver rows passing both guards | 338 | **897** |
+| `fix_reach_spend` | 450 GitHub, 25 other | **1,200** GitHub, 25 other |
+
+The AC 17 and gold/silver CVE counts were read at 00:50; no CVE fill ran between then and 03:25.
+
 ## Open items
 
-1. `fix-commits-backfill-cve` fill days 2–4 (`cve-list` records 59,996 → 112,264, then NVD `patch_ref`) start
-   after 2026-12-18 00:00, one a day, until `counts.json` says `done: true`.
+1. `fix-commits-backfill-cve`: day 2 ran (§7). Start days 3 and 4 after 00:00 on 19 and 20 Dec, one a day, until
+   `counts.json` says `done: true` (its `remainingEstimate` is null, so the number of days left is not known).
 2. The GitHub token is shared with something that spent about 3,400 requests in three hours (§5).
 3. Reachability will likely spend its 8,000-request total before every silver row is checked (§3).
-4. The raw.githubusercontent.com failures and the health-rule gaps are fixed in #93, which is not part of this deploy.
+4. #93 is on staging (§7). The open problems are below.
+   - CVE List's E2B `big-file` download still goes to raw and got a 429 at 03:00.
+   - OpenSSF's backlog used the whole 4,000-an-hour cap in hour 00, which also starved that hour's reachability
+     tick.
+5. The 18 Dec D1 meter is near the first-load cap after fill day 2, so first-load jobs wait until 19 Dec.
