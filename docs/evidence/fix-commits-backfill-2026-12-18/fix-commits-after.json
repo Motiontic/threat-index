@@ -1,0 +1,153 @@
+[
+  {
+    "results": [
+      {
+        "origin": "advisory",
+        "grade": "none",
+        "n": 38263
+      },
+      {
+        "origin": "advisory",
+        "grade": "silver",
+        "n": 8224
+      },
+      {
+        "origin": "cna_git",
+        "grade": "gold",
+        "n": 113643
+      },
+      {
+        "origin": "cna_git",
+        "grade": "silver",
+        "n": 6
+      },
+      {
+        "origin": "patch_ref",
+        "grade": "none",
+        "n": 2601
+      },
+      {
+        "origin": "patch_ref",
+        "grade": "silver",
+        "n": 13405
+      }
+    ],
+    "success": true,
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "APAC",
+      "served_by_colo": "SIN",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 237.1698
+      },
+      "duration": 237.1698,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 829640704,
+      "rows_read": 352284,
+      "rows_written": 0,
+      "total_attempts": 1
+    }
+  },
+  {
+    "results": [
+      {
+        "source": "cve-list",
+        "grade": "gold",
+        "n": 113643
+      },
+      {
+        "source": "cve-list",
+        "grade": "none",
+        "n": 111
+      },
+      {
+        "source": "cve-list",
+        "grade": "silver",
+        "n": 467
+      },
+      {
+        "source": "github-advisory-db",
+        "grade": "none",
+        "n": 30140
+      },
+      {
+        "source": "github-advisory-db",
+        "grade": "silver",
+        "n": 7647
+      },
+      {
+        "source": "nvd",
+        "grade": "gold",
+        "n": 60993
+      },
+      {
+        "source": "nvd",
+        "grade": "none",
+        "n": 12603
+      },
+      {
+        "source": "nvd",
+        "grade": "silver",
+        "n": 16714
+      },
+      {
+        "source": "osv",
+        "grade": "none",
+        "n": 11180
+      },
+      {
+        "source": "osv",
+        "grade": "silver",
+        "n": 8195
+      }
+    ],
+    "success": true,
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "APAC",
+      "served_by_colo": "SIN",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 771.8956
+      },
+      "duration": 771.8956,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 829640704,
+      "rows_read": 702602,
+      "rows_written": 0,
+      "total_attempts": 1
+    }
+  },
+  {
+    "results": [
+      {
+        "origin": "cna_git",
+        "grade": "silver",
+        "n": 6
+      }
+    ],
+    "success": true,
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "APAC",
+      "served_by_colo": "SIN",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 83.1848
+      },
+      "duration": 83.1848,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 829640704,
+      "rows_read": 176148,
+      "rows_written": 0,
+      "total_attempts": 1
+    }
+  }
+]
