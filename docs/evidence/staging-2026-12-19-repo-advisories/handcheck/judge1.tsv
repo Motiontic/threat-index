@@ -1,0 +1,100 @@
+r0	Y	3.x backport whose director.py change rejects dot-segment path parameters, the OpenAPI traversal the advisory describes.
+r1	N	A 2024 merge adding GitHub Actions workflows; nothing to do with the web_crawl DNS-rebinding SSRF.
+r2	N	Changes how validatePath walks missing parent directories for create_directory; not the case-variant symlink check in resolveUnicodeEquivalentPath.
+r3	Y	Makes the external skill lookup resolve registered skill names first, closing the provider-fallback read of authority-gated skills.
+r4	Y	One of the several SSRF PRs: adds SSRF validation to the RSS Reader and SearXNG components named in the advisory.
+r5	Y	Taint propagation that closes the laundering route re-opening the GHSA-gjgq handle-only tool bypass; real fixing work in a multi-commit fix.
+r6	Y	Makes a bare publicAccess name match only the one app's entry it names, the cross-app exposure described.
+r7	Y	Refuses collaborative document rooms for anything but notes, so a chat id can no longer be joined to cancel a reply.
+r8	N	The initial import of the PHP SDK, not a bound on the SSE buffer.
+r9	Y	Fork merge that routes Docker gateway turns through the conversation containers instead of resuming them in the outer server.
+r10	Y	The #129 fix the advisory names: redacts each resolved secret from a tool handler's error message and code.
+r11	N	The 2025 commit that added MCP support (it introduced the stdio command path), not the argument restriction fix.
+r12	Y	Folds the custom filter's is_safe flag into the input-was-safe rule, the XSS fix described.
+r13	Y	1.19.x backport that re-checks Azure AI Search number comparisons with number semantics and fixes isIn splitting, as described.
+r14	Y	The linked #1806 change removing the global remote-URL uniqueness check that caused the lockout.
+r15	Y	Binds short tokens to the WebSocket login session and revokes them on logout, the token misuse described.
+r16	Y	Changes WEBHOOK_AUTH_ENABLE to default True, removing the unauthenticated webhook execution.
+r17	Y	One of the 2026.4.15 hardening commits: rejects remote-host file:// URLs in the webchat media embedding path.
+r18	N	A 2023 PDF loader dependency change, unrelated to the Enterprise cross-tenant authorization gaps.
+r19	N	Signs an attachment disposition for non-public buckets on S3; does not touch the SVG sanitizer's unescaped re-serialization.
+r20	Y	The main-branch #7483 change that re-checks Azure AI Search number filters with number semantics and fixes isIn splitting.
+r21	Y	Moves the container runtime to Bun 1.4.4, whose CA list drops the compromised eMudhra intermediates, the last trusting component.
+r22	Y	Squash commit (#1665) whose parts make a this.credentials connect link single-use, cap it at five values and name its account, the fix described.
+r23	Y	The linked #1882 fix confining project paths and the Git root to the configured workspace.
+r24	Y	Requires per-request proxy and proxy_list to point at public addresses, closing the BYOP SSRF.
+r25	Y	Makes search() in Weaviate, Vespa and Couchbase throw when a filter is given instead of silently ignoring it, the fix described.
+r26	Y	Makes markdown embed rendering opt-in and off for user content and channels, the missing trust gate for tool-call embeds.
+r27	Y	The #14685 PR named in the advisory: restricts which binary-data MIME types can be viewed, blocking text/html.
+r28	Y	Guards arrays passed to built-in methods of host data behind the membrane, the leak described.
+r29	Y	The linked #841 fix escaping the OAuth error description instead of interpolating it into a script tag.
+r30	Y	Derives the short-key Fernet key with SHA-256 instead of seeding random, the weak-PRNG fix named by GHSA id.
+r31	Y	Sync commit whose sandbox part removes the broad /tmp write grants for helper executors, the isolation fix described.
+r32	Y	3.x backport adding a shared, rate-limited JWKS refresh so unknown kids no longer each trigger a fetch.
+r33	Y	Resolves and contains kb_names under the user directory in the bulk delete path, the traversal described.
+r34	Y	Removes users whose grant is revoked from the channel and note live rooms, the commit the advisory links.
+r35	Y	The fix commit the advisory names: guards existing-session navigation and interaction routes with the SSRF policy.
+r36	Y	The single-VM half of the fix: guards arrays passed to host built-ins in the single VM, which the advisory says was also affected.
+r37	N	A 2024 README badge merge (PR #1), unrelated to the wildcard CORS configuration.
+r38	Y	The fix commit the advisory names: extends exec completion detection to local background exec formats.
+r39	N	A 2021 dependabot ws bump (PR #3), unrelated to the node secret in URL query parameters.
+r40	N	Adds autostash reapplication when git_commit concludes a merge (the child-process path the advisory exploits); it does not stop include-file filters from running.
+r41	Y	Squash commit (#1665) whose parts restrict a provider's credential in this.fetch to the origins it lists, the fix described.
+r42	Y	The fix commit the advisory names: re-checks interaction-driven navigations against the navigation policy.
+r43	Y	One of the remediation commits listed: disables credentials for wildcard CORS origins, the drive-by amplifier described.
+r44	Y	Drops client-supplied message metadata on post and update, so members can no longer pose as a webhook.
+r45	Y	The linked #1166 fix keeping the GitHub token in memory and the registry token in the private config directory.
+r46	P	Second commit the advisory lists, but it only edits the QQBot media host allowlist (adding hosts); the SSRF-guarded fetch came in the other PR.
+r47	Y	Validates and normalizes Docker bind mounts before passing them to docker -v, closing the config-driven host mount.
+r48	Y	Refuses single-message updates and events for messages written by other chat members, the rewrite described.
+r49	Y	The merge the advisory names: requires the desktop credential on /v1/chat routes and the turn-output SSE streams.
+r50	N	Adds authentication to several endpoints; the advisory is an authenticated RCE through decorators evaluated by validate_code, which this does not touch.
+r51	Y	The fix commit the advisory names: validates direct and discovered CDP websocket endpoints against the SSRF policy.
+r52	Y	Keeps the caller's membership filter when listing groups with sharing turned off, the leak described.
+r53	Y	Lets frontmcp install pass only registry ranges and dist-tags to npm, replacing URLs, tarballs, git specs and aliases.
+r54	Y	Drops the cached collection_name path from has_access_to_file, so access follows the live knowledge-file association.
+r55	Y	Rejects github.io domains in DNS/HTTP token exchange, the Pages-based namespace takeover described.
+r56	Y	Confines file:// server references to the catalogs directory instead of reading any absolute host path.
+r57	Y	Adds the missing access check on user-supplied tool servers in the chat payload (has_tool_server_access), the bypass described.
+r58	Y	The fix that makes outbound host-media reads honor sender-scoped tool policy.
+r59	N	The October commit that introduced the AppBridge iframe preview; the advisory says the flaw is still unfixed on main in December.
+r60	N	Fixes the NAT64 gap in the sibling fetch server (GHSA-66qx precedent), not the server-everything gzip guard this advisory is about.
+r61	Y	Switches tool search to Pydantic's Rust regex engine, removing the catastrophic backtracking described.
+r62	Y	The commit the advisory names as the fix build: pins apps/web to Next.js 16.3.5.
+r63	Y	Resolves through the SSRF check at connect time in every HTTP tier, closing the DNS-rebinding bypass described.
+r64	Y	The main-branch #5457 fix rejecting . and .. segments (also percent-encoded) in OpenAPI path parameters.
+r65	Y	Sync commit whose bundles part makes multi-user servers reject uploaded Python and TypeScript source tools, the fix described.
+r66	Y	Routes the terminal WebSocket auth through get_verified_user_by_token, applying the missing verified-user role gate.
+r67	Y	Main-branch fix making a bare publicAccess name match only the one app's entry it names.
+r68	Y	1.11.x backport escaping Azure AI Search and Cosmos DB NoSQL filter keys and values, the injection described.
+r69	Y	The fix commit the advisory names: stops untrusted workspace plugins from taking over bundled provider auth choices.
+r70	Y	Fork merge routing Docker gateway turns, new conversations included, through conversation containers instead of the outer server.
+r71	Y	Scopes the bulk tool export to tools the caller can write, so read-only recipients no longer get the source.
+r72	N	A 300-file distributed-worker refactor, nothing about validating fileName in locateDAG.
+r73	Y	1.15.x fix restricting manifest nativeAddons specs to registry ranges and installing only confirmed addons.
+r74	N	An earlier fix for read-only shared-chat recipients passing write checks; it does not stop forged file_id attachments, and the read path stays open.
+r75	N	The 2024 commit that introduced create_input_schema with the eval() sink, not the #14502 replacement.
+r76	N	The earlier #5886 change the advisory calls incomplete; it does not cover the Cheerio, Playwright and Puppeteer loaders.
+r77	Y	The linked #1932 change bounding server record and nested string sizes on publish and edit.
+r78	Y	Resolves injected tools through the server's tool lookup so their auth check applies to listing and calls.
+r79	P	The 0.14.0 follow-up (#7457) for nested sub-agent working directories, which belong to sibling advisories; the root-agent cwd fix of this advisory came in 0.3.0.
+r80	N	The original #935 fix for GHSA-c9xm-49cp-xcr9, which this advisory reports as incomplete; it is not the fix for the resolved-address gap.
+r81	P	Listed among the fix commits, but it only adds a CHANGELOG entry.
+r82	Y	The commit the advisory links: normalizes path casing in the sensitive-file edit check.
+r83	Y	The #1549 fix: approval questions show the tool and every argument in canonical order.
+r84	Y	First part of the fix (0.12.13): distro CA bundles, Node, cloudflared and pip that reject the compromised eMudhra intermediates.
+r85	Y	Strips SQL comments before the read-only regex checks, closing the inline-comment bypass described.
+r86	Y	The fix commit the advisory names: sanitizes hook names and marks agent hook system events untrusted.
+r87	N	The feature commit that added the ContentViewer and its formatXml; it introduced the quadratic formatter rather than fixing it.
+r88	Y	Refuses compressed response bodies on remote fetches, removing the unbounded decompression described.
+r89	Y	Validates remote MCP URLs and guards the transport against internal addresses, the SSRF described.
+r90	Y	The #16329 fix the advisory names: sanitizes the Form node HTML against the video/source and iframe XSS.
+r91	N	Makes the native data_table draw row_url navigation and link columns; not the truthiness fallback to same-named context variables.
+r92	Y	Redacts DNS, ACME EAB and S3 credentials from responses to service-token callers, the disclosure described.
+r93	Y	The fix the advisory names: authenticates anonymous API quota identities and stops trusting unverified forwarded IPs.
+r94	N	A February 2024 change renaming proxy variables, nine months before the November 2024 report it would have to fix.
+r95	Y	Multi-tenant hardening whose part 2 makes Smart Transform reject escape gadgets and eval the lambda with safe builtins.
+r96	N	The earlier #1690 per-store confinement, which allows memory_store; the advisory is the auto_extract gap left after it.
+r97	Y	Fork merge binding PCB rule inspection to the selected board and validating the opened rule file.
+r98	N	The v2 web-client fix (#2875); the advisory is about the v1 server/static sandbox proxy, which this does not touch.
+r99	N	The deployed revision named by the advisory, but its own change is #3684 (anonymous quota identities); the profile-image DNS fix is #3683.

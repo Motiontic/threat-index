@@ -1,0 +1,2026 @@
+{
+ "stratum": "ungraded (no gold or silver row exists in the population)",
+ "seed": 2026121901,
+ "n": 100,
+ "method": "random.Random(seed).sample over the population sorted by (vuln_key, repo, ref)",
+ "population": 429,
+ "population_sha256": "613883b6f938cc3eed837799668d4b9ce35d0135ed7487b4b1aa9c95ed80faa0",
+ "population_by_confidence": {
+  "low": 10,
+  "medium": 419
+ },
+ "population_by_kind": {
+  "ref_other": 391,
+  "ref_web": 38
+ },
+ "sample_by_confidence": {
+  "medium": 98,
+  "low": 2
+ },
+ "sample_by_kind": {
+  "ref_other": 90,
+  "ref_web": 10
+ },
+ "sample": [
+  {
+   "idx": 0,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-99xm-8q53-5c8p",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "4183eea476abebaf8171753b5ad47434be1b8447",
+   "sha": "4183eea476abebaf8171753b5ad47434be1b8447",
+   "url": "https://github.com/jlowin/fastmcp/commit/4183eea476abebaf8171753b5ad47434be1b8447",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-99xm-8q53-5c8p",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 1,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-62169",
+   "repo": "https://github.com/mervinpraison/praisonai",
+   "ref": "b5d19d093a276a4c7710147b86b346467b1adeae",
+   "sha": "b5d19d093a276a4c7710147b86b346467b1adeae",
+   "url": "https://github.com/mervinpraison/praisonai/commit/b5d19d093a276a4c7710147b86b346467b1adeae",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-qg25-6gc4-48mg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 2,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-4gxg-m5jx-9j57",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "ref": "cda92bdaacd558192fedf1a60d2bb27510792388",
+   "sha": "cda92bdaacd558192fedf1a60d2bb27510792388",
+   "url": "https://github.com/modelcontextprotocol/servers/commit/cda92bdaacd558192fedf1a60d2bb27510792388",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-4gxg-m5jx-9j57",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 3,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-2ppj-7w59-8p6f",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "af1ff3597325e0e69993fe700deaf162c575f748",
+   "sha": "af1ff3597325e0e69993fe700deaf162c575f748",
+   "url": "https://github.com/agentfront/frontmcp/commit/af1ff3597325e0e69993fe700deaf162c575f748",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-2ppj-7w59-8p6f",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 4,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-j8f7-x8jm-wmm4",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "69982462bb66e70e37ea5df9c52c6b9bc124ba58",
+   "sha": "69982462bb66e70e37ea5df9c52c6b9bc124ba58",
+   "url": "https://github.com/langflow-ai/langflow/commit/69982462bb66e70e37ea5df9c52c6b9bc124ba58",
+   "origin": "advisory",
+   "confidence": "low",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-j8f7-x8jm-wmm4",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 5,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-54771",
+   "repo": "https://github.com/langroid/langroid",
+   "ref": "2899653d76192adcb8cfc8897361945e444854a8",
+   "sha": "2899653d76192adcb8cfc8897361945e444854a8",
+   "url": "https://github.com/langroid/langroid/commit/2899653d76192adcb8cfc8897361945e444854a8",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-gjgq-w2m6-wr5q",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 6,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-rfqq-7prc-qrr3",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "1787358eaea20ed9bd8cc69a70b84d293ae3e58d",
+   "sha": "1787358eaea20ed9bd8cc69a70b84d293ae3e58d",
+   "url": "https://github.com/agentfront/frontmcp/commit/1787358eaea20ed9bd8cc69a70b84d293ae3e58d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-rfqq-7prc-qrr3",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 7,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-154675",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "d221a4f69b2a25b142cb271375889293dcd2b146",
+   "sha": "d221a4f69b2a25b142cb271375889293dcd2b146",
+   "url": "https://github.com/open-webui/open-webui/commit/d221a4f69b2a25b142cb271375889293dcd2b146",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-35jx-m99x-j9ww",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 8,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-53965",
+   "repo": "https://github.com/modelcontextprotocol/php-sdk",
+   "ref": "ee0dffe369cb508b920c0f237c16e5df0ab15a33",
+   "sha": "ee0dffe369cb508b920c0f237c16e5df0ab15a33",
+   "url": "https://github.com/modelcontextprotocol/php-sdk/commit/ee0dffe369cb508b920c0f237c16e5df0ab15a33",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-7m52-jw36-44r3",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 9,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-f55r-3mcp-7vvh",
+   "repo": "https://github.com/openhands/software-agent-sdk",
+   "ref": "987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "sha": "987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "url": "https://github.com/openhands/software-agent-sdk/commit/987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-f55r-3mcp-7vvh",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 10,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-hpm3-965j-qv3c",
+   "repo": "https://github.com/agentfront/enclave",
+   "ref": "c314f6dcac3eed11b230b61b30c642bccda56f6b",
+   "sha": "c314f6dcac3eed11b230b61b30c642bccda56f6b",
+   "url": "https://github.com/agentfront/enclave/commit/c314f6dcac3eed11b230b61b30c642bccda56f6b",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-hpm3-965j-qv3c",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 11,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-45018",
+   "repo": "https://github.com/chainlit/chainlit",
+   "ref": "dc13fc0c858ce65814b685ee39dc112a3bd38c87",
+   "sha": "dc13fc0c858ce65814b685ee39dc112a3bd38c87",
+   "url": "https://github.com/chainlit/chainlit/commit/dc13fc0c858ce65814b685ee39dc112a3bd38c87",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-w3fx-mc44-mf6j",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 12,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-p9vp-rh5f-2cvq",
+   "repo": "https://github.com/djust-org/djust",
+   "ref": "21db591abd45eef75ccf27fc35315e8a560e9c72",
+   "sha": "21db591abd45eef75ccf27fc35315e8a560e9c72",
+   "url": "https://github.com/djust-org/djust/commit/21db591abd45eef75ccf27fc35315e8a560e9c72",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-p9vp-rh5f-2cvq",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 13,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-vg7r-vc6j-j79p",
+   "repo": "https://github.com/langchain4j/langchain4j",
+   "ref": "e5f6e73a0a3485ce6b121dd2a0337decddcb419c",
+   "sha": "e5f6e73a0a3485ce6b121dd2a0337decddcb419c",
+   "url": "https://github.com/langchain4j/langchain4j/commit/e5f6e73a0a3485ce6b121dd2a0337decddcb419c",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-vg7r-vc6j-j79p",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 14,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-hmqx-f27x-7xgw",
+   "repo": "https://github.com/modelcontextprotocol/registry",
+   "ref": "e2397a65f4046636370617c44cba0eb6070a17ce",
+   "sha": "e2397a65f4046636370617c44cba0eb6070a17ce",
+   "url": "https://github.com/modelcontextprotocol/registry/commit/e2397a65f4046636370617c44cba0eb6070a17ce",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-hmqx-f27x-7xgw",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 15,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-gp79-j356-rr7m",
+   "repo": "https://github.com/0xjacky/nginx-ui",
+   "ref": "1b022804ea20e99053f1a0514416c851f1f34d1d",
+   "sha": "1b022804ea20e99053f1a0514416c851f1f34d1d",
+   "url": "https://github.com/0xjacky/nginx-ui/commit/1b022804ea20e99053f1a0514416c851f1f34d1d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-gp79-j356-rr7m",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 16,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-cf6m-vc3m-7cgm",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "cb6f7508dda83ead9c3e4417e96e4b5bd9a260c3",
+   "sha": "cb6f7508dda83ead9c3e4417e96e4b5bd9a260c3",
+   "url": "https://github.com/langflow-ai/langflow/commit/cb6f7508dda83ead9c3e4417e96e4b5bd9a260c3",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-cf6m-vc3m-7cgm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 17,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-mr34-9552-qr95",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "1470de5d3e0970856d86cd99336bb8ada3fe87da",
+   "sha": "1470de5d3e0970856d86cd99336bb8ada3fe87da",
+   "url": "https://github.com/openclaw/openclaw/commit/1470de5d3e0970856d86cd99336bb8ada3fe87da",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mr34-9552-qr95",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 18,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-7x8x-vv46-4579",
+   "repo": "https://github.com/flowiseai/flowise",
+   "ref": "11a810cc4cc9f5d5355824e330aa777b3001eede",
+   "sha": "11a810cc4cc9f5d5355824e330aa777b3001eede",
+   "url": "https://github.com/flowiseai/flowise/commit/11a810cc4cc9f5d5355824e330aa777b3001eede",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-7x8x-vv46-4579",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 19,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-qwhj-rchj-58mg",
+   "repo": "https://github.com/penpot/penpot",
+   "ref": "162a381aedb0aa5d7244d7fb26f6f1d131ed5a15",
+   "sha": "162a381aedb0aa5d7244d7fb26f6f1d131ed5a15",
+   "url": "https://github.com/penpot/penpot/commit/162a381aedb0aa5d7244d7fb26f6f1d131ed5a15",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-qwhj-rchj-58mg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 20,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-vg7r-vc6j-j79p",
+   "repo": "https://github.com/langchain4j/langchain4j",
+   "ref": "890861db35e451bcbaae55725c2ab91c83a64801",
+   "sha": "890861db35e451bcbaae55725c2ab91c83a64801",
+   "url": "https://github.com/langchain4j/langchain4j/commit/890861db35e451bcbaae55725c2ab91c83a64801",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-vg7r-vc6j-j79p",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 21,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-pr6p-92vv-ffv2",
+   "repo": "https://github.com/cloudflare/sandbox-sdk",
+   "ref": "f39ca4258d79541c81d9ec72fc007f31f5352979",
+   "sha": "f39ca4258d79541c81d9ec72fc007f31f5352979",
+   "url": "https://github.com/cloudflare/sandbox-sdk/commit/f39ca4258d79541c81d9ec72fc007f31f5352979",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-pr6p-92vv-ffv2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 22,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-cg28-7f9h-4j75",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "sha": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "url": "https://github.com/agentfront/frontmcp/commit/13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-cg28-7f9h-4j75",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 23,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-r998-943j-x5rg",
+   "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+   "ref": "efb123dc96f8e496d0c5498751e3d2c4db058e4e",
+   "sha": "efb123dc96f8e496d0c5498751e3d2c4db058e4e",
+   "url": "https://github.com/oaslananka/kicad-mcp-pro/commit/efb123dc96f8e496d0c5498751e3d2c4db058e4e",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-r998-943j-x5rg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 24,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-7rhx-3g4p-g663",
+   "repo": "https://github.com/fastcrw/crw",
+   "ref": "d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "sha": "d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "url": "https://github.com/fastcrw/crw/commit/d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-7rhx-3g4p-g663",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 25,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-j93f-6rqx-x7j7",
+   "repo": "https://github.com/langchain4j/langchain4j",
+   "ref": "d3ce3eac72381ecbd0ae0075046946c147fc2b28",
+   "sha": "d3ce3eac72381ecbd0ae0075046946c147fc2b28",
+   "url": "https://github.com/langchain4j/langchain4j/commit/d3ce3eac72381ecbd0ae0075046946c147fc2b28",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-j93f-6rqx-x7j7",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 26,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-109300",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "5af01fe604e15dd1708ed867268ef2dcb0d4e6e7",
+   "sha": "5af01fe604e15dd1708ed867268ef2dcb0d4e6e7",
+   "url": "https://github.com/open-webui/open-webui/commit/5af01fe604e15dd1708ed867268ef2dcb0d4e6e7",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-9wj4-mcm3-ppj6",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 27,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2025-46343",
+   "repo": "https://github.com/n8n-io/n8n",
+   "ref": "11a36b758df38e16a2c2c258628bf58a030a12d7",
+   "sha": "11a36b758df38e16a2c2c258628bf58a030a12d7",
+   "url": "https://github.com/n8n-io/n8n/commit/11a36b758df38e16a2c2c258628bf58a030a12d7",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-c8hm-hr8h-5xjw",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 28,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-mmq8-m8wv-8m8x",
+   "repo": "https://github.com/agentfront/enclave",
+   "ref": "44290fb605ad208662651fa3bf32612541095a74",
+   "sha": "44290fb605ad208662651fa3bf32612541095a74",
+   "url": "https://github.com/agentfront/enclave/commit/44290fb605ad208662651fa3bf32612541095a74",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mmq8-m8wv-8m8x",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 29,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-1664",
+   "repo": "https://github.com/cloudflare/agents",
+   "ref": "3f490d045844e4884db741afbb66ca1fe65d4093",
+   "sha": "3f490d045844e4884db741afbb66ca1fe65d4093",
+   "url": "https://github.com/cloudflare/agents/commit/3f490d045844e4884db741afbb66ca1fe65d4093",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-w5cr-2qhr-jqc5",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 30,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-jxw3-mjmx-3pqm",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "094694d3f20c1da499f4d8dbac15c510609e3026",
+   "sha": "094694d3f20c1da499f4d8dbac15c510609e3026",
+   "url": "https://github.com/langflow-ai/langflow/commit/094694d3f20c1da499f4d8dbac15c510609e3026",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-jxw3-mjmx-3pqm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 31,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-v3vj-mch3-x6c2",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "ref": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "url": "https://github.com/omnigent-ai/omnigent/commit/d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-v3vj-mch3-x6c2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 32,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-p8g9-xjch-9mxg",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "bcdb86c6e8c468011218e8cf966e26b76a1204ed",
+   "sha": "bcdb86c6e8c468011218e8cf966e26b76a1204ed",
+   "url": "https://github.com/jlowin/fastmcp/commit/bcdb86c6e8c468011218e8cf966e26b76a1204ed",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-p8g9-xjch-9mxg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 33,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-42048",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "792808b1d5e6597a4a7ab20a59d536c3fe07849f",
+   "sha": "792808b1d5e6597a4a7ab20a59d536c3fe07849f",
+   "url": "https://github.com/langflow-ai/langflow/commit/792808b1d5e6597a4a7ab20a59d536c3fe07849f",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-9whx-c884-c68q",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 34,
+   "kind": "ref_web",
+   "vuln_key": "CVE-2026-154791",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "e93a59f4dd8eea5b1df55b4e6dcc57465887b95d",
+   "sha": "e93a59f4dd8eea5b1df55b4e6dcc57465887b95d",
+   "url": "https://github.com/open-webui/open-webui/commit/e93a59f4dd8eea5b1df55b4e6dcc57465887b95d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-qvx5-rxp3-x99v",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 35,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-527m-976r-jf79",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "daeb74920d5ad986cb600625180037e23221e93a",
+   "sha": "daeb74920d5ad986cb600625180037e23221e93a",
+   "url": "https://github.com/openclaw/openclaw/commit/daeb74920d5ad986cb600625180037e23221e93a",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-527m-976r-jf79",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 36,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-mmq8-m8wv-8m8x",
+   "repo": "https://github.com/agentfront/enclave",
+   "ref": "5a2c1df8101a9b828149b469a4f1aa84da636a7d",
+   "sha": "5a2c1df8101a9b828149b469a4f1aa84da636a7d",
+   "url": "https://github.com/agentfront/enclave/commit/5a2c1df8101a9b828149b469a4f1aa84da636a7d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mmq8-m8wv-8m8x",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 37,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-33010",
+   "repo": "https://github.com/doobidoo/mcp-memory-service",
+   "ref": "0f6d8da2b3bb50ca1560a31836765fa748a40366",
+   "sha": "0f6d8da2b3bb50ca1560a31836765fa748a40366",
+   "url": "https://github.com/doobidoo/mcp-memory-service/commit/0f6d8da2b3bb50ca1560a31836765fa748a40366",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-g9rg-8vq5-mpwm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 38,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-g375-h3v6-4873",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "19a2e9ddb5a8a494abcba812bb11f51075026a27",
+   "sha": "19a2e9ddb5a8a494abcba812bb11f51075026a27",
+   "url": "https://github.com/openclaw/openclaw/commit/19a2e9ddb5a8a494abcba812bb11f51075026a27",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-g375-h3v6-4873",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 39,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-107807",
+   "repo": "https://github.com/0xjacky/nginx-ui",
+   "ref": "169de6e475a64a43868473210c3f0ee41daba750",
+   "sha": "169de6e475a64a43868473210c3f0ee41daba750",
+   "url": "https://github.com/0xjacky/nginx-ui/commit/169de6e475a64a43868473210c3f0ee41daba750",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-pvgv-gcp7-v38g",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 40,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-vv37-2wgg-9rq6",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "ref": "88c4037339d0d3d3ae59cfef4cdc52b35491063a",
+   "sha": "88c4037339d0d3d3ae59cfef4cdc52b35491063a",
+   "url": "https://github.com/modelcontextprotocol/servers/commit/88c4037339d0d3d3ae59cfef4cdc52b35491063a",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-vv37-2wgg-9rq6",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 41,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-xxvq-65p5-xcrf",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "sha": "13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "url": "https://github.com/agentfront/frontmcp/commit/13343add3aea2fb16667e5b02e66e13bc63bda88",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-xxvq-65p5-xcrf",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 42,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-qmwg-qprg-3j38",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "5f5b3d733bdd791cb457f838514179e1288b10b3",
+   "sha": "5f5b3d733bdd791cb457f838514179e1288b10b3",
+   "url": "https://github.com/openclaw/openclaw/commit/5f5b3d733bdd791cb457f838514179e1288b10b3",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-qmwg-qprg-3j38",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 43,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-9103",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "11a18f78346d15f4cc269fa4558ee33b99f54368",
+   "sha": "11a18f78346d15f4cc269fa4558ee33b99f54368",
+   "url": "https://github.com/langflow-ai/langflow/commit/11a18f78346d15f4cc269fa4558ee33b99f54368",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-fjgc-vj2f-77hm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 44,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-154676",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "44953df70ed758a6321f7a2e139c93aca29129f1",
+   "sha": "44953df70ed758a6321f7a2e139c93aca29129f1",
+   "url": "https://github.com/open-webui/open-webui/commit/44953df70ed758a6321f7a2e139c93aca29129f1",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-3vvh-g22g-jq6r",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 45,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-wqm4-g6j3-7272",
+   "repo": "https://github.com/modelcontextprotocol/registry",
+   "ref": "90baa0528f75b01f8b5966c6cf1913484290087d",
+   "sha": "90baa0528f75b01f8b5966c6cf1913484290087d",
+   "url": "https://github.com/modelcontextprotocol/registry/commit/90baa0528f75b01f8b5966c6cf1913484290087d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-wqm4-g6j3-7272",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 46,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-2767-2q9v-9326",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "ddb7a8dd80b8d5dd04aafa44ce7a4354b568bb2d",
+   "sha": "ddb7a8dd80b8d5dd04aafa44ce7a4354b568bb2d",
+   "url": "https://github.com/openclaw/openclaw/commit/ddb7a8dd80b8d5dd04aafa44ce7a4354b568bb2d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-2767-2q9v-9326",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 47,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-76099",
+   "repo": "https://github.com/docker/mcp-gateway",
+   "ref": "b894e83129be72a4d965fc5e38bced2bba3c568e",
+   "sha": "b894e83129be72a4d965fc5e38bced2bba3c568e",
+   "url": "https://github.com/docker/mcp-gateway/commit/b894e83129be72a4d965fc5e38bced2bba3c568e",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mqq5-qh4g-2g8g",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 48,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-154692",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "a8e7ac39876fd46040ba1e9a0b0f4443d3abc88a",
+   "sha": "a8e7ac39876fd46040ba1e9a0b0f4443d3abc88a",
+   "url": "https://github.com/open-webui/open-webui/commit/a8e7ac39876fd46040ba1e9a0b0f4443d3abc88a",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-782x-56gp-5cr2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 49,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-q32x-jc47-67mm",
+   "repo": "https://github.com/damianvtran/local-operator",
+   "ref": "1d0cd5673d399bca4fdb4974d916f763d738809b",
+   "sha": "1d0cd5673d399bca4fdb4974d916f763d738809b",
+   "url": "https://github.com/damianvtran/local-operator/commit/1d0cd5673d399bca4fdb4974d916f763d738809b",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-q32x-jc47-67mm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 50,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-51886",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "3fed9fe1b5658f2c8656dbd73508e113a96e486a",
+   "sha": "3fed9fe1b5658f2c8656dbd73508e113a96e486a",
+   "url": "https://github.com/langflow-ai/langflow/commit/3fed9fe1b5658f2c8656dbd73508e113a96e486a",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-w584-2h2r-2hvf",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 51,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-f7fh-qg34-x2xh",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "bc356cc8c2beaa747c71dd86cceab8f804699665",
+   "sha": "bc356cc8c2beaa747c71dd86cceab8f804699665",
+   "url": "https://github.com/openclaw/openclaw/commit/bc356cc8c2beaa747c71dd86cceab8f804699665",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-f7fh-qg34-x2xh",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 52,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-154788",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "d3e87f8b14dceffed2034e34854daa99b4ab9e9c",
+   "sha": "d3e87f8b14dceffed2034e34854daa99b4ab9e9c",
+   "url": "https://github.com/open-webui/open-webui/commit/d3e87f8b14dceffed2034e34854daa99b4ab9e9c",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-ph3r-m5hq-vj98",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 53,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-fg5q-m34g-pg2j",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "77aee913dad361a573ec9d26030865eb5566e2a6",
+   "sha": "77aee913dad361a573ec9d26030865eb5566e2a6",
+   "url": "https://github.com/agentfront/frontmcp/commit/77aee913dad361a573ec9d26030865eb5566e2a6",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-fg5q-m34g-pg2j",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 54,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-109285",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "fbc489726980232efc8a20886ca03f0324dbfed8",
+   "sha": "fbc489726980232efc8a20886ca03f0324dbfed8",
+   "url": "https://github.com/open-webui/open-webui/commit/fbc489726980232efc8a20886ca03f0324dbfed8",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-9cxp-636w-4997",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 55,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-6whf-f7gm-x9cg",
+   "repo": "https://github.com/modelcontextprotocol/registry",
+   "ref": "5c19656cb97ff40d72a622b3bb768050d3a2a045",
+   "sha": "5c19656cb97ff40d72a622b3bb768050d3a2a045",
+   "url": "https://github.com/modelcontextprotocol/registry/commit/5c19656cb97ff40d72a622b3bb768050d3a2a045",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-6whf-f7gm-x9cg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 56,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-76095",
+   "repo": "https://github.com/docker/mcp-gateway",
+   "ref": "f46f70dade118962a15bcdb55cfeb47c9d240b3f",
+   "sha": "f46f70dade118962a15bcdb55cfeb47c9d240b3f",
+   "url": "https://github.com/docker/mcp-gateway/commit/f46f70dade118962a15bcdb55cfeb47c9d240b3f",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-6pq5-p7fc-7xhq",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 57,
+   "kind": "ref_web",
+   "vuln_key": "CVE-2026-45350",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "9b06fdc8fe1c933071610336be05f11e77e6c8eb",
+   "sha": "9b06fdc8fe1c933071610336be05f11e77e6c8eb",
+   "url": "https://github.com/open-webui/open-webui/commit/9b06fdc8fe1c933071610336be05f11e77e6c8eb",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-4pcg-253r-rf9w",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 58,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-jhpv-5j76-m56h",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "c949af9fabf3873b5b7c484090cb5f5ab6049a98",
+   "sha": "c949af9fabf3873b5b7c484090cb5f5ab6049a98",
+   "url": "https://github.com/openclaw/openclaw/commit/c949af9fabf3873b5b7c484090cb5f5ab6049a98",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-jhpv-5j76-m56h",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 59,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-jqv4-p99g-86r2",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "639a8d3327e4c976818864dcce589056e745dd9f",
+   "sha": "639a8d3327e4c976818864dcce589056e745dd9f",
+   "url": "https://github.com/jlowin/fastmcp/commit/639a8d3327e4c976818864dcce589056e745dd9f",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-jqv4-p99g-86r2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 60,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-38j4-j742-j7r3",
+   "repo": "https://github.com/modelcontextprotocol/servers",
+   "ref": "3adc383ce3628e57f5455f571c2e93ad3d9705d8",
+   "sha": "3adc383ce3628e57f5455f571c2e93ad3d9705d8",
+   "url": "https://github.com/modelcontextprotocol/servers/commit/3adc383ce3628e57f5455f571c2e93ad3d9705d8",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-38j4-j742-j7r3",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 61,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-cg3c-5x66-h9cc",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "ff64968a4b1c3468ca5d2b7e80b1c5727d95ee55",
+   "sha": "ff64968a4b1c3468ca5d2b7e80b1c5727d95ee55",
+   "url": "https://github.com/jlowin/fastmcp/commit/ff64968a4b1c3468ca5d2b7e80b1c5727d95ee55",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-cg3c-5x66-h9cc",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 62,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-rqgr-f9m6-xphr",
+   "repo": "https://github.com/opena2a-org/agent-identity-management",
+   "ref": "dcb7f5bfb6ad34ead2e320bcfa35e1c6597188af",
+   "sha": "dcb7f5bfb6ad34ead2e320bcfa35e1c6597188af",
+   "url": "https://github.com/opena2a-org/agent-identity-management/commit/dcb7f5bfb6ad34ead2e320bcfa35e1c6597188af",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-rqgr-f9m6-xphr",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 63,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-jpmj-pxm4-m7gx",
+   "repo": "https://github.com/fastcrw/crw",
+   "ref": "d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "sha": "d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "url": "https://github.com/fastcrw/crw/commit/d81ca79b7ef5d558ef8b43221e3afa94c1a7b25e",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-jpmj-pxm4-m7gx",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 64,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-99xm-8q53-5c8p",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "f98b44d0e3f231a9817a7ef266976050fe8570ca",
+   "sha": "f98b44d0e3f231a9817a7ef266976050fe8570ca",
+   "url": "https://github.com/jlowin/fastmcp/commit/f98b44d0e3f231a9817a7ef266976050fe8570ca",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-99xm-8q53-5c8p",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 65,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-jw77-57v9-jmcm",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "ref": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "sha": "d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "url": "https://github.com/omnigent-ai/omnigent/commit/d2e077a1e3d502748ec0d792dfdede7319ccb968",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-jw77-57v9-jmcm",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 66,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-70490",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "f517cc7172a57a392c80e7f2aa9800b23bb28e78",
+   "sha": "f517cc7172a57a392c80e7f2aa9800b23bb28e78",
+   "url": "https://github.com/open-webui/open-webui/commit/f517cc7172a57a392c80e7f2aa9800b23bb28e78",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-5gpj-vj23-vhhv",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 67,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-rfqq-7prc-qrr3",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "e57f84bff2d4a81ac2c07e1a25e65738575c300b",
+   "sha": "e57f84bff2d4a81ac2c07e1a25e65738575c300b",
+   "url": "https://github.com/agentfront/frontmcp/commit/e57f84bff2d4a81ac2c07e1a25e65738575c300b",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-rfqq-7prc-qrr3",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 68,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-2cq4-33pv-6x8m",
+   "repo": "https://github.com/langchain4j/langchain4j",
+   "ref": "84d46d7e5b801ebb06e38ef5b27a0ad600ea12a7",
+   "sha": "84d46d7e5b801ebb06e38ef5b27a0ad600ea12a7",
+   "url": "https://github.com/langchain4j/langchain4j/commit/84d46d7e5b801ebb06e38ef5b27a0ad600ea12a7",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-2cq4-33pv-6x8m",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 69,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-939r-rj45-g2rj",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "2d97eae53e212ae26f3aebcd6a50ffc6877f770d",
+   "sha": "2d97eae53e212ae26f3aebcd6a50ffc6877f770d",
+   "url": "https://github.com/openclaw/openclaw/commit/2d97eae53e212ae26f3aebcd6a50ffc6877f770d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-939r-rj45-g2rj",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 70,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-h7m4-392w-vpjj",
+   "repo": "https://github.com/openhands/software-agent-sdk",
+   "ref": "987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "sha": "987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "url": "https://github.com/openhands/software-agent-sdk/commit/987eaaa08ae6412eb6fb43f450df5d99d8515e48",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-h7m4-392w-vpjj",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 71,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-109293",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "2e16a761eea7ece1edcc489220aa4f7403ad9328",
+   "sha": "2e16a761eea7ece1edcc489220aa4f7403ad9328",
+   "url": "https://github.com/open-webui/open-webui/commit/2e16a761eea7ece1edcc489220aa4f7403ad9328",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-2h26-836q-4jh2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 72,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-33344",
+   "repo": "https://github.com/dagucloud/dagu",
+   "ref": "1557b14f2300e23b727e93084c758def79d99f9d",
+   "sha": "1557b14f2300e23b727e93084c758def79d99f9d",
+   "url": "https://github.com/dagucloud/dagu/commit/1557b14f2300e23b727e93084c758def79d99f9d",
+   "origin": "advisory",
+   "confidence": "low",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-ph8x-4jfv-v9v8",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 73,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-rh85-mrgh-3hgh",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "2c0e9f4dc9b8bbc16b77fa9554286c13cd775362",
+   "sha": "2c0e9f4dc9b8bbc16b77fa9554286c13cd775362",
+   "url": "https://github.com/agentfront/frontmcp/commit/2c0e9f4dc9b8bbc16b77fa9554286c13cd775362",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-rh85-mrgh-3hgh",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 74,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-54010",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "d169f086da58082463913629a132f0dd96837d53",
+   "sha": "d169f086da58082463913629a132f0dd96837d53",
+   "url": "https://github.com/open-webui/open-webui/commit/d169f086da58082463913629a132f0dd96837d53",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-vrhc-3fr6-pc3c",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 75,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-33p4-w7j3-33mw",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "149c96d26cc49dab217cc5914baa054445c35539",
+   "sha": "149c96d26cc49dab217cc5914baa054445c35539",
+   "url": "https://github.com/langflow-ai/langflow/commit/149c96d26cc49dab217cc5914baa054445c35539",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-33p4-w7j3-33mw",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 76,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-9cvr-5wv9-2gxr",
+   "repo": "https://github.com/flowiseai/flowise",
+   "ref": "c7f18f51bb2e729e34f8301f0fb633a873fe946e",
+   "sha": "c7f18f51bb2e729e34f8301f0fb633a873fe946e",
+   "url": "https://github.com/flowiseai/flowise/commit/c7f18f51bb2e729e34f8301f0fb633a873fe946e",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-9cvr-5wv9-2gxr",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 77,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-gghq-332h-wjmj",
+   "repo": "https://github.com/modelcontextprotocol/registry",
+   "ref": "10b317562536e7a6ee6252139efde3da98a15e06",
+   "sha": "10b317562536e7a6ee6252139efde3da98a15e06",
+   "url": "https://github.com/modelcontextprotocol/registry/commit/10b317562536e7a6ee6252139efde3da98a15e06",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-gghq-332h-wjmj",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 78,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-mhwm-p596-p7q4",
+   "repo": "https://github.com/jlowin/fastmcp",
+   "ref": "635db7bde13f88b9de723fe5d04824e8981a4cd4",
+   "sha": "635db7bde13f88b9de723fe5d04824e8981a4cd4",
+   "url": "https://github.com/jlowin/fastmcp/commit/635db7bde13f88b9de723fe5d04824e8981a4cd4",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mhwm-p596-p7q4",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 79,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-62677",
+   "repo": "https://github.com/omnigent-ai/omnigent",
+   "ref": "4a406d5b3b3f3a7c3401eab659ab04e728923b94",
+   "sha": "4a406d5b3b3f3a7c3401eab659ab04e728923b94",
+   "url": "https://github.com/omnigent-ai/omnigent/commit/4a406d5b3b3f3a7c3401eab659ab04e728923b94",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-p8rw-8qj3-hf33",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 80,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-5p52-q7pq-9fq2",
+   "repo": "https://github.com/modelcontextprotocol/rust-sdk",
+   "ref": "eb435c6f51864df74926ef115befce55c16b01ba",
+   "sha": "eb435c6f51864df74926ef115befce55c16b01ba",
+   "url": "https://github.com/modelcontextprotocol/rust-sdk/commit/eb435c6f51864df74926ef115befce55c16b01ba",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-5p52-q7pq-9fq2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 81,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-53vx-pmqw-863c",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "024f4614a1a1831406e763adc40ef226e3d5e9ed",
+   "sha": "024f4614a1a1831406e763adc40ef226e3d5e9ed",
+   "url": "https://github.com/openclaw/openclaw/commit/024f4614a1a1831406e763adc40ef226e3d5e9ed",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-53vx-pmqw-863c",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 82,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-mx7f-wrpp-c9fh",
+   "repo": "https://github.com/microsoft/vscode-copilot-chat",
+   "ref": "efdc31e93073197e93269e27252da6cb445c7e9b",
+   "sha": "efdc31e93073197e93269e27252da6cb445c7e9b",
+   "url": "https://github.com/microsoft/vscode-copilot-chat/commit/efdc31e93073197e93269e27252da6cb445c7e9b",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-mx7f-wrpp-c9fh",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 83,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-hff9-fvp5-7x9m",
+   "repo": "https://github.com/agentfront/frontmcp",
+   "ref": "af9dae207b8b0d4add639e6c617d54d8519f1018",
+   "sha": "af9dae207b8b0d4add639e6c617d54d8519f1018",
+   "url": "https://github.com/agentfront/frontmcp/commit/af9dae207b8b0d4add639e6c617d54d8519f1018",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-hff9-fvp5-7x9m",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 84,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-pr6p-92vv-ffv2",
+   "repo": "https://github.com/cloudflare/sandbox-sdk",
+   "ref": "a4eaa89aada863cda9ea8a7373404029a1a32761",
+   "sha": "a4eaa89aada863cda9ea8a7373404029a1a32761",
+   "url": "https://github.com/cloudflare/sandbox-sdk/commit/a4eaa89aada863cda9ea8a7373404029a1a32761",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-pr6p-92vv-ffv2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 85,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-85788",
+   "repo": "https://github.com/awslabs/mcp",
+   "ref": "512a128c4b1a1c9d808eed665d6674c4a8b4c5d6",
+   "sha": "512a128c4b1a1c9d808eed665d6674c4a8b4c5d6",
+   "url": "https://github.com/awslabs/mcp/commit/512a128c4b1a1c9d808eed665d6674c4a8b4c5d6",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-x25m-ph3m-3r9q",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 86,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-7g8c-cfr3-vqqr",
+   "repo": "https://github.com/openclaw/openclaw",
+   "ref": "e3a845bde5b54f4f1e742d0a51ba9860f9619b29",
+   "sha": "e3a845bde5b54f4f1e742d0a51ba9860f9619b29",
+   "url": "https://github.com/openclaw/openclaw/commit/e3a845bde5b54f4f1e742d0a51ba9860f9619b29",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-7g8c-cfr3-vqqr",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 87,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-77rc-j3p4-jpf5",
+   "repo": "https://github.com/modelcontextprotocol/inspector",
+   "ref": "baf79b843f623ca115ae5c2e3b482611cd97cc83",
+   "sha": "baf79b843f623ca115ae5c2e3b482611cd97cc83",
+   "url": "https://github.com/modelcontextprotocol/inspector/commit/baf79b843f623ca115ae5c2e3b482611cd97cc83",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-77rc-j3p4-jpf5",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 88,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-154698",
+   "repo": "https://github.com/open-webui/open-webui",
+   "ref": "a4247cfde982da3ab5fd911780c1d7636d571307",
+   "sha": "a4247cfde982da3ab5fd911780c1d7636d571307",
+   "url": "https://github.com/open-webui/open-webui/commit/a4247cfde982da3ab5fd911780c1d7636d571307",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-8j6j-g4r7-c5hg",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 89,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-76093",
+   "repo": "https://github.com/docker/mcp-gateway",
+   "ref": "d1fbd0de8ca3ea9f3e65933e291e0c194bec0ce5",
+   "sha": "d1fbd0de8ca3ea9f3e65933e291e0c194bec0ce5",
+   "url": "https://github.com/docker/mcp-gateway/commit/d1fbd0de8ca3ea9f3e65933e291e0c194bec0ce5",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-625j-rw87-4ghr",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 90,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2025-52478",
+   "repo": "https://github.com/n8n-io/n8n",
+   "ref": "759e5559931779a2adb8a6c47e85947fac09950a",
+   "sha": "759e5559931779a2adb8a6c47e85947fac09950a",
+   "url": "https://github.com/n8n-io/n8n/commit/759e5559931779a2adb8a6c47e85947fac09950a",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-hfmv-hhh3-43f2",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 91,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-5rxh-2xqw-4v96",
+   "repo": "https://github.com/djust-org/djust",
+   "ref": "af9c2df0fd72d732421d7b96f318130eb9afb862",
+   "sha": "af9c2df0fd72d732421d7b96f318130eb9afb862",
+   "url": "https://github.com/djust-org/djust/commit/af9c2df0fd72d732421d7b96f318130eb9afb862",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-5rxh-2xqw-4v96",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 92,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-pw4f-pq6v-x57r",
+   "repo": "https://github.com/0xjacky/nginx-ui",
+   "ref": "9594b04de86728cfee8112d52f1eb0f3203032e6",
+   "sha": "9594b04de86728cfee8112d52f1eb0f3203032e6",
+   "url": "https://github.com/0xjacky/nginx-ui/commit/9594b04de86728cfee8112d52f1eb0f3203032e6",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-pw4f-pq6v-x57r",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 93,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-4c7q-g7xf-5628",
+   "repo": "https://github.com/openclaw/clawhub",
+   "ref": "8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "sha": "8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "url": "https://github.com/openclaw/clawhub/commit/8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-4c7q-g7xf-5628",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 94,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-cg9f-q34p-p9h3",
+   "repo": "https://github.com/langgenius/dify",
+   "ref": "bf736bc55db2e4606e4caa97cd0963742c726d23",
+   "sha": "bf736bc55db2e4606e4caa97cd0963742c726d23",
+   "url": "https://github.com/langgenius/dify/commit/bf736bc55db2e4606e4caa97cd0963742c726d23",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-cg9f-q34p-p9h3",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 95,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-9fpm-3445-2vx4",
+   "repo": "https://github.com/langflow-ai/langflow",
+   "ref": "1641b28f33e2c47b9a0c6855922d44d1b8418b9d",
+   "sha": "1641b28f33e2c47b9a0c6855922d44d1b8418b9d",
+   "url": "https://github.com/langflow-ai/langflow/commit/1641b28f33e2c47b9a0c6855922d44d1b8418b9d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-9fpm-3445-2vx4",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 96,
+   "kind": "ref_other",
+   "vuln_key": "CVE-2026-151186",
+   "repo": "https://github.com/doobidoo/mcp-memory-service",
+   "ref": "fb7c041e658d11fdc659cc8bdd7d2c79b914a95b",
+   "sha": "fb7c041e658d11fdc659cc8bdd7d2c79b914a95b",
+   "url": "https://github.com/doobidoo/mcp-memory-service/commit/fb7c041e658d11fdc659cc8bdd7d2c79b914a95b",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-989p-hfjf-q97q",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 97,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-w4vf-f435-9982",
+   "repo": "https://github.com/oaslananka/kicad-mcp-pro",
+   "ref": "d9062bf83986a1168752df60870289d99fb73e4d",
+   "sha": "d9062bf83986a1168752df60870289d99fb73e4d",
+   "url": "https://github.com/oaslananka/kicad-mcp-pro/commit/d9062bf83986a1168752df60870289d99fb73e4d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-w4vf-f435-9982",
+     "kind": "ref_web"
+    }
+   ]
+  },
+  {
+   "idx": 98,
+   "kind": "ref_other",
+   "vuln_key": "GHSA-v2hc-926m-x3hr",
+   "repo": "https://github.com/modelcontextprotocol/inspector",
+   "ref": "9873aa810d902d6de214d4136976f5404e3c8a9d",
+   "sha": "9873aa810d902d6de214d4136976f5404e3c8a9d",
+   "url": "https://github.com/modelcontextprotocol/inspector/commit/9873aa810d902d6de214d4136976f5404e3c8a9d",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-v2hc-926m-x3hr",
+     "kind": "ref_other"
+    }
+   ]
+  },
+  {
+   "idx": 99,
+   "kind": "ref_web",
+   "vuln_key": "GHSA-48gp-hx8w-wjvm",
+   "repo": "https://github.com/openclaw/clawhub",
+   "ref": "8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "sha": "8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "url": "https://github.com/openclaw/clawhub/commit/8c2de6c506bb4efabe3f0c2ffb8370b9e23d4650",
+   "origin": "advisory",
+   "confidence": "medium",
+   "grade": null,
+   "own_record": 1,
+   "evidence": [
+    {
+     "source": "github-repo-advisories",
+     "sourceId": "GHSA-48gp-hx8w-wjvm",
+     "kind": "ref_web"
+    }
+   ]
+  }
+ ]
+}

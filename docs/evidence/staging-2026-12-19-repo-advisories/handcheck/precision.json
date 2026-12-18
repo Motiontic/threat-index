@@ -1,0 +1,223 @@
+{
+ "stratum": "ungraded (no gold or silver row exists in the population)",
+ "population": 429,
+ "population_sha256": "613883b6f938cc3eed837799668d4b9ce35d0135ed7487b4b1aa9c95ed80faa0",
+ "seed": 2026121901,
+ "n": 100,
+ "verdict_scheme": "Y fix, P partial/companion, N not the fix, U cannot tell; strict precision = Y/(n-U)",
+ "agreement": 98,
+ "cohen_kappa": 0.949,
+ "judge1": {
+  "counts": {
+   "Y": 74,
+   "P": 3,
+   "N": 23,
+   "U": 0
+  },
+  "judged": 100,
+  "strict_precision_Y": 0.74,
+  "wilson95_strict": [
+   0.646,
+   0.816
+  ],
+  "lenient_precision_YP": 0.77,
+  "wilson95_lenient": [
+   0.678,
+   0.842
+  ]
+ },
+ "judge2": {
+  "counts": {
+   "Y": 75,
+   "P": 4,
+   "N": 21,
+   "U": 0
+  },
+  "judged": 100,
+  "strict_precision_Y": 0.75,
+  "wilson95_strict": [
+   0.657,
+   0.825
+  ],
+  "lenient_precision_YP": 0.79,
+  "wilson95_lenient": [
+   0.7,
+   0.858
+  ]
+ },
+ "both_judges_Y": {
+  "k": 74,
+  "n": 100,
+  "precision": 0.74,
+  "wilson95": [
+   0.646,
+   0.816
+  ]
+ },
+ "by_kind": {
+  "ref_other": {
+   "n": 90,
+   "judge1": {
+    "counts": {
+     "Y": 65,
+     "P": 3,
+     "N": 22,
+     "U": 0
+    },
+    "judged": 90,
+    "strict_precision_Y": 0.722,
+    "wilson95_strict": [
+     0.622,
+     0.804
+    ],
+    "lenient_precision_YP": 0.756,
+    "wilson95_lenient": [
+     0.658,
+     0.833
+    ]
+   },
+   "judge2": {
+    "counts": {
+     "Y": 66,
+     "P": 4,
+     "N": 20,
+     "U": 0
+    },
+    "judged": 90,
+    "strict_precision_Y": 0.733,
+    "wilson95_strict": [
+     0.634,
+     0.814
+    ],
+    "lenient_precision_YP": 0.778,
+    "wilson95_lenient": [
+     0.682,
+     0.851
+    ]
+   }
+  },
+  "ref_web": {
+   "n": 10,
+   "judge1": {
+    "counts": {
+     "Y": 9,
+     "P": 0,
+     "N": 1,
+     "U": 0
+    },
+    "judged": 10,
+    "strict_precision_Y": 0.9,
+    "wilson95_strict": [
+     0.596,
+     0.982
+    ],
+    "lenient_precision_YP": 0.9,
+    "wilson95_lenient": [
+     0.596,
+     0.982
+    ]
+   },
+   "judge2": {
+    "counts": {
+     "Y": 9,
+     "P": 0,
+     "N": 1,
+     "U": 0
+    },
+    "judged": 10,
+    "strict_precision_Y": 0.9,
+    "wilson95_strict": [
+     0.596,
+     0.982
+    ],
+    "lenient_precision_YP": 0.9,
+    "wilson95_lenient": [
+     0.596,
+     0.982
+    ]
+   }
+  }
+ },
+ "disagreements": [
+  {
+   "row": "r74",
+   "judge1": "N",
+   "judge2": "Y"
+  },
+  {
+   "row": "r94",
+   "judge1": "N",
+   "judge2": "P"
+  }
+ ],
+ "settled": {
+  "settled_all": {
+   "n": 100,
+   "counts": {
+    "Y": 75,
+    "P": 3,
+    "N": 22,
+    "U": 0
+   },
+   "strict": 0.75,
+   "wilson95_strict": [
+    0.657,
+    0.825
+   ],
+   "lenient": 0.78,
+   "wilson95_lenient": [
+    0.689,
+    0.85
+   ]
+  },
+  "settled_ref_other": {
+   "n": 90,
+   "counts": {
+    "Y": 66,
+    "P": 3,
+    "N": 21,
+    "U": 0
+   },
+   "strict": 0.733,
+   "wilson95_strict": [
+    0.634,
+    0.814
+   ],
+   "lenient": 0.767,
+   "wilson95_lenient": [
+    0.669,
+    0.842
+   ]
+  },
+  "settled_ref_web": {
+   "n": 10,
+   "counts": {
+    "Y": 9,
+    "P": 0,
+    "N": 1,
+    "U": 0
+   },
+   "strict": 0.9,
+   "wilson95_strict": [
+    0.596,
+    0.982
+   ],
+   "lenient": 0.9,
+   "wilson95_lenient": [
+    0.596,
+    0.982
+   ]
+  },
+  "error_types": {
+   "text-#N-not-a-PR": 5,
+   "PR-named-as-origin-or-context": 10,
+   "PR-named-as-earlier-or-sibling-fix": 6,
+   "companion-commit-listed-as-fix": 3,
+   "deploy-revision-link": 1
+  }
+ },
+ "settlement": {
+  "r74": "The advisory names the ungated shared-chat branch of has_access_to_file as what lets the forged link pass the delete check; this commit gates it on read. It does real fixing work for one of the two impacts, which RULES.md counts as Y. Judge 1 changed N to Y.",
+  "r94": "The advisory text says the fix is dify#4231 and that #2400 only introduced proxy support earlier; #2400 predates the report and was not prepared for this fix. Judge 2 changed P to N (no effect on strict precision)."
+ }
+}
