@@ -94,8 +94,8 @@ Recovery pass (`e2b/jobs/src/jobs/affected-recover.ts`, `{ only: 'recover', jobs
 
 ## Testing
 
-- `pnpm build` (Biome including this file, `tsc`, unit tests): green, 2,365 passed, 5 skipped. Rebased on main
-  (3f8ef43, after #103).
+- `pnpm build` (Biome including this file, `tsc`, unit tests): green, 2,388 passed, 5 skipped. Rebased on main
+  (b2774f7, with #101 merged).
 - **Dry run on the real snapshot.** `recover()` ran locally with a fake API holding the 18 Dec staging data: the lake
   rows of the listed jobs and `package_advisories` (with D1's malicious flag). Its output equals the measurement,
   and its id lists equal the measured lists line for line:
