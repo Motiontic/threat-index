@@ -171,23 +171,44 @@ CVE List counts as live by the health rule, but its data lags (§4, §5).
 
 ## 9. D1 meter
 
-`SELECT day, d1_writes FROM budget`, 2026-12-18:
+`SELECT day, d1_writes FROM budget` (2026-12-18) gives the meter. It is one daily total, in D1 write units, with no
+per-writer split. So each rise below is set against what wrote in that interval:
 
-| Time | Meter |
-| --- | --- |
-| 04:30 | 982,527 |
-| 06:04 | 987,046 |
-| 06:13 (after the 06:00 jobs, CVE List's archive load among them) | 1,229,439 |
-| 09:03 | 1,412,269 |
-| 09:23 | **1,995,691** |
-| 10:21 | 1,996,187 |
+- for jobs, the rows in their manifest (`inbox/<job>/manifest.json` in R2, the sum of `chunks[].rows`);
+- for Worker runs, `runs.written`.
 
+Rows are not units: an upsert also writes its indexes, and the loader's derived tables add more. The 00:49 and 03:25
+readings are from #94 §7.
+
+| Interval | Meter at end | Rise | What wrote in it |
+| --- | --- | --- | --- |
+| 00:00 → 00:49 | 918,739 | 918,739 | `fix-commits-backfill-cve` fill day 2: **299,995** units (its `counts.json`), 59,999 inbox rows; **CVE List archive load** (00:16 → 00:26, cursor `5e54f8e`): **269,677** rows; Ubuntu `big-file` (→ 00:23): 28,217 rows; CWE first load: 957 rows; Worker runs catching up after 17 Dec's raw stop (OpenSSF 2,155, PoC-in-GitHub 208, Vulnrichment 188 written) |
+| 00:49 → 03:25 | 979,108 | 60,369 | 03:00 cycle: Ubuntu `big-file` 26,403 rows; OpenSSF 1,634 written; debian 304; nightly-fold and search-index jobs (no inbox rows) |
+| 03:25 → 06:04 | 987,046 | 7,938 | `fix-reach` ticks and small runs |
+| 06:04 → 06:13 | 1,229,439 | **242,393** | **CVE List archive load** (06:00 → 06:10, cursor `981f43d`): **240,155** rows; osv, red-hat and Nuclei jobs: 0 rows |
+| 06:13 → 09:03 | 1,412,269 | 182,830 | Ubuntu `big-file` (→ 06:24): 32,054 rows; GHSA DB 212, debian 208, Vulnrichment 71 written |
+| 09:03 → 09:23 | **1,995,691** | **583,422** | **Ubuntu's 09:00 Worker run: 173,129 written** (858 found); CVE List 1,707; debian 992; others under 50 |
+| 09:23 → 10:21 | 1,996,187 | 496 | `fix-reach`, CVE List's 10:21 run starting |
+
+By writer, for the whole day to 10:21 (about 2.0 M units):
+
+| Writer | Units | How it is known |
+| --- | --- | --- |
+| Ubuntu | **about 0.65 M** | 583,422 in its 09:00 run's interval, where nothing else wrote much; plus three `big-file` jobs of 86,674 rows in all (the 03:00-cycle interval, whose largest writer was its 26,403-row job, rose only 60,369) |
+| CVE List archive loads | **about 0.51 M or more** | 240,155 rows ≈ the 242,393 rise at 06:10; 269,677 rows at 00:26. The loader drains a job's chunks from a queue, so part of the 06:13 → 09:03 rise is probably the tail of the 06:10 load. |
+| `fix-commits-backfill-cve` fill day 2 | **0.30 M** | its own `counts.json` (299,995) |
+| Everything else (CVE List and GitHub sources in the Worker, debian, CWE, NVD, `fix-reach`, the loader's derived writes) | about 0.5 M | the rest |
+
+- The 1 M first-load cap was crossed at 06:10 by CVE List's archive load. The 1.6 M `D1_DAILY_WRITE_LIMIT` was crossed
+  at 09:00–09:15 by Ubuntu's Worker run. Neither is a `first-load` job, so neither was held back: they are `steady`
+  writes, which `reserveWrites` counts but never blocks.
 - The day is past `FIRST_LOAD_DAILY_CAP` (1,000,000), so `first-load` jobs are deferred to 19 Dec. It is also past the
   watchdog's 80% line (1,280,000) and `D1_DAILY_WRITE_LIMIT` (1,600,000), the project's own share of the monthly
   writes. The watchdog will flag 18 Dec.
-- **Ubuntu wrote 173,129 rows in its 09:00 run.** It ran in the Worker (`ok`, 858 found) instead of handing off a
-  `big-file` job, as it had done every cycle since 17 Dec 18:00. That one run is most of the jump from 1.41 M to
-  2.00 M. It is not a GitHub source and not part of #95, but it is the largest writer of the day.
+- **Ubuntu's 09:00 run** ran in the Worker (`ok`, 858 found, 173,129 written) instead of handing off a `big-file` job,
+  as it had done every cycle since 17 Dec 18:00. It is not a GitHub source and not part of #95.
+- **CVE List's two archive loads** are the cost of open item 1. Each one reloads about 240,000–270,000 records, where an
+  in-Worker catch-up of the same range writes only the changed files (1,707 written for 64 commits in hour 09).
 
 ## Open items
 
@@ -198,7 +219,7 @@ CVE List counts as live by the health rule, but its data lags (§4, §5).
 2. **CVE List lag:** at 10:28 it was 312 commits (about 2 days) behind `main`, catching up at one 1,000-request share an
    hour on the `:20` ticks plus the 3-hour cycles. Health says `live` throughout. Check at the 12:00 and 15:00 cycles
    that the cursor reaches the tip.
-3. **Ubuntu's 173,129-row run** (§9) pushed 18 Dec to about 2.0 M D1 writes. Find out why its 09:00 run wrote in the
+3. **Ubuntu's 173,129-row run** (§9, about 583,000 units) took 18 Dec past the 1.6 M line, after CVE List's two archive loads (about 510,000) and fill day 2 (300,000). Find out why its 09:00 run wrote in the
    Worker instead of as a job.
 4. The fair share on a backlog like OpenSSF's of hour 00 was not seen: that backlog was gone before the deploy (§6).
    CVE List's catch-up showed the same mechanism (share reached, paced, skipped, resumed).
