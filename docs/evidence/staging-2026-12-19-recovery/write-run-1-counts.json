@@ -1,0 +1,112 @@
+{
+    "jobId": "01MA4Q0ND35HWJF7NFAMPG20C7",
+    "createdAt": "2026-12-18T13:56:37.014Z",
+    "dryRun": false,
+    "dailyWriteCap": 1000000,
+    "meterAtStart": 2673986,
+    "watchdogRoom": -1593986,
+    "sources": {
+        "github-advisory-db": {
+            "jobs": [
+                "01M8BVM7ESJAJFN549YMSBCQBF-0",
+                "01M8DF45E8ZPDMWQRKAWZXW67Q-0",
+                "01M8PST9K4FC562CQE8M4H73JB-1",
+                "01M8Q43WB88JDWX7TDAMM42J8E-0",
+                "01M8Y6PVZHSGT6RA8GT0H7JC74-1",
+                "01M9403F46RQSCNA1GA2B87G7Q-0",
+                "01M94Z07YMTAF6QWBJP4JC725G-1",
+                "01M97HCYZZ4AFSERJZAHR42EZN-1",
+                "01M9BD01KH7914WB8PGC7X1K31-0",
+                "01M9BQ9MS7V8R958R5N07V450C-16",
+                "01M9C1K6K4JSD3KCAJ7QC4F9XW-0",
+                "01M9EKZXQ17X3NP68B41KCJR48-13",
+                "01M9H6CNVY753XP3F11DP55CHS-0",
+                "01M9VT947AP5X42JXAJBSSQ6E4-1",
+                "01M9YCNV0RQ1E92JS9KRVCZ77X-1",
+                "01MA375P63F79SV3NMK4M0NKJJ-8",
+                "01MA3HF8VN66RBS6Z2TZ72WA5G-3"
+            ],
+            "records": 38632,
+            "missing": 68,
+            "stale": 4,
+            "current": 38559,
+            "sent": 0,
+            "units": 0,
+            "byJob": {
+                "01MA3HF8VN66RBS6Z2TZ72WA5G-3": {
+                    "missing": 68,
+                    "stale": 4
+                }
+            },
+            "done": false
+        },
+        "cve-list": {
+            "jobs": [
+                "01MA3VRVY7PSWNZ1RHDYGNP3TA-0"
+            ],
+            "records": 52595,
+            "missing": 0,
+            "stale": 17,
+            "current": 2594,
+            "sent": 0,
+            "units": 0,
+            "byJob": {
+                "01MA3VRVY7PSWNZ1RHDYGNP3TA-0": {
+                    "missing": 0,
+                    "stale": 17
+                }
+            },
+            "done": false
+        },
+        "ubuntu": {
+            "jobs": [
+                "01M8GP42DMV0RD6DVEM498C1MY-0",
+                "01M8H0DN8TAAPV1CD0CB6X2V50-0",
+                "01M8HAQ873PA68J1JN363PSC0T-0",
+                "01MA2JJGCY52NSDFBGX9E388BF-0",
+                "01MA2WW3BPAH309H1D6N1WZVA8-0",
+                "01MA375P632HZKGMJ1B5T4TFE1-0",
+                "01MA3HF8VNSKKGPVR7QP87D75X-0",
+                "01MA3VRVY7CE807SSNAE2X31DM-0"
+            ],
+            "records": 67419,
+            "missing": 52060,
+            "stale": 1769,
+            "current": 13590,
+            "sent": 0,
+            "units": 0,
+            "byJob": {
+                "01MA3HF8VNSKKGPVR7QP87D75X-0": {
+                    "missing": 8346,
+                    "stale": 1010
+                },
+                "01MA375P632HZKGMJ1B5T4TFE1-0": {
+                    "missing": 9076,
+                    "stale": 551
+                },
+                "01MA3VRVY7CE807SSNAE2X31DM-0": {
+                    "missing": 9656,
+                    "stale": 208
+                },
+                "01MA2JJGCY52NSDFBGX9E388BF-0": {
+                    "missing": 9975,
+                    "stale": 0
+                },
+                "01M8HAQ873PA68J1JN363PSC0T-0": {
+                    "missing": 4151,
+                    "stale": 0
+                },
+                "01M8H0DN8TAAPV1CD0CB6X2V50-0": {
+                    "missing": 870,
+                    "stale": 0
+                },
+                "01MA2WW3BPAH309H1D6N1WZVA8-0": {
+                    "missing": 9986,
+                    "stale": 0
+                }
+            },
+            "done": false
+        }
+    },
+    "ignored": []
+}
