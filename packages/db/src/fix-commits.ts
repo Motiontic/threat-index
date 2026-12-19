@@ -77,6 +77,8 @@ export async function deriveFixCommitsFor(
   dbs: DatabaseMap,
   vulnKeys: readonly string[],
   clock: () => Date = () => new Date(),
+  /** The derive is a backfill job's: its writes also count in `bulk_writes` (writeRows' `bulk`). */
+  bulk = false,
 ): Promise<DeriveResult> {
   const result: DeriveResult = { keys: vulnKeys.length, upserts: 0, deletes: 0, rounds: 0 };
   if (vulnKeys.length === 0) return result;
@@ -86,14 +88,14 @@ export async function deriveFixCommitsFor(
   while (pending.length > 0) {
     if (result.rounds >= MAX_DERIVE_ROUNDS) {
       // One last read-only round: the last write may already have settled the rows.
-      const check = await deriveRound(db, dbs, pending, clock, false);
+      const check = await deriveRound(db, dbs, pending, clock, false, bulk);
       if (check.written.length === 0) break;
       throw new Error(
         `fix commits: ${check.written.length} keys still changing after ${MAX_DERIVE_ROUNDS} rounds`,
       );
     }
     result.rounds++;
-    const round = await deriveRound(db, dbs, pending, clock, true);
+    const round = await deriveRound(db, dbs, pending, clock, true, bulk);
     result.upserts += round.upserts;
     result.deletes += round.deletes;
     // Only keys that were written can have been raced; the others already match the stored fix_refs.
@@ -161,6 +163,7 @@ async function deriveRound(
   vulnKeys: readonly string[],
   clock: () => Date,
   write: boolean,
+  bulk: boolean,
 ): Promise<{ upserts: number; deletes: number; written: string[] }> {
   const out = { upserts: 0, deletes: 0, written: [] as string[] };
   const plans = await planRound(db, vulnKeys);
@@ -184,7 +187,7 @@ async function deriveRound(
     out.written.push(p.key);
   }
   for (let i = 0; i < writes.length; i += MAX_ROWS_PER_CHUNK) {
-    await writeRowsOnly(dbs, writes.slice(i, i + MAX_ROWS_PER_CHUNK), { priority: 'steady', now });
+    await writeRowsOnly(dbs, writes.slice(i, i + MAX_ROWS_PER_CHUNK), { priority: 'steady', now, bulk });
   }
   return out;
 }

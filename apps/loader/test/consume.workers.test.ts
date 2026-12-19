@@ -109,6 +109,28 @@ const hasEvent = (e: string) => events().some((x) => x.event === e);
 const exists = async (key: string) => (await env.BUCKET.head(key)) !== null;
 
 describe('loading', () => {
+  it("a backfill job's chunk (bulk) is also counted in the day's bulk_writes; any other chunk is not", async () => {
+    // protects=the split ti-api measures normal writes by (recovery reserve, control 0008); fails_when=the loader
+    // drops the flag, so recovery's own writes read as normal and the reserve grows by them; no_claim=which kinds
+    // are bulk (ti-api, internal-jobs.workers.test.ts)
+    const split = async () =>
+      await env.DB_CONTROL.prepare('SELECT d1_writes AS n, bulk_writes AS bulk FROM budget WHERE day = ?1')
+        .bind(today())
+        .first<{ n: number; bulk: number | null }>();
+    await put(KEY, await gz(sample));
+    const { m } = await run(body({ bulk: true }));
+    expect(m.ack).toHaveBeenCalledOnce();
+    expect(await split()).toEqual({ n: 17, bulk: 17 });
+    await put(KEY, await gz(sample));
+    await run(body());
+    expect((await split())?.bulk).toBe(17);
+    expect((await split())?.n).toBeGreaterThan(17);
+    // A day not split yet (a row from before control 0008) stays unsplit: NULL + n is NULL.
+    await env.DB_CONTROL.prepare('UPDATE budget SET bulk_writes = NULL WHERE day = ?1').bind(today()).run();
+    await put(KEY, await gz(sample));
+    await run(body({ bulk: true }));
+    expect((await split())?.bulk).toBeNull();
+  });
   it('writes every inbox table, deletes the chunk, counts the budget and acks', async () => {
     await env.DB_ADVISORIES.prepare(
       "INSERT INTO advisories (source, source_id, modified) VALUES ('nvd', 'CVE-2026-0000', '2026-01-01')",
@@ -354,6 +376,8 @@ describe('bad message bodies', () => {
     ['rows 1.5', body({ rows: 1.5 })],
     ['rows as a string', body({ rows: '5' as unknown as number })],
     ['bad priority', body({ priority: 'urgent' as never })],
+    ['bulk on a first-load chunk', body({ priority: 'first-load', bulk: true })],
+    ['bulk not true', body({ bulk: 'yes' as never })],
   ];
   it.each(cases)('acks %s without touching R2', async (_name, b) => {
     await put('inbox/other/0.ndjson.gz', 'keep me');

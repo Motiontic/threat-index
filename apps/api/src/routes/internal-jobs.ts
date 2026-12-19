@@ -1,4 +1,4 @@
-import { budgetUsage, parseRecoverCap } from '@ti/core/budget';
+import { BULK_WRITE_JOB_KINDS, parseRecoverCap, recoverMeter } from '@ti/core/budget';
 import { cursorInBounds, readCheckedPair } from '@ti/core/changelist';
 import type { JobRequest } from '@ti/core/control';
 import { feedBuiltAt } from '@ti/core/feed-cursor';
@@ -413,16 +413,29 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
         req.kind === 'first-load' && repo && 'url' in req && req.url && !('cursor' in req && req.cursor)
           ? archiveCursor(repo, req.url)
           : null;
-      // The recovery pass's cap is this environment's, never the caller's, and it needs the meter as it starts so
-      // it can stop short of the watchdog line (e2b/jobs/src/jobs/affected-recover.ts). Set last: they win.
-      let recoverLimits: { dailyWriteCap: number; meterAtStart: number } | undefined;
+      // The recovery pass's cap is this environment's, never the caller's. It also needs the meter as it starts and
+      // the reserve for the rest of the day's normal writes (measured over the last days), so that it and the feeds
+      // stay under the watchdog line together (e2b/jobs/src/jobs/affected-recover.ts). Set last: they win.
+      let recoverLimits: { dailyWriteCap: number; meterAtStart: number; steadyReserve: number } | undefined;
       if (req.kind === 'affected-backfill' && 'only' in req && req.only === 'recover') {
         const { cap, invalid } = parseRecoverCap(c.env.AFFECTED_RECOVER_DAILY_CAP);
         if (invalid) log('recover_cap_invalid', { jobId: id, kind: req.kind }); // never the value itself
+        const meter = await recoverMeter(c.env.DB_CONTROL, now());
         recoverLimits = {
           dailyWriteCap: cap,
-          meterAtStart: (await budgetUsage(c.env.DB_CONTROL, now())).d1Writes,
+          meterAtStart: meter.meterAtStart,
+          steadyReserve: meter.reserve.reserve,
         };
+        console.log(
+          JSON.stringify({
+            msg: 'recover_reserve',
+            jobId: id,
+            meterAtStart: meter.meterAtStart,
+            reserve: meter.reserve.reserve,
+            percentile: meter.reserve.percentile,
+            days: meter.reserve.days,
+          }),
+        );
       }
       await c.env.BUCKET.put(
         `${jobPrefix(id)}request.json`,
@@ -617,10 +630,18 @@ export function createInternalJobsRoute(deps: InternalJobsDeps = {}) {
       }
     }
 
-    // Priority comes from the job's kind, never from the manifest.
+    // Priority, and whether the chunk is a backfill's (counted apart in `bulk_writes`, so ti-api can measure the
+    // normal writes the recovery pass leaves room for), come from the job's kind, never from the manifest.
     const priority = row.kind === 'first-load' ? 'first-load' : 'steady';
+    const bulk = priority === 'steady' && BULK_WRITE_JOB_KINDS.includes(row.kind);
     const messages = parsed.manifest.chunks.map((ch): { body: LoadMessage } => ({
-      body: { jobId: id, chunkKey: ch.key, rows: ch.rows, priority },
+      body: {
+        jobId: id,
+        chunkKey: ch.key,
+        rows: ch.rows,
+        priority,
+        ...(bulk ? { bulk: true as const } : {}),
+      },
     }));
     try {
       for (let i = 0; i < messages.length; i += SEND_BATCH)

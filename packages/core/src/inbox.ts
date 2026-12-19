@@ -36,6 +36,11 @@ export interface LoadMessage {
   chunkKey: string;
   rows: number;
   priority: WritePriority;
+  /**
+   * Set by ti-api from the job row's kind (BULK_WRITE_JOB_KINDS in ./budget), never from the sandbox: the chunk is a
+   * backfill's, so the loader also counts it in the day's `bulk_writes`. Steady only.
+   */
+  bulk?: true;
 }
 
 /** inbox/<jobId>/<n>.ndjson.gz */

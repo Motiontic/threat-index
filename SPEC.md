@@ -1,32 +1,49 @@
-# SPEC: the hourly continue also resumes a deferred non-git first pass
+# SPEC: the recovery pass leaves a measured reserve for the day's normal writes
 
 ## Problem
 
-The planner's hourly continue tick (`CONTINUE_CRON`, `20 * * * *`) resumes only git sources whose cursor is
-mid-range. Any other source whose run stopped at the GitHub hour (`github-deferred`) waits for its next cadence
-tick, because `isDue` counts that run as a success.
-
-On 18 Dec 2026, `github-repo-advisories` (daily) ran 12:01–12:30 UTC and stopped at the GitHub hourly cap with its
-first pass at repo 166 of 225. The 14:45 UTC daily tick came under three hours later, so nothing ran until 14:45 on
-19 Dec. That is about 26 hours lost for each hour of GitHub budget the pass uses.
+On 19 Dec 2026 staging's D1 write meter passed the watchdog line (1,280,000, 80% of 1,600,000) at about 03:30 UTC
+(1,283,300 at 03:34). The 02:30 recovery pass (`affected-backfill { only: 'recover' }`, job
+`01MA5SJA00545NQWC0JV4AE61C`) saw a meter of 226,971 and sent 852,862 units: all of
+`1,280,000 - 200,000 - 226,971`. The flat 200,000 reserve was less than the rest of the day's normal writes: during
+Ubuntu's 18 Dec 14:04 republish each 3-hourly Ubuntu update job writes about 200,000 units, and the 03:01 one took
+the day over the line. The owner's rule: recovery runs at up to 1,000,000 a day, never at the expense of live feeds,
+and never by editing the meter.
 
 ## Behaviour
 
-1. On the continue tick, a source that is not git is resumed from its saved cursor when all of these hold:
-   - it has a pull config and is not loaded by a daily job, and its licence and KV override allow ingest;
-   - its latest run ended `deferred` (step 0) or `ok` (after progress) with a `github-deferred` error, as `step.ts` writes it since #110. plan()'s own `deferred` row for a source the first-run heavy cap held back (`HELD_REASON`) does not count;
-   - it has a cursor and a success behind it (a first load stays on `FIRST_RUN_CRON`);
-   - its first pass is not finished: no earlier run ended `unchanged`, or `ok` without stopping short (step limit,
-     `github-deferred`), and no first-load or big-file job completed. That is the same test as the step's
-     `firstPass`;
-   - it is not a heavy source (E2B jobs keep their own cap).
-2. A run still running, a failed run, or a run that stopped at the step limit is not resumed this way.
-3. The resumed step is an ordinary step: the same GitHub guard, hourly cap and per-source share
-   (`GITHUB_SOURCE_HOURLY_SHARE`) apply. If the hour is still used, the run ends `deferred` at once, and the next hour
-   tries again.
-4. Git sources behave as before.
+1. The meter keeps one more figure per UTC day: `budget.bulk_writes` (control migration 0008), the part of
+   `d1_writes` written by backfill jobs (`BULK_WRITE_JOB_KINDS`: `affected-backfill`, its recovery pass included,
+   `fix-commits-backfill`, `fix-commits-backfill-cve`), together with the `fix_commits` their chunks derive.
+   `d1_writes - bulk_writes` is the day's normal writes: feeds, update jobs, first loads.
+   - ti-api marks a load message `bulk: true` from the job row's kind, never from the manifest. The loader rejects
+     `bulk` on anything but a steady chunk.
+   - Days that existed when 0008 is applied, today included, get `bulk_writes = NULL` (not split) and stay NULL;
+     each new day starts at 0.
+2. When ti-api starts a recovery pass it stamps, next to the cap and `meterAtStart`, `steadyReserve`, built only
+   from split days (a row before today with `bulk_writes` not NULL, looked for over the last 30 days):
+   - fewer than 3 split days: 200,000 (the floor);
+   - otherwise the 95th percentile (nearest rank) of `d1_writes - bulk_writes` over the latest 7 split days, clamped
+     to 200,000–500,000, so one odd day cannot stop recovery (owner: about 1,000,000 a day).
+   A day from before 0008 measures the backfill itself, not the feeds, so it is never used. ti-api logs
+   `recover_reserve` with each day's figure.
+3. The pass sends at most `min(cap - other passes today, 1,280,000 - meterAtStart - steadyReserve)`, clamping the
+   reserve to 200,000–500,000 itself too, and writes `steadyReserve` into `counts.json`. A request without one uses
+   200,000.
+4. Normal writes are never stopped or delayed by any of this. The meter is only ever added to.
 
 ## Acceptance
 
-- Workers tests in `apps/collector/test/planner.workers.test.ts` fail on the old planner and pass on the new one.
-- `pnpm build` is clean; Witness `make ci` (Workers tests) is green.
+- No split days (19 Dec's staging rows, all from before 0008): the 200,000 floor; at day 1's meter of 226,971 the pass
+  may send 853,029, not 0.
+- 3 split days: their p95. A huge outlier day (3,370,689): clamped to 500,000, room 553,029 at 226,971.
+- A quiet week (largest normal day under 200,000) keeps the floor; only the latest 7 split days count.
+- A backfill chunk adds to `bulk_writes`; a feed, update or first-load chunk does not; a NULL day stays NULL.
+- The reserve tests fail on `main` (`657f469`).
+
+## Out of scope
+
+- The first-load gate (`FIRST_LOAD_DAILY_CAP`, 1,000,000 on staging) is unchanged. It is the one meter check that
+  holds writes back: first-load chunks wait for the next UTC day once the meter passes it.
+- The Ubuntu update jobs' 200,000-unit stop (`UPDATE_PACKAGE_WRITE_CAP`) and #101's loader filter are unchanged; see
+  PROOF §3.

@@ -357,6 +357,14 @@ describe('POST /internal/jobs (start)', () => {
     )
       .bind(day, 400_000)
       .run();
+    // The days before: two split (1,100,000 written, 1,000,000 of it backfill: 100,000 normal; and 9,000,000 normal
+    // 8 days back) and one not split (700,000, from before control 0008: never used). Two split days: the floor.
+    const before = (n: number) => new Date(clock.getTime() - n * 86_400_000).toISOString().slice(0, 10);
+    await env.DB_CONTROL.prepare(
+      'INSERT OR REPLACE INTO budget (day, d1_writes, bulk_writes) VALUES (?1, 1100000, 1000000), (?2, 700000, NULL), (?3, 9000000, 0)',
+    )
+      .bind(before(1), before(2), before(8))
+      .run();
     const stored = async (n: number, bindings: Partial<Bindings>, extra: object) => {
       ids.push(ULID(n));
       const res = await ops(app(bindings), 'POST', '/internal/jobs', {
@@ -374,14 +382,26 @@ describe('POST /internal/jobs (start)', () => {
         unknown
       >;
     };
-    expect(await stored(94, { AFFECTED_RECOVER_DAILY_CAP: '1000000' }, { only: 'recover' })).toMatchObject({
+    expect(
+      await stored(94, { AFFECTED_RECOVER_DAILY_CAP: '1000000' }, { only: 'recover', steadyReserve: 0 }),
+    ).toMatchObject({
       only: 'recover',
       dailyWriteCap: 1_000_000,
       meterAtStart: 400_000,
+      // Fewer than 3 split days: the 200,000 floor. A caller's 0 is never stored.
+      steadyReserve: 200_000,
     });
+    expect(logs.join('\n')).toContain('recover_reserve');
+    // A third split day: the p95 of the three (9,000,000) is clamped to 500,000.
+    await env.DB_CONTROL.prepare(
+      'INSERT OR REPLACE INTO budget (day, d1_writes, bulk_writes) VALUES (?1, 450000, 0)',
+    )
+      .bind(before(3))
+      .run();
     expect(await stored(95, {}, { only: 'recover' })).toMatchObject({
       dailyWriteCap: 600_000,
       meterAtStart: 400_000,
+      steadyReserve: 500_000,
     });
     logs.length = 0;
     expect(await stored(96, { AFFECTED_RECOVER_DAILY_CAP: '5000000' }, { only: 'recover' })).toMatchObject({
@@ -390,7 +410,9 @@ describe('POST /internal/jobs (start)', () => {
     expect(logs.join('\n')).toContain('recover_cap_invalid');
     expect(logs.join('\n')).not.toContain('5000000');
     const malicious = await stored(97, { AFFECTED_RECOVER_DAILY_CAP: '1000000' }, { only: 'malicious' });
-    expect('dailyWriteCap' in malicious || 'meterAtStart' in malicious).toBe(false);
+    expect('dailyWriteCap' in malicious || 'meterAtStart' in malicious || 'steadyReserve' in malicious).toBe(
+      false,
+    );
   });
   it('fix-commits-backfill takes dryRun, stored in request.json; no other kind does', async () => {
     // protects=the operator's dry run reaches the job; fails_when=dryRun is dropped, accepted for another kind,
@@ -432,15 +454,16 @@ describe('POST /internal/jobs (start)', () => {
     });
     expect(again.status).toBe(200);
     expect(await again.json()).toEqual({ jobId: ULID(90), status: 'running', existing: true });
-    // Complete: every chunk is queued at steady, whatever the manifest says.
+    // Complete: every chunk is queued at steady, whatever the manifest says, and marked bulk (a backfill's writes,
+    // counted apart so the recovery reserve measures normal writes only).
     await putManifest(
       ULID(90),
-      chunks(ULID(90), 2).map((c) => ({ ...c, priority: 'first-load' })),
+      chunks(ULID(90), 2).map((c) => ({ ...c, priority: 'first-load', bulk: false })),
     );
     await asJob(call, ULID(90), 'complete', { ok: true });
     const msgs = load.batches.flat().filter((m) => m.jobId === ULID(90));
     expect(msgs).toHaveLength(2);
-    expect(msgs.every((m) => m.priority === 'steady')).toBe(true);
+    expect(msgs.every((m) => m.priority === 'steady' && m.bulk === true)).toBe(true);
   });
   it('400 for a bad body; 501 for a kind that is not enabled', async () => {
     enabled = ['echo', 'first-load'];
@@ -771,6 +794,8 @@ describe('complete', () => {
       const msgs = load.batches.flat().filter((m) => m.jobId === jid);
       expect(msgs).toHaveLength(3);
       expect(msgs.every((m) => m.priority === want)).toBe(true);
+      // Feeds, update jobs and first loads are normal writes: never marked bulk.
+      expect(msgs.some((m) => 'bulk' in m)).toBe(false);
     }
   });
   it('a load job that left package rows out gets a pending marker the API writes, before anything is queued', async () => {

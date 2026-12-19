@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type BudgetDay,
   FIRST_LOAD_DAILY_CAP,
   MAX_FIRST_LOAD_DAILY_CAP,
   MAX_RECOVER_DAILY_CAP,
+  MAX_RECOVER_STEADY_RESERVE,
   MIN_FIRST_LOAD_DAILY_CAP,
+  MIN_NORMAL_WRITE_DAYS,
   MIN_RECOVER_DAILY_CAP,
+  NORMAL_WRITE_DAYS,
+  normalWriteReserve,
   parseFirstLoadCap,
   parseRecoverCap,
   RECOVER_DAILY_CAP,
+  RECOVER_STEADY_RESERVE,
+  recoverWatchdogRoom,
   releaseWrites,
   reserveWrites,
   secondsUntilUtcMidnight,
@@ -121,5 +128,87 @@ describe('utc helpers', () => {
     expect(utcDay(new Date('2026-11-23T23:59:59Z'))).toBe('2026-11-23');
     expect(secondsUntilUtcMidnight(new Date('2026-11-23T23:59:30Z'))).toBe(30);
     expect(secondsUntilUtcMidnight(new Date('2026-11-24T00:00:00Z'))).toBe(86_400);
+  });
+});
+
+describe('the recovery reserve for normal writes (normalWriteReserve)', () => {
+  // Staging's budget rows as read on 19 Dec 2026 (ti_control, --remote SELECT). None is split: control 0008 sets every
+  // row that exists when it is applied to bulk_writes NULL.
+  const staging: BudgetDay[] = [
+    { day: '2026-12-12', d1Writes: 35_185, bulkWrites: null },
+    { day: '2026-12-13', d1Writes: 5_329, bulkWrites: null },
+    { day: '2026-12-14', d1Writes: 15_119, bulkWrites: null },
+    { day: '2026-12-15', d1Writes: 24_170, bulkWrites: null },
+    { day: '2026-12-16', d1Writes: 52_830, bulkWrites: null },
+    { day: '2026-12-17', d1Writes: 1_428_341, bulkWrites: null },
+    { day: '2026-12-18', d1Writes: 3_370_689, bulkWrites: null },
+    { day: '2026-12-19', d1Writes: 1_283_457, bulkWrites: null },
+  ];
+  const split = (day: string, normal: number, bulk = 0): BudgetDay => ({
+    day,
+    d1Writes: normal + bulk,
+    bulkWrites: bulk,
+  });
+
+  it('no split days: the 200,000 floor, so day 1 (meter 226,971) still sends about 853k', () => {
+    // protects=the owner's ~1 M a day; fails_when=days from before the split (which hold the backfill itself) size the
+    // reserve, as the first version did (3,370,689: recovery paused for a week); no_claim=how the pass applies it
+    const r = normalWriteReserve(staging, '2026-12-20');
+    expect(r).toEqual({ reserve: RECOVER_STEADY_RESERVE, percentile: null, days: [] });
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(853_029);
+    expect(normalWriteReserve([], '2026-12-20').reserve).toBe(RECOVER_STEADY_RESERVE);
+  });
+
+  it('fewer than 3 split days: still the floor; 3 split days: their p95', () => {
+    const two = [split('2026-12-20', 300_000, 800_000), split('2026-12-21', 350_000, 850_000)];
+    expect(normalWriteReserve([...staging, ...two], '2026-12-22')).toMatchObject({
+      reserve: RECOVER_STEADY_RESERVE,
+      percentile: null,
+    });
+    const three = [...two, split('2026-12-22', 280_000, 900_000)];
+    const r = normalWriteReserve([...staging, ...three], '2026-12-23');
+    // Only the split days, without their backfill share; today's partial row is never read.
+    expect(r.days).toEqual([
+      { day: '2026-12-20', normal: 300_000 },
+      { day: '2026-12-21', normal: 350_000 },
+      { day: '2026-12-22', normal: 280_000 },
+    ]);
+    expect(r.percentile).toBe(350_000);
+    expect(r.reserve).toBe(350_000);
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(703_029);
+    expect(MIN_NORMAL_WRITE_DAYS).toBe(3);
+  });
+
+  it('a huge outlier day is clamped to 500,000, so one odd day cannot stop recovery', () => {
+    const days = [
+      split('2026-12-20', 60_000),
+      split('2026-12-21', 3_370_689), // an odd day: a republish, a fill
+      split('2026-12-22', 50_000),
+      split('2026-12-23', 40_000),
+    ];
+    const r = normalWriteReserve(days, '2026-12-24');
+    expect(r.percentile).toBe(3_370_689);
+    expect(r.reserve).toBe(MAX_RECOVER_STEADY_RESERVE);
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(553_029);
+  });
+
+  it('a quiet week keeps the floor; at most the 7 latest split days count', () => {
+    const quiet = [
+      split('2026-12-10', 900_000), // the 8th split day back: not counted
+      ...['11', '12', '13', '14', '15', '16', '17'].map((d, i) =>
+        split(`2026-12-${d}`, 40_000 + i * 1_000, 500_000),
+      ),
+    ];
+    const r = normalWriteReserve(quiet, '2026-12-18');
+    expect(r.days).toHaveLength(NORMAL_WRITE_DAYS);
+    expect(r.percentile).toBe(46_000);
+    expect(r.reserve).toBe(RECOVER_STEADY_RESERVE);
+    expect(() => normalWriteReserve([], 'nope')).toThrow(RangeError);
+  });
+
+  it('only steady writes can be counted as bulk', async () => {
+    await expect(
+      reserveWrites(noQueries, 1, 'first-load', new Date(), FIRST_LOAD_DAILY_CAP, true),
+    ).rejects.toThrow('only steady');
   });
 });

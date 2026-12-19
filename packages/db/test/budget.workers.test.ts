@@ -3,6 +3,8 @@ import {
   budgetUsage,
   D1_DAILY_WRITE_LIMIT,
   FIRST_LOAD_DAILY_CAP,
+  RECOVER_STEADY_RESERVE,
+  recoverMeter,
   releaseWrites,
   reserveWrites,
 } from '@ti/core/budget';
@@ -120,5 +122,57 @@ describe('budgetUsage', () => {
     const u = await budgetUsage(db, NOW);
     expect(u.d1Writes).toBe(25_000 + D1_DAILY_WRITE_LIMIT);
     expect(u.firstLoadRemaining).toBe(0);
+  });
+});
+
+describe('backfill writes counted apart (bulk_writes, control 0008)', () => {
+  const split = async (day = '2026-11-23') =>
+    await db
+      .prepare('SELECT d1_writes AS n, bulk_writes AS bulk FROM budget WHERE day = ?1')
+      .bind(day)
+      .first<{ n: number; bulk: number | null }>();
+
+  it('a bulk steady write counts in both; any other write only in d1_writes', async () => {
+    // protects=the split the recovery reserve is measured from; fails_when=bulk writes are not counted apart (the
+    // reserve then grows by recovery's own writes) or normal writes are; no_claim=which jobs are bulk (ti-api)
+    await reserveWrites(db, 1_000, 'steady', NOW, FIRST_LOAD_DAILY_CAP, true);
+    expect(await split()).toEqual({ n: 1_000, bulk: 1_000 });
+    await reserveWrites(db, 30, 'steady', NOW);
+    await reserveWrites(db, 20, 'first-load', NOW);
+    await reserveWrites(db, 500, 'steady', NOW, FIRST_LOAD_DAILY_CAP, true);
+    expect(await split()).toEqual({ n: 1_550, bulk: 1_500 });
+  });
+  it('a new day starts split at 0; a day not split yet (NULL) stays NULL', async () => {
+    await reserveWrites(db, 30, 'steady', NOW);
+    expect(await split()).toEqual({ n: 30, bulk: 0 });
+    await db.prepare('UPDATE budget SET bulk_writes = NULL').run();
+    await reserveWrites(db, 1_000, 'steady', NOW, FIRST_LOAD_DAILY_CAP, true);
+    expect(await split()).toEqual({ n: 1_030, bulk: null });
+  });
+  it("recoverMeter: today's meter and the reserve from the split days before", async () => {
+    // protects=what ti-api stamps into a recovery request; fails_when=today, a day not split, a day past the lookback
+    // or a backfill's writes count toward the reserve; no_claim=the pass's use of it (e2b affected-recover.test.ts)
+    expect(await recoverMeter(db, NOW)).toMatchObject({
+      meterAtStart: 0,
+      reserve: { reserve: RECOVER_STEADY_RESERVE, percentile: null },
+    });
+    await db
+      .prepare(
+        `INSERT INTO budget (day, d1_writes, bulk_writes) VALUES
+          ('2026-11-23', 226971, 0), ('2026-11-22', 1300000, 1000000), ('2026-11-21', 3370689, NULL),
+          ('2026-11-16', 400000, 0), ('2026-10-20', 5000000, 0)`,
+      )
+      .run();
+    // Two split days in the lookback (10-20 is 34 days back; 11-21 is not split): the floor.
+    let m = await recoverMeter(db, NOW);
+    expect(m.meterAtStart).toBe(226_971);
+    expect(m.reserve).toMatchObject({ reserve: RECOVER_STEADY_RESERVE, percentile: null });
+    await db
+      .prepare("INSERT INTO budget (day, d1_writes, bulk_writes) VALUES ('2026-11-17', 250000, 0)")
+      .run();
+    m = await recoverMeter(db, NOW);
+    // 11-16: 400,000; 11-17: 250,000; 11-22: 300,000 normal.
+    expect(m.reserve.days.map((d) => d.normal)).toEqual([400_000, 250_000, 300_000]);
+    expect(m.reserve.reserve).toBe(400_000);
   });
 });
