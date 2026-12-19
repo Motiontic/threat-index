@@ -23,13 +23,16 @@
  * Its cap is this environment's `AFFECTED_RECOVER_DAILY_CAP` (ti-api stamps it into the request; unset is 600,000, the
  * main and malicious passes' `DAILY_WRITE_CAP`). All three passes count each other's writes today against their own
  * cap (each reads the others' state), so together they never pass the largest cap. ti-api also stamps the D1 meter as
- * the job starts: the pass sends at most `WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE - meterAtStart`, so it cannot
- * be what carries the day past the watchdog's line, whatever the cap. `dryRun: true`
+ * the job starts, and the reserve for the rest of the day's normal writes, sized from the measured normal writes of the
+ * last 7 days (`steadyReserve`, normalWriteReserve in @ti/core/budget): the pass sends at most
+ * `min(cap, WATCHDOG_WRITE_LINE - meterAtStart - steadyReserve)`, so it and the feeds stay under the line together,
+ * whatever the cap. Until 19 Dec 2026 the reserve was a flat 200,000, and Ubuntu's update jobs took the day past the
+ * line an hour after day 1's 852,862 units. `dryRun: true`
  * counts and writes `jobs/<id>/counts.json` and `jobs/<id>/recover-ids.tsv` (`<id>\t<job>\tmissing|stale`, the same
  * shape as the 18 Dec measurement) and changes nothing else.
  */
 
-import { RECOVER_STEADY_RESERVE, WATCHDOG_WRITE_LINE } from '@ti/core/budget';
+import { RECOVER_STEADY_RESERVE, recoverWatchdogRoom } from '@ti/core/budget';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
@@ -64,6 +67,11 @@ export interface RecoverOptions {
   dryRun?: boolean;
   /** Today's D1 meter as the job started (ti-api). Unset: no stop short of the watchdog line, only the cap. */
   meterAtStart?: number;
+  /**
+   * What to leave under the line for the rest of the day's normal writes (ti-api: the measured normal writes of the
+   * last days, never under RECOVER_STEADY_RESERVE). Unset: RECOVER_STEADY_RESERVE.
+   */
+  steadyReserve?: number;
 }
 
 type Verdict = 'missing' | 'stale';
@@ -81,6 +89,8 @@ export interface RecoverCounts {
   dailyWriteCap: number;
   /** The meter ti-api saw at start, and what the watchdog line left this run (null: no meter given). */
   meterAtStart: number | null;
+  /** What this run left for the rest of the day's normal writes (null: no meter given, so no stop short of the line). */
+  steadyReserve: number | null;
   watchdogRoom: number | null;
   sources: Record<
     string,
@@ -144,11 +154,13 @@ export async function recover(
   let remaining = limits.dailyWriteCap - state.writesToday - othersToday;
   // The meter already holds what loaded today, this pass's earlier chunks included; the reserve is for the rest of
   // the day's steady writes, which are never stopped.
+  const steadyReserve = Math.max(RECOVER_STEADY_RESERVE, opts.steadyReserve ?? RECOVER_STEADY_RESERVE);
   const watchdogRoom =
-    opts.meterAtStart === undefined ? null : WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE - opts.meterAtStart;
+    opts.meterAtStart === undefined ? null : recoverWatchdogRoom(opts.meterAtStart, steadyReserve);
   if (watchdogRoom !== null && watchdogRoom < remaining) {
     ctx.log('watchdog line', {
       meterAtStart: opts.meterAtStart,
+      steadyReserve,
       room: Math.max(0, watchdogRoom),
       cap: remaining,
     });
@@ -198,6 +210,7 @@ export async function recover(
     dryRun: dry,
     dailyWriteCap: limits.dailyWriteCap,
     meterAtStart: opts.meterAtStart ?? null,
+    steadyReserve: opts.meterAtStart === undefined ? null : steadyReserve,
     watchdogRoom,
     sources: {},
     ignored,

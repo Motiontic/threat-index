@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type BudgetDay,
   FIRST_LOAD_DAILY_CAP,
   MAX_FIRST_LOAD_DAILY_CAP,
   MAX_RECOVER_DAILY_CAP,
   MIN_FIRST_LOAD_DAILY_CAP,
   MIN_RECOVER_DAILY_CAP,
+  NORMAL_WRITE_DAYS,
+  normalWriteReserve,
   parseFirstLoadCap,
   parseRecoverCap,
   RECOVER_DAILY_CAP,
+  RECOVER_STEADY_RESERVE,
+  recoverWatchdogRoom,
   releaseWrites,
   reserveWrites,
   secondsUntilUtcMidnight,
@@ -121,5 +126,79 @@ describe('utc helpers', () => {
     expect(utcDay(new Date('2026-11-23T23:59:59Z'))).toBe('2026-11-23');
     expect(secondsUntilUtcMidnight(new Date('2026-11-23T23:59:30Z'))).toBe(30);
     expect(secondsUntilUtcMidnight(new Date('2026-11-24T00:00:00Z'))).toBe(86_400);
+  });
+});
+
+describe('the recovery reserve for normal writes (normalWriteReserve)', () => {
+  // Staging's budget rows as read on 19 Dec 2026 (ti_control, --remote SELECT). None is split: all predate control 0008.
+  const staging: BudgetDay[] = [
+    { day: '2026-12-11', d1Writes: 40_765, bulkWrites: null },
+    { day: '2026-12-12', d1Writes: 35_185, bulkWrites: null },
+    { day: '2026-12-13', d1Writes: 5_329, bulkWrites: null },
+    { day: '2026-12-14', d1Writes: 15_119, bulkWrites: null },
+    { day: '2026-12-15', d1Writes: 24_170, bulkWrites: null },
+    { day: '2026-12-16', d1Writes: 52_830, bulkWrites: null },
+    { day: '2026-12-17', d1Writes: 1_428_341, bulkWrites: null },
+    { day: '2026-12-18', d1Writes: 3_370_689, bulkWrites: null },
+    { day: '2026-12-19', d1Writes: 226_971, bulkWrites: null },
+  ];
+
+  it('day 1 on staging (19 Dec): the measured days leave the recovery pass nothing', () => {
+    // protects=recovery never takes the room the feeds need (owner: up to 1 M a day, never at the expense of live
+    // feeds); fails_when=the reserve is the flat 200,000 that let day 1 send 852,862 units and Ubuntu's 03:01 update job
+    // carry the day past the line; no_claim=how the pass applies it (e2b affected-recover.test.ts)
+    const r = normalWriteReserve(staging, '2026-12-19');
+    expect(r.days.map((d) => d.day)).toEqual([
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-16',
+      '2026-12-17',
+      '2026-12-18',
+    ]);
+    expect(r.days.length).toBe(NORMAL_WRITE_DAYS);
+    // Over 7 days the 95th percentile (nearest rank) is the largest day; today's partial day is never read.
+    expect(r.percentile).toBe(3_370_689);
+    expect(r.reserve).toBe(3_370_689);
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBeLessThan(0);
+    // The flat reserve it replaces gave 853,029.
+    expect(recoverWatchdogRoom(226_971)).toBe(853_029);
+  });
+
+  it('subtracts the backfill share of a split day, and counts a day not split yet whole', () => {
+    const rows: BudgetDay[] = [
+      { day: '2026-12-20', d1Writes: 1_100_000, bulkWrites: 1_000_000 }, // normal 100,000
+      { day: '2026-12-21', d1Writes: 250_000, bulkWrites: null }, // not split: all 250,000 normal
+      { day: '2026-12-22', d1Writes: 1_200_000, bulkWrites: 950_000 }, // normal 250,000
+    ];
+    const r = normalWriteReserve(rows, '2026-12-23');
+    expect(r.days.filter((d) => d.normal > 0)).toEqual([
+      { day: '2026-12-20', normal: 100_000, split: true },
+      { day: '2026-12-21', normal: 250_000, split: false },
+      { day: '2026-12-22', normal: 250_000, split: true },
+    ]);
+    // A day with no row wrote nothing: normal 0.
+    expect(r.days.find((d) => d.day === '2026-12-16')).toEqual({ day: '2026-12-16', normal: 0, split: true });
+    expect(r.reserve).toBe(250_000);
+    // A quiet week with recovery running: the 1,000,000 cap still fits under the line.
+    expect(recoverWatchdogRoom(30_000, r.reserve)).toBe(1_000_000);
+  });
+
+  it('never goes under RECOVER_STEADY_RESERVE (a new environment, or a quiet week)', () => {
+    expect(normalWriteReserve([], '2026-12-19').reserve).toBe(RECOVER_STEADY_RESERVE);
+    const quiet = normalWriteReserve(
+      staging.filter((r) => r.day <= '2026-12-16'),
+      '2026-12-17',
+    );
+    expect(quiet.percentile).toBe(52_830);
+    expect(quiet.reserve).toBe(RECOVER_STEADY_RESERVE);
+    expect(() => normalWriteReserve([], 'nope')).toThrow(RangeError);
+  });
+
+  it('only steady writes can be counted as bulk', async () => {
+    await expect(
+      reserveWrites(noQueries, 1, 'first-load', new Date(), FIRST_LOAD_DAILY_CAP, true),
+    ).rejects.toThrow('only steady');
   });
 });

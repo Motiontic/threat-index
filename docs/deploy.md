@@ -133,6 +133,12 @@ TI_AFFECTED_RECOVER_DAILY_CAP=1000000
   (without the value); remove the line and redeploy to go back to the default; set it through `.env`, not the
   dashboard.
 - The maximum is the watchdog's 80% line. Whatever the cap, the pass also stops at
-  `1,280,000 - 200,000 - the meter as it starts`, so it is never what carries a day past the line; steady writes
-  later that day are not stopped and can.
+  `1,280,000 - the meter as it starts - the reserve`. ti-api sets the reserve from the normal writes of the 7 UTC days
+  before (`normalWriteReserve`: the 95th percentile of `d1_writes - bulk_writes`, never under 200,000), so recovery
+  and the day's feeds stay under the line together. It logs `recover_reserve` with each day's figure, and the job's
+  `counts.json` has `steadyReserve`. A day from before control migration 0008 has `bulk_writes` NULL and counts
+  whole, so the reserve errs high for the first 7 days after it is applied.
+- Normal writes are never stopped, by the line or by the reserve. Recovery only waits: on a day the measured normal
+  writes leave no room (for example while Ubuntu's 18 Dec republish runs), it sends nothing and the next 02:30 run
+  tries again.
 - It takes effect from the next recover job (the next 02:30 run).

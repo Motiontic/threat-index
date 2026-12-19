@@ -42,6 +42,8 @@ export async function writeRowsOnly(
     priority: WritePriority;
     now?: Date /** Defaults to FIRST_LOAD_DAILY_CAP. */;
     firstLoadCap?: number;
+    /** Steady only: a backfill job's rows, also counted in the day's `bulk_writes` (reserveWrites). */
+    bulk?: boolean;
   },
 ): Promise<WriteResult> {
   if (rows.length === 0) return { written: 0, statements: 0, deferred: false };
@@ -87,6 +89,7 @@ export async function writeRowsOnly(
     throw err;
   }
 
-  if (opts.priority === 'steady') await reserveWrites(control, plan.cost, 'steady', now);
+  if (opts.priority === 'steady')
+    await reserveWrites(control, plan.cost, 'steady', now, undefined, opts.bulk === true);
   return { written, statements: plan.statements.length, deferred: false };
 }

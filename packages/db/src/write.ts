@@ -53,6 +53,11 @@ export interface WriteOpts {
   now?: Date;
   /** Defaults to FIRST_LOAD_DAILY_CAP. */
   firstLoadCap?: number;
+  /**
+   * Steady only: the rows come from a backfill job (BULK_WRITE_JOB_KINDS), so they and the `fix_commits` they derive
+   * are also counted in the day's `bulk_writes`.
+   */
+  bulk?: boolean;
 }
 
 /**
@@ -77,5 +82,8 @@ export async function writeRowParts(
     total.statements += res.statements;
   }
   if (fixKeys.size === 0) return total;
-  return { ...total, fixes: await deriveFixCommitsFor(dbs, [...fixKeys].sort()) };
+  return {
+    ...total,
+    fixes: await deriveFixCommitsFor(dbs, [...fixKeys].sort(), undefined, opts.bulk === true),
+  };
 }

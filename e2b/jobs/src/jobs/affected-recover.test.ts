@@ -351,6 +351,71 @@ describe('affected-backfill only: recover', () => {
     expect(over.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
   });
 
+  it('leaves the measured reserve for normal writes, not a flat 200,000 (19 Dec day 1)', async () => {
+    // protects=recovery plus the day's normal writes stay under the line (owner: never at the expense of live feeds);
+    // fails_when=the stamped steadyReserve is ignored, so day 1's meter (226,971) leaves 853,029 units and Ubuntu's
+    // update jobs then carry the day past the line; no_claim=how ti-api measures the reserve (@ti/core budget.test.ts)
+    const api = seeded();
+    const { ctx, logs } = fakeCtx(api);
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), ctx, deps(), limits(1_000_000), {
+      meterAtStart: 226_971,
+      steadyReserve: 3_370_689,
+    });
+    expect(counts(api, RUN)).toMatchObject({
+      meterAtStart: 226_971,
+      steadyReserve: 3_370_689,
+      watchdogRoom: WATCHDOG_WRITE_LINE - 3_370_689 - 226_971,
+    });
+    expect(sentRows(api, RUN)).toEqual([]);
+    expect(api.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
+    expect(logs.find((l) => l.msg === 'watchdog line')?.extra).toMatchObject({
+      steadyReserve: 3_370_689,
+      room: 0,
+    });
+
+    // A reserve that leaves exactly 10 units: record 1 (6 units) goes, record 2 does not.
+    const some = seeded();
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(some).ctx, deps(), limits(1_000_000), {
+      meterAtStart: 30_000,
+      steadyReserve: WATCHDOG_WRITE_LINE - 30_000 - 10,
+    });
+    expect(counts(some, RUN)).toMatchObject({ watchdogRoom: 10 });
+    expect(sentRows(some, RUN).map(brief)).toEqual([
+      'affected:upsert:GHSA-aaaa-bbbb-0001:pkg-1',
+      'package_advisories:upsert:GHSA-aaaa-bbbb-0001',
+    ]);
+
+    // Never less than the 200,000 floor, whatever a request says.
+    const low = seeded();
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(low).ctx, deps(), limits(1_000_000), {
+      meterAtStart: WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE,
+      steadyReserve: 0,
+    });
+    expect(counts(low, RUN)).toMatchObject({ steadyReserve: RECOVER_STEADY_RESERVE, watchdogRoom: 0 });
+    expect(sentRows(low, RUN)).toEqual([]);
+  });
+
+  it('run reads steadyReserve from request.json and rejects a bad one', async () => {
+    // protects=ti-api's measured reserve reaches the pass; fails_when=it is dropped between request.json and recover;
+    // no_claim=ti-api's stamping (apps/api internal-jobs.workers.test.ts)
+    const api = seeded();
+    const req = (id: string, extra: object) =>
+      api.putObject(
+        `${jobPrefix(id)}request.json`,
+        JSON.stringify({ kind: 'affected-backfill', only: 'recover', ...extra }),
+        'application/json',
+      );
+    await req(RUN, { dailyWriteCap: 1_000_000, meterAtStart: 226_971, steadyReserve: 3_370_689 });
+    await run(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps());
+    expect(counts(api, RUN)).toMatchObject({ steadyReserve: 3_370_689 });
+    expect(sentRows(api, RUN)).toEqual([]);
+    const bad = '01MA9000000000000000000000';
+    await req(bad, { meterAtStart: 0, steadyReserve: 1.5 });
+    await expect(run(job({ id: bad, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps())).rejects.toThrow(
+      'steadyReserve',
+    );
+  });
+
   it('logs `recovery not converging` once a source has had work for STUCK_RUNS write runs in a row', async () => {
     // protects=a record that never becomes current is noticed (re-review nit); fails_when=no log, or the count
     // survives a run that finishes the source; no_claim=why the record does not load

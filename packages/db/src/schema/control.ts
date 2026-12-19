@@ -62,6 +62,8 @@ export const budget = sqliteTable('budget', {
   queueOps: integer('queue_ops').notNull().default(0),
   r2ClassA: integer('r2_class_a').notNull().default(0),
   emailsSent: integer('emails_sent').notNull().default(0),
+  /** 0008: the backfill jobs' share of d1Writes; NULL for days before it was counted (packages/core/src/budget.ts). */
+  bulkWrites: integer('bulk_writes').default(0),
 });
 
 /** migrations/control/0003_github_budget.sql. Written only by packages/core/src/github-budget.ts. */

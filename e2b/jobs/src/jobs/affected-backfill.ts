@@ -82,6 +82,11 @@ export interface BackfillOptions {
   dailyWriteCap?: number;
   /** `recover` only, set by ti-api: today's D1 write meter when the job started. */
   meterAtStart?: number;
+  /**
+   * `recover` only, set by ti-api: what to leave under the watchdog line for the rest of the day's normal writes,
+   * measured over the last days (normalWriteReserve in @ti/core/budget).
+   */
+  steadyReserve?: number;
 }
 const JOB_ID_RE = /^[0-9A-HJKMNP-TV-Z]{26}(-[0-9]{1,5})?$/;
 
@@ -610,6 +615,12 @@ async function readOptions(job: Job, ctx: JobContext): Promise<BackfillOptions> 
         throw new Error('affected-backfill: meterAtStart must be a whole number');
       out.meterAtStart = m;
     }
+    if (req.steadyReserve !== undefined) {
+      const r = req.steadyReserve;
+      if (typeof r !== 'number' || !Number.isSafeInteger(r) || r < 0)
+        throw new Error('affected-backfill: steadyReserve must be a whole number');
+      out.steadyReserve = r;
+    }
     return out;
   }
   if (req.only !== 'malicious') throw new Error('affected-backfill: only must be "malicious" or "recover"');
@@ -630,6 +641,7 @@ export const run = async (job: Job, ctx: JobContext, jobDeps: JobDeps = {}): Pro
     const limits = { ...DEFAULT_LIMITS, dailyWriteCap: opts.dailyWriteCap ?? RECOVER_DAILY_CAP };
     return recover(job, ctx, jobDeps, limits, {
       ...(opts.meterAtStart !== undefined ? { meterAtStart: opts.meterAtStart } : {}),
+      ...(opts.steadyReserve !== undefined ? { steadyReserve: opts.steadyReserve } : {}),
       ...(opts.jobs ? { jobs: opts.jobs } : {}),
       ...(opts.sources ? { sources: opts.sources } : {}),
       ...(opts.dryRun !== undefined ? { dryRun: opts.dryRun } : {}),

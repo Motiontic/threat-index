@@ -34,7 +34,7 @@ function log(event: string, fields: Record<string, unknown>): void {
 /** Returns the checked body, or undefined. A bad body must never lead to an R2 access. */
 function checkBody(body: unknown): LoadMessage | undefined {
   if (typeof body !== 'object' || body === null) return undefined;
-  const { jobId, chunkKey, rows, priority } = body as Record<string, unknown>;
+  const { jobId, chunkKey, rows, priority, bulk } = body as Record<string, unknown>;
   if (typeof jobId !== 'string' || !JOB_ID.test(jobId)) return undefined;
   if (typeof chunkKey !== 'string') return undefined;
   const m = CHUNK_KEY.exec(chunkKey);
@@ -42,7 +42,8 @@ function checkBody(body: unknown): LoadMessage | undefined {
   if (!Number.isInteger(rows) || (rows as number) < 1 || (rows as number) > MAX_ROWS_PER_CHUNK)
     return undefined;
   if (priority !== 'steady' && priority !== 'first-load') return undefined;
-  return { jobId, chunkKey, rows: rows as number, priority };
+  if (bulk !== undefined && (bulk !== true || priority !== 'steady')) return undefined;
+  return { jobId, chunkKey, rows: rows as number, priority, ...(bulk ? { bulk } : {}) };
 }
 
 /** Errors that no retry will fix: the chunk or its rows are bad. */
@@ -91,7 +92,7 @@ async function consumeOne(msg: Message<LoadMessage>, env: Env, firstLoadCap: num
     const { rows, dropped } = await dropNoOpRows(dbs, sent);
     // writeRows also derives fix_commits from the chunk's fix_refs. A derive failure retries the chunk; every write
     // is idempotent.
-    const result = await writeRows(dbs, rows, { priority, now, firstLoadCap });
+    const result = await writeRows(dbs, rows, { priority, now, firstLoadCap, bulk: body.bulk === true });
     if (result.deferred) {
       // A fresh message, not msg.retry(): a first load lasts about two weeks, so retries would use up
       // max_retries and could outlive message retention.
