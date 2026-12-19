@@ -5,9 +5,12 @@ import type { Cursor } from '@ti/core/types';
 import { SOURCES, type SourceConfig } from '@ti/sources/registry';
 import type { Env, JobMessage } from './env';
 
+/** The cron that plans daily sources. isDue counts daily slots from its time of day. */
+export const DAILY_CRON = '45 14 * * *';
+
 export const CADENCE_BY_CRON: Record<string, SourceConfig['cadence'][]> = {
   '0 */3 * * *': ['3h', 'with-cve-list'],
-  '45 14 * * *': ['daily'],
+  [DAILY_CRON]: ['daily'],
   '30 2 * * *': [], // plans no source: the nightly fold and search index start from daily-jobs.ts
   '0 5 * * 1': ['weekly', 'monthly', 'quarterly'],
   '20 * * * *': [], // fix commit reachability (fix-reach.ts); also continues paused git runs (CONTINUE_CRON)
@@ -79,10 +82,36 @@ const PASS_DONE_SQL = `SELECT DISTINCT source_id FROM runs
 /** Cron ticks drift a little; without this slack a 3-hourly source would run on every other tick. */
 export const DUE_SLACK_MS = 30 * 60_000;
 
-/** True with no success yet, or once a cadence (less the slack) has passed since the last one. */
+const DAY_MS = 86_400_000;
+const [dailyMinute, dailyHour] = DAILY_CRON.split(' ').map(Number) as [number, number];
+/** DAILY_CRON's time of day, in ms after 00:00 UTC (14:45). */
+export const DAILY_SLOT_OFFSET_MS = (dailyHour * 60 + dailyMinute) * 60_000;
+
+/**
+ * The start of the daily slot holding `t`: the latest DAILY_CRON time at or before it. A run started from the 14:45
+ * tick, or by a continue run up to 14:44 the next day, belongs to that day's slot.
+ */
+export function dailySlotStart(t: number): number {
+  return Math.floor((t - DAILY_SLOT_OFFSET_MS) / DAY_MS) * DAY_MS + DAILY_SLOT_OFFSET_MS;
+}
+
+/**
+ * True with no success yet, or once a cadence (less the slack) has passed since the last one. `lastSuccess` is the
+ * start of the latest successful run.
+ *
+ * A daily source is also due once its last success started in an earlier daily slot than this tick (`at` plus the
+ * slack, for drift). Its run can start well after the tick: a continue run (CONTINUE_CRON) goes on with a pass
+ * paused at the GitHub hour. On 18 Dec 2026 github-repo-advisories' continue run started 19:20 UTC, and at the
+ * 19 Dec 14:45 tick only ~19.4 h had passed, under the 23.5 h the cadence rule asks, so it skipped a day.
+ * Any daily source whose last run started after ~15:15 UTC ran every other day. A second tick in the same slot
+ * (a retried cron) still finds it not due. A run still running is not started twice: planSources skips it first.
+ */
 export function isDue(cadence: SourceConfig['cadence'], lastSuccess: Date | null, at: Date): boolean {
   if (!lastSuccess) return true;
-  return at.getTime() - lastSuccess.getTime() >= CADENCE_MS[cadence] - DUE_SLACK_MS;
+  if (at.getTime() - lastSuccess.getTime() >= CADENCE_MS[cadence] - DUE_SLACK_MS) return true;
+  return (
+    cadence === 'daily' && dailySlotStart(lastSuccess.getTime()) < dailySlotStart(at.getTime() + DUE_SLACK_MS)
+  );
 }
 
 export interface DueSource {

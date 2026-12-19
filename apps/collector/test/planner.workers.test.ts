@@ -4,6 +4,7 @@ import worker from '../src/index';
 import {
   CADENCE_BY_CRON,
   CONTINUE_CRON,
+  DAILY_CRON,
   dueSources,
   FIRST_RUN_HEAVY_PER_TICK,
   HELD_REASON,
@@ -181,6 +182,38 @@ describe('dueSources', () => {
     // Even with a success and a GitHub pacing stop, a heavy source is left to its own jobs.
     await seedRun('p6', hid, new Date(NOW.getTime() - 0.8 * HOUR), 'ok', { error: paced });
     expect(await cont()).not.toContain(hid);
+  });
+
+  // protects=the 19 Dec 2026 staging case: github-repo-advisories' continue run started 18 Dec 19:20 UTC (finished
+  // 19:31:49) and the 19 Dec 14:45 daily tick skipped it (~19.4 h < 23.5 h), so its re-pass waited a day;
+  // fails_when=a daily source whose last success started late in the previous slot is not due at the next tick, a
+  // run from this slot is started again, or a run still running gets a second run on the same cursor.
+  it('the daily tick plans a daily source whose last success started in an earlier slot, once per slot', async () => {
+    const id = 'github-repo-advisories';
+    const daily = async (at: Date) => (await dueSources(E, DAILY_CRON, at)).map((d) => d.source.id);
+    const tick = new Date('2026-12-19T14:45:00Z');
+    const cursor = { kind: 'version' as const, value: '{"v":2,"at":0,"r":{}}' };
+    await seedCursor(id, cursor);
+    await seedRun('d1', id, new Date('2026-12-18T14:45:01Z'), 'ok', {
+      error:
+        'github-deferred: the GitHub hourly cap is reached (4000); continues on the next run (after 97 steps)',
+    });
+    await seedRun('d2', id, new Date('2026-12-18T19:20:00Z'), 'ok', {
+      finishedAt: new Date('2026-12-18T19:31:49Z'),
+    });
+    const due = await dueSources(E, DAILY_CRON, tick);
+    expect(due.map((d) => d.source.id)).toContain(id);
+    expect(due.find((d) => d.source.id === id)?.from).toEqual(cursor);
+    // While that run is going, a retried tick does not start a second run on its cursor.
+    await seedRun('d3', id, new Date('2026-12-19T14:45:02Z'), 'running');
+    expect(await daily(new Date('2026-12-19T15:00:00Z'))).not.toContain(id);
+    // Once it succeeds (14:46), the same slot does not run it again; the next day's tick does.
+    await seedRun('d4', id, new Date('2026-12-19T14:46:00Z'), 'ok', {
+      finishedAt: new Date('2026-12-19T15:10:00Z'),
+    });
+    await E.DB_CONTROL.prepare("DELETE FROM runs WHERE id = 'd3'").run();
+    expect(await daily(new Date('2026-12-19T15:00:00Z'))).not.toContain(id);
+    expect(await daily(new Date('2026-12-20T14:45:00Z'))).toContain(id);
   });
 
   it('the nightly cron has no sources', async () => {
