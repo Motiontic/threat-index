@@ -134,7 +134,8 @@ TI_AFFECTED_RECOVER_DAILY_CAP=1000000
   dashboard.
 - The maximum is the watchdog's 80% line. Whatever the cap, the pass also stops at
   `1,280,000 - the meter as it starts - the reserve`. ti-api sets the reserve from the days whose backfill writes
-  are counted apart (`bulk_writes` not NULL: every day after control migration 0008 is applied). With fewer than 3 such
+  are counted apart (`bulk_writes` not NULL: every day after control migration 0008 is applied), looking back
+  `NORMAL_WRITE_LOOKBACK_DAYS` (30) days before today. With fewer than 3 such
   days it is 200,000. Otherwise it is the 95th percentile of `d1_writes - bulk_writes` over the latest 7 of them,
   clamped to 200,000–500,000, so one odd day cannot stop recovery. It logs `recover_reserve` with each day's figure,
   and the job's `counts.json` has `steadyReserve`.
