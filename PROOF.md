@@ -184,5 +184,8 @@ change is made here for (3).
 ## How to revert
 
 Revert the PR's commit and deploy. Recovery goes back to the flat 200,000 reserve, and the loader ignores and never
-sets `bulk`. Leave migration 0008 applied: the column is unused by the old code and harmless. Never edit or remove an
-applied migration. If it must go, add a new migration.
+sets `bulk`. Leave migration 0008 applied, but it is not inert: each new day's `budget` row still starts with
+`bulk_writes` 0 and the old loader never adds to it, so every day the revert is live reads later as a split day whose
+writes were all normal (the reserve then errs high, up to the 500,000 ceiling). When the change is re-applied, reset
+those days first: `UPDATE budget SET bulk_writes = NULL WHERE day >= '<first day of the revert>'` (today's row
+included). Never edit or remove an applied migration. If it must go, add a new migration.
