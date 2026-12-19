@@ -109,9 +109,9 @@ The 02:30 cron started job **`01MA5SJA00545NQWC0JV4AE61C`** (`affected-backfill`
 
 | Source             | At the run's start: missing / stale / current | Sent (records) | Units sent | Rows present now (of the dry run's ids)  | Left (estimate)                              |
 | ------------------ | --------------------------------------------- | -------------- | ---------- | ---------------------------------------- | -------------------------------------------- |
-| ubuntu             | 50,876 / 1,751 / 14,792                       | **12,328**     | 852,128    | missing: **12,029 of 52,060**; stale: 1,769 of 1,769 | **about 40,300 records, at most 13.22 M units** |
-| github-advisory-db | 68 / 4 / 38,559                               | **72**         | 700        | missing: **68 of 68**; stale: 4 of 4     | 0 (markers go on day 2)                      |
-| cve-list           | 0 / 17 / 2,594                                | **17**         | 34         | stale: 17 of 17                          | 0 (markers go on day 2)                      |
+| ubuntu             | 50,876 / 1,751 / 14,792                       | **12,328**     | 852,128    | missing: **12,029 of 52,060**; stale ones had a row already | **about 40,300 records, at most 13.22 M units** |
+| github-advisory-db | 68 / 4 / 38,559                               | **72**         | 700        | missing: **68 of 68**                    | 0 (markers go on day 2)                      |
+| cve-list           | 0 / 17 / 2,594                                | **17**         | 34         | stale ones had a row already             | 0 (markers go on day 2)                      |
 
 - **"At the run's start" differs from the dry run** for Ubuntu (missing 52,060 → 50,876, current 13,590 → 14,792):
   the Ubuntu update jobs after the deploy (§6) re-sent about 1,200 of these records with their package rows, which #102
