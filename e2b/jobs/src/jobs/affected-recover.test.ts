@@ -1,5 +1,5 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { RECOVER_STEADY_RESERVE, WATCHDOG_WRITE_LINE } from '@ti/core/budget';
+import { MAX_RECOVER_STEADY_RESERVE, RECOVER_STEADY_RESERVE, WATCHDOG_WRITE_LINE } from '@ti/core/budget';
 import { inboxChunkKey, inboxManifestKey } from '@ti/core/inbox';
 import { jobPrefix, pendingPackageKey } from '@ti/core/r2-keys';
 import type { AdvisoryRecord } from '@ti/core/types';
@@ -351,41 +351,50 @@ describe('affected-backfill only: recover', () => {
     expect(over.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
   });
 
-  it('leaves the measured reserve for normal writes, not a flat 200,000 (19 Dec day 1)', async () => {
-    // protects=recovery plus the day's normal writes stay under the line (owner: never at the expense of live feeds);
-    // fails_when=the stamped steadyReserve is ignored, so day 1's meter (226,971) leaves 853,029 units and Ubuntu's
-    // update jobs then carry the day past the line; no_claim=how ti-api measures the reserve (@ti/core budget.test.ts)
+  it('day 1 (meter 226,971) with the 200,000 floor sends up to 853,029; the reserve is clamped to 200k..500k', async () => {
+    // protects=the owner's ~1 M a day and a reserve no odd day can blow up; fails_when=the floor or the 500,000 clamp is
+    // ignored (a stamped 3,370,689 would send nothing), or the stamped reserve is ignored; no_claim=how ti-api measures
+    // the reserve (@ti/core budget.test.ts)
     const api = seeded();
-    const { ctx, logs } = fakeCtx(api);
+    await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps(), limits(1_000_000), {
+      meterAtStart: 226_971,
+      steadyReserve: RECOVER_STEADY_RESERVE,
+    });
+    expect(counts(api, RUN)).toMatchObject({
+      meterAtStart: 226_971,
+      steadyReserve: 200_000,
+      watchdogRoom: 853_029,
+    });
+    // Everything pending goes (16 units, far under the room).
+    expect(counts(api, RUN).sources[SRC]).toMatchObject({ sent: 2, units: 16 });
+
+    // An outlier reserve is clamped to 500,000: room 553,029, and the pass still sends.
+    const odd = seeded();
+    const { ctx, logs } = fakeCtx(odd);
     await recover(job({ id: RUN, kind: 'affected-backfill' }), ctx, deps(), limits(1_000_000), {
       meterAtStart: 226_971,
       steadyReserve: 3_370_689,
     });
-    expect(counts(api, RUN)).toMatchObject({
-      meterAtStart: 226_971,
-      steadyReserve: 3_370_689,
-      watchdogRoom: WATCHDOG_WRITE_LINE - 3_370_689 - 226_971,
+    expect(counts(odd, RUN)).toMatchObject({
+      steadyReserve: MAX_RECOVER_STEADY_RESERVE,
+      watchdogRoom: 553_029,
     });
-    expect(sentRows(api, RUN)).toEqual([]);
-    expect(api.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
-    expect(logs.find((l) => l.msg === 'watchdog line')?.extra).toMatchObject({
-      steadyReserve: 3_370_689,
-      room: 0,
-    });
+    expect(counts(odd, RUN).sources[SRC]).toMatchObject({ sent: 2 });
+    expect(logs.some((l) => l.msg === 'watchdog line')).toBe(true);
 
-    // A reserve that leaves exactly 10 units: record 1 (6 units) goes, record 2 does not.
+    // A measured reserve between the bounds is used as is: one that leaves 10 units sends record 1 (6), not record 2.
     const some = seeded();
     await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(some).ctx, deps(), limits(1_000_000), {
-      meterAtStart: 30_000,
-      steadyReserve: WATCHDOG_WRITE_LINE - 30_000 - 10,
+      meterAtStart: WATCHDOG_WRITE_LINE - 300_000 - 10,
+      steadyReserve: 300_000,
     });
-    expect(counts(some, RUN)).toMatchObject({ watchdogRoom: 10 });
+    expect(counts(some, RUN)).toMatchObject({ steadyReserve: 300_000, watchdogRoom: 10 });
     expect(sentRows(some, RUN).map(brief)).toEqual([
       'affected:upsert:GHSA-aaaa-bbbb-0001:pkg-1',
       'package_advisories:upsert:GHSA-aaaa-bbbb-0001',
     ]);
 
-    // Never less than the 200,000 floor, whatever a request says.
+    // Never less than the floor, whatever a request says; past the line nothing goes and the markers stay.
     const low = seeded();
     await recover(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(low).ctx, deps(), limits(1_000_000), {
       meterAtStart: WATCHDOG_WRITE_LINE - RECOVER_STEADY_RESERVE,
@@ -393,6 +402,7 @@ describe('affected-backfill only: recover', () => {
     });
     expect(counts(low, RUN)).toMatchObject({ steadyReserve: RECOVER_STEADY_RESERVE, watchdogRoom: 0 });
     expect(sentRows(low, RUN)).toEqual([]);
+    expect(low.store.has(pendingPackageKey(SRC, DROP_A))).toBe(true);
   });
 
   it('run reads steadyReserve from request.json and rejects a bad one', async () => {
@@ -405,9 +415,13 @@ describe('affected-backfill only: recover', () => {
         JSON.stringify({ kind: 'affected-backfill', only: 'recover', ...extra }),
         'application/json',
       );
-    await req(RUN, { dailyWriteCap: 1_000_000, meterAtStart: 226_971, steadyReserve: 3_370_689 });
+    await req(RUN, {
+      dailyWriteCap: 1_000_000,
+      meterAtStart: WATCHDOG_WRITE_LINE - 400_000,
+      steadyReserve: 400_000,
+    });
     await run(job({ id: RUN, kind: 'affected-backfill' }), fakeCtx(api).ctx, deps());
-    expect(counts(api, RUN)).toMatchObject({ steadyReserve: 3_370_689 });
+    expect(counts(api, RUN)).toMatchObject({ steadyReserve: 400_000, watchdogRoom: 0 });
     expect(sentRows(api, RUN)).toEqual([]);
     const bad = '01MA9000000000000000000000';
     await req(bad, { meterAtStart: 0, steadyReserve: 1.5 });

@@ -3,7 +3,7 @@
 On 19 Dec 2026 staging's D1 meter passed the watchdog line (1,280,000) at about 03:30 UTC. Day 1 of the recovery pass
 (job `01MA5SJA00545NQWC0JV4AE61C`, meter at start 226,971) sent 852,862 units, the whole room left by a flat 200,000
 reserve. Ubuntu's 03:01 update job then wrote about 200,000 more. See
-`docs/evidence/staging-2026-12-19-recovery/README.md` §5–6. This PR sizes the reserve from measured normal writes.
+`docs/evidence/staging-2026-12-19-recovery/README.md` §5–6. This PR sizes the reserve from measured normal writes, counted apart from the backfill.
 It also answers two questions about staging today.
 
 All staging figures below come from `wrangler d1 execute <db>_staging --remote` SELECTs, read 19 Dec 03:40–03:52 UTC.
@@ -47,10 +47,13 @@ the loader's log, not in D1, so this is the code path and not a SELECT.
 - **`packages/core/src/budget.ts`.**
   - `BULK_WRITE_JOB_KINDS` (:42) lists `affected-backfill`, `fix-commits-backfill` and `fix-commits-backfill-cve`.
   - `reserveWrites(…, bulk)` (:175–183) adds steady bulk writes to `bulk_writes` in the same statement as `d1_writes`.
-  - `normalWriteReserve` (:74) takes the 95th percentile (nearest rank) of `d1_writes - bulk_writes` over the 7 UTC
-    days before today, never under 200,000. A day that is not split counts whole; a day with no row counts 0.
-  - `recoverWatchdogRoom` (:95) is `1,280,000 - meter - reserve`.
-  - `recoverMeter` (:242) is the read ti-api makes.
+  - `normalWriteReserve` (:85) uses **only split days**: rows before today whose `bulk_writes` is not NULL. A day
+    from before 0008 holds the backfill's own writes, so it measures the backfill, not the feeds, and is never used.
+    - With fewer than 3 split days (`MIN_NORMAL_WRITE_DAYS`, :51) the reserve is the 200,000 floor.
+    - Otherwise it is the 95th percentile (nearest rank) of `d1_writes - bulk_writes` over the latest 7 split days.
+    - It is clamped to 200,000–500,000 (`MAX_RECOVER_STEADY_RESERVE`, :60), so a single odd day cannot stop recovery.
+  - `recoverWatchdogRoom` (:104) is `1,280,000 - meter - reserve`.
+  - `recoverMeter` (:251) is the read ti-api makes. It looks back 30 days for split days.
 - **`apps/api/src/routes/internal-jobs.ts`.**
   - A recover request gets `steadyReserve` stamped next to the cap and `meterAtStart` (:423). The call logs
     `recover_reserve` with each day's figure. A caller's value is stripped by the schema and overwritten.
@@ -58,35 +61,38 @@ the loader's log, not in D1, so this is the code path and not a SELECT.
 - **`apps/loader/src/consume.ts:45,95`.** Accepts `bulk` only as `true` on a steady chunk. It passes `bulk` to
   `writeRows`, which counts the chunk's rows, and the `fix_commits` they derive
   (`packages/db/src/fix-commits.ts`), in `bulk_writes`.
-- **`e2b/jobs/src/jobs/affected-recover.ts:157–159`.** The pass sends at most
-  `min(cap, 1,280,000 - meterAtStart - max(200,000, steadyReserve))`. It writes `steadyReserve` into `counts.json`
+- **`e2b/jobs/src/jobs/affected-recover.ts:158–163`.** The pass sends at most
+  `min(cap, 1,280,000 - meterAtStart - steadyReserve)`, clamping `steadyReserve` to 200,000–500,000 itself too. It writes `steadyReserve` into `counts.json`
   and the `watchdog line` log. `affected-backfill.ts` parses and checks the field from `request.json`.
 
-**What it would have done on 19 Dec.** Staging's 7 days before 19 Dec:
+**What the reserve is on staging.** Control 0008 sets every existing `budget` row to NULL, so no day before the deploy
+is split. Before this revision the reserve counted those days whole: 18 Dec's 3,370,689 (fills, the 09:01 in-Worker
+Ubuntu run, the `fix_commits` backfill apply) gave a reserve of 3,370,689 and paused recovery for a week. That
+measured the backfill, not the feeds. Now those days are ignored: the reserve is the 200,000 floor until 3 split days
+exist, and never more than 500,000 after.
 
-| Day    | `d1_writes` |
-| ------ | ----------- |
-| 12 Dec | 35,185      |
-| 13 Dec | 5,329       |
-| 14 Dec | 15,119      |
-| 15 Dec | 24,170      |
-| 16 Dec | 52,830      |
-| 17 Dec | 1,428,341   |
-| 18 Dec | 3,370,689   |
+**Day 1 with this code** (meter at start 226,971, no split days): reserve 200,000, room
+1,280,000 − 226,971 − 200,000 = **853,029**. The 1,000,000 cap does not bind, so the pass sends up to 853,029. Day 1
+actually sent 852,862. The test "day 1 (meter 226,971) with the 200,000 floor sends up to 853,029" checks this.
 
-None of these days is split, so each counts whole. The reserve is 3,370,689, the room is
-1,280,000 − 226,971 − 3,370,689 < 0, and the pass sends **0** instead of 852,862. The meter at 03:31 would have been
-about 430,000 instead of 1,283,278. The rest of today is Ubuntu's republish: each 3-hourly job writes about 200,000,
-so normal writes alone may pass the line by the end of the day. That is feed traffic, which is never stopped, and
-recovery adds nothing on top of it.
+**Day 2 (20 Dec 02:30) with the real 19 Dec numbers.** The deployed `84f0f6a` uses the same 200,000, and this PR
+would too, because 19 Dec is not split. The 02:30 meter is not known yet. 19 Dec's was 226,971: the 00:01 Ubuntu update
+job of about 200,000 and the CVE List hourly runs. With the same, the room is **853,029**.
 
-**When recovery resumes.** The reserve is the largest normal day of the last 7. Staging stops being held by 17 and 18
-Dec once they leave the window: 18 Dec drops out on 26 Dec. The one partial day not split (19 Dec, 1.28 M+ with
-recovery in it) drops out on 27 Dec. After that every day is split, and on a quiet week (largest normal day about
-53,000) the 200,000 floor applies and the 1,000,000 cap is the limit again. While Ubuntu's republish keeps normal days
-near or over the line, recovery waits. That follows the owner's rule, and it also means the Ubuntu estimate in the
-evidence page (last night about 4 Jan) moves out by about a week. To resume sooner, the owner's options are a smaller
-window or a different percentile. Both are a one-line constant change; neither is done here.
+- GitHub Advisory Database and CVE List have nothing left (day 1 sent all 72 and 17), so their 18 markers go.
+- Ubuntu gets about **853,000 units**: whole records in id order, so slightly under.
+- As on 19 Dec, the day then passes the 1,280,000 line once the 03:01 and later Ubuntu update jobs (about 200,000
+  each while the republish lasts) land. The line is a report; no feed is stopped.
+
+**The new Ubuntu finish date.** About 13.22 M units were left after day 1: 14,071,282 − 852,128, a little less for
+records the update jobs loaded.
+
+- **Last night about 4 Jan 2027.** At about 853,000 a night this is 16 nights: 20 Dec through 4 Jan. That holds while
+  the reserve stays at the floor, which means fewer than 3 split days, or a p95 of normal writes at or under 200,000.
+- **At worst about 10 Jan.** If deployed on 20 Dec, split days 21–23 Dec make the reserve measured from 24 Dec. If
+  Ubuntu's republish keeps normal days at or over 500,000, the clamp holds the reserve at 500,000 and the room at
+  about 553,000 a night. Four nights at 853,000 (3.41 M), then 9.81 M at 553,000 is 18 nights: 24 Dec to 10 Jan.
+- Each day the deploy slips adds one more floor night, which brings the date earlier, not later.
 
 ## 3. Is #101 in effect for Ubuntu's update jobs, and why about 50,000 rows each?
 
@@ -119,29 +125,41 @@ change is made here for (3).
 
 ## Testing
 
-- `pnpm build` (Biome, `tsc`, unit tests): **201 files, 2,423 tests passed**, 5 skipped.
-- **New pure tests, each failing on `main` (`657f469`).** Checked by stashing the three source files and running the
-  tests: 6 failed, then 6 passed with the change.
+- `pnpm build` (Biome, `tsc`, unit tests): **201 files, 2,424 tests passed**, 5 skipped.
+- **New pure tests fail on the old code.** Checked by swapping in the old source files and running the tests:
+  - On `main` (`657f469`): 7 of them fail.
+  - On this PR's first head (`ce75e43`, the reserve that paused recovery): the four that state the new rule fail
+    (no split days, 3 split days, the outlier clamp, day 1 sends 853,029).
+  - All of them pass with the change.
   - `packages/core/src/budget.test.ts`, "the recovery reserve for normal writes":
-    - 19 Dec's rows give a reserve of 3,370,689 and no room; the flat reserve gave 853,029.
-    - A split day subtracts its backfill share; a day not split counts whole; a missing day counts 0.
-    - The 200,000 floor holds for a new environment and for a quiet week (52,830).
+    - **No split days** (staging's 12–19 Dec rows, all NULL): the 200,000 floor, so day 1's meter of 226,971 leaves
+      853,029.
+    - **Fewer than 3 split days:** still the floor. **3 split days:** their p95 (350,000), with the backfill share
+      subtracted and today's row never read.
+    - **Huge outlier** (a split day of 3,370,689): the reserve is clamped to 500,000, leaving 553,029.
+    - **Quiet week:** the floor holds, and only the latest 7 split days count.
     - `bulk` is refused on a first-load reservation.
   - `e2b/jobs/src/jobs/affected-recover.test.ts`:
-    - "leaves the measured reserve…": sends nothing with 19 Dec's figures and keeps its markers; sends exactly what
-      a 10-unit room allows; never goes under the floor.
+    - **"day 1 (meter 226,971) with the 200,000 floor sends up to 853,029…":**
+      - `watchdogRoom` is 853,029 and everything pending goes.
+      - A stamped 3,370,689 is clamped to 500,000 (room 553,029) and still sends.
+      - A 300,000 reserve is used as is.
+      - A request's 0 is raised to the floor; past the line nothing goes and the markers stay.
     - "run reads steadyReserve from request.json…": the value reaches `counts.json`, and a bad one is rejected.
 - **New and extended Workers tests (run in Witness, `make ci`, not on a laptop):**
   - `packages/db/test/budget.workers.test.ts`:
     - A bulk write counts in both columns; other writes count in `d1_writes` only.
     - A new day starts at 0; a NULL day stays NULL.
-    - `recoverMeter` reads today and the 7-day window, and ignores the 8th day back.
+    - `recoverMeter`:
+      - two split days give the floor (a NULL day, and a day 34 days back, do not count);
+      - a third gives their p95 (400,000).
   - `apps/loader/test/consume.workers.test.ts`:
     - A `bulk` chunk adds 17 to both columns; a normal one only to `d1_writes`; a NULL day stays NULL.
     - `bulk` on a first-load chunk, or a `bulk` that is not `true`, is a bad message.
   - `apps/api/test/internal-jobs.workers.test.ts`:
-    - A recover request stores `steadyReserve` 700,000 from the seeded days (a split day of 100,000 normal, a day not
-      split of 700,000, and a 9,000,000 day 8 days back that is outside the window). A caller's 0 is ignored.
+    - A recover request stores `steadyReserve` 200,000 with two split days (a NULL day of 700,000 is ignored, and so
+      is a caller's 0).
+    - With a third split day it stores 500,000: the p95, 9,000,000, clamped.
     - The malicious pass gets no `steadyReserve`.
     - `affected-backfill` chunks are queued `bulk: true`; `first-load` and `big-file` chunks are not.
 
@@ -151,8 +169,9 @@ change is made here for (3).
   applies migrations before the Workers (`docs/deploy.md`), so the new loader never writes `bulk_writes` before the
   column exists. If the old loader runs after the migration (deploy order, rollback), it simply does not add to
   `bulk_writes`. Then that day's backfill counts as normal, and the reserve errs high, never low.
-- **Recovery pauses on staging until about 26–27 Dec** (§2). The pause is deliberate, and normal writes are never
-  held back. Production has had no recovery runs; the same rule applies there.
+- **Recovery plus the feeds can still pass the line** while Ubuntu's republish lasts: the 200,000 floor and the
+  500,000 ceiling are below a republish day's normal writes (§2). That is the owner's trade (about 1 M a day). The line
+  is a report, and no feed is stopped or delayed by it; only first-load chunks wait, once the meter passes 1,000,000.
 - **The reserve is a whole-day figure taken at 02:30.** It also covers the 2.5 hours already in the meter, so it errs
   high by up to about 10%.
 - **First loads count as normal writes.** A fill week raises the reserve; first loads already stop at their own cap.

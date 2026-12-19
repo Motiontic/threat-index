@@ -357,8 +357,8 @@ describe('POST /internal/jobs (start)', () => {
     )
       .bind(day, 400_000)
       .run();
-    // The days before: one split (1,100,000 written, 1,000,000 of it backfill: 100,000 normal), one not split yet
-    // (counted whole: 700,000 normal). The reserve is the largest normal day of the last 7.
+    // The days before: two split (1,100,000 written, 1,000,000 of it backfill: 100,000 normal; and 9,000,000 normal
+    // 8 days back) and one not split (700,000, from before control 0008: never used). Two split days: the floor.
     const before = (n: number) => new Date(clock.getTime() - n * 86_400_000).toISOString().slice(0, 10);
     await env.DB_CONTROL.prepare(
       'INSERT OR REPLACE INTO budget (day, d1_writes, bulk_writes) VALUES (?1, 1100000, 1000000), (?2, 700000, NULL), (?3, 9000000, 0)',
@@ -388,13 +388,20 @@ describe('POST /internal/jobs (start)', () => {
       only: 'recover',
       dailyWriteCap: 1_000_000,
       meterAtStart: 400_000,
-      // 700,000: the unsplit day; 8 days back (9,000,000) is outside the window, and a caller's 0 is never stored.
-      steadyReserve: 700_000,
+      // Fewer than 3 split days: the 200,000 floor. A caller's 0 is never stored.
+      steadyReserve: 200_000,
     });
     expect(logs.join('\n')).toContain('recover_reserve');
+    // A third split day: the p95 of the three (9,000,000) is clamped to 500,000.
+    await env.DB_CONTROL.prepare(
+      'INSERT OR REPLACE INTO budget (day, d1_writes, bulk_writes) VALUES (?1, 450000, 0)',
+    )
+      .bind(before(3))
+      .run();
     expect(await stored(95, {}, { only: 'recover' })).toMatchObject({
       dailyWriteCap: 600_000,
       meterAtStart: 400_000,
+      steadyReserve: 500_000,
     });
     logs.length = 0;
     expect(await stored(96, { AFFECTED_RECOVER_DAILY_CAP: '5000000' }, { only: 'recover' })).toMatchObject({

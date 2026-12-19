@@ -149,24 +149,30 @@ describe('backfill writes counted apart (bulk_writes, control 0008)', () => {
     await reserveWrites(db, 1_000, 'steady', NOW, FIRST_LOAD_DAILY_CAP, true);
     expect(await split()).toEqual({ n: 1_030, bulk: null });
   });
-  it("recoverMeter: today's meter and the reserve from the 7 days before", async () => {
-    // protects=what ti-api stamps into a recovery request; fails_when=today, a day outside the window or a backfill's
-    // writes count toward the reserve; no_claim=the pass's use of it (e2b affected-recover.test.ts)
+  it("recoverMeter: today's meter and the reserve from the split days before", async () => {
+    // protects=what ti-api stamps into a recovery request; fails_when=today, a day not split, a day past the lookback
+    // or a backfill's writes count toward the reserve; no_claim=the pass's use of it (e2b affected-recover.test.ts)
     expect(await recoverMeter(db, NOW)).toMatchObject({
       meterAtStart: 0,
-      reserve: { reserve: RECOVER_STEADY_RESERVE, percentile: 0 },
+      reserve: { reserve: RECOVER_STEADY_RESERVE, percentile: null },
     });
     await db
       .prepare(
         `INSERT INTO budget (day, d1_writes, bulk_writes) VALUES
-          ('2026-11-23', 226971, 0), ('2026-11-22', 1300000, 1000000), ('2026-11-21', 450000, NULL),
-          ('2026-11-16', 400000, 0), ('2026-11-15', 5000000, 0)`,
+          ('2026-11-23', 226971, 0), ('2026-11-22', 1300000, 1000000), ('2026-11-21', 3370689, NULL),
+          ('2026-11-16', 400000, 0), ('2026-10-20', 5000000, 0)`,
       )
       .run();
-    const m = await recoverMeter(db, NOW);
+    // Two split days in the lookback (10-20 is 34 days back; 11-21 is not split): the floor.
+    let m = await recoverMeter(db, NOW);
     expect(m.meterAtStart).toBe(226_971);
-    // 11-22: 300,000 normal; 11-21 (not split) 450,000; 11-16: 400,000; 11-15 is 8 days back.
-    expect(m.reserve.reserve).toBe(450_000);
-    expect(m.reserve.days.map((d) => d.normal)).toEqual([400_000, 0, 0, 0, 0, 450_000, 300_000]);
+    expect(m.reserve).toMatchObject({ reserve: RECOVER_STEADY_RESERVE, percentile: null });
+    await db
+      .prepare("INSERT INTO budget (day, d1_writes, bulk_writes) VALUES ('2026-11-17', 250000, 0)")
+      .run();
+    m = await recoverMeter(db, NOW);
+    // 11-16: 400,000; 11-17: 250,000; 11-22: 300,000 normal.
+    expect(m.reserve.days.map((d) => d.normal)).toEqual([400_000, 250_000, 300_000]);
+    expect(m.reserve.reserve).toBe(400_000);
   });
 });

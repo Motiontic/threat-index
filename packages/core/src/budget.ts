@@ -29,8 +29,8 @@ export const MAX_RECOVER_DAILY_CAP = WATCHDOG_WRITE_LINE;
 /**
  * The least the recovery pass leaves under the watchdog line for the rest of the day's normal writes, after the meter
  * it saw at start: it sends at most `WATCHDOG_WRITE_LINE - meter - reserve`. ti-api sizes the reserve from the measured
- * normal writes of the last days (normalWriteReserve); this is its floor, and the reserve of a request that carries
- * none.
+ * normal writes of the last split days (normalWriteReserve); this is its floor, the reserve until 3 split days exist,
+ * and the reserve of a request that carries none.
  */
 export const RECOVER_STEADY_RESERVE = 200_000;
 
@@ -45,47 +45,56 @@ export const BULK_WRITE_JOB_KINDS: readonly string[] = [
   'fix-commits-backfill-cve',
 ];
 
-/** Complete UTC days before today whose normal writes size the recovery reserve. */
+/** At most this many split days (the latest before today) size the recovery reserve. */
 export const NORMAL_WRITE_DAYS = 7;
+/** Fewer split days than this and the reserve is the floor, RECOVER_STEADY_RESERVE. */
+export const MIN_NORMAL_WRITE_DAYS = 3;
+/** How far back ti-api looks for split days. */
+export const NORMAL_WRITE_LOOKBACK_DAYS = 30;
 /** The percentile of those days' normal writes the reserve is set to (nearest rank: over 7 days, the largest). */
 export const NORMAL_WRITE_PERCENTILE = 0.95;
+/**
+ * The most the reserve can be, so one odd day cannot stop recovery: with it, a meter of 226,971 (19 Dec 2026) still
+ * leaves 553,029 for the pass. Owner: recovery runs at about 1,000,000 a day.
+ */
+export const MAX_RECOVER_STEADY_RESERVE = 500_000;
 
 export interface BudgetDay {
   day: string;
   d1Writes: number;
-  /** null: a day from before backfill writes were counted apart (control 0008); all of it counts as normal. */
+  /** null: a day from before backfill writes were counted apart (control 0008); it is not used. */
   bulkWrites: number | null;
 }
 
 export interface NormalWriteReserve {
-  /** What the recovery pass leaves for the rest of today: the percentile, never under RECOVER_STEADY_RESERVE. */
+  /** What the recovery pass leaves for the rest of today. */
   reserve: number;
-  /** The percentile of the days' normal writes. */
-  percentile: number;
-  /** Each day of the window, oldest first. A day without a budget row wrote nothing. */
-  days: { day: string; normal: number; split: boolean }[];
+  /** The percentile of the split days' normal writes; null when fewer than MIN_NORMAL_WRITE_DAYS were found. */
+  percentile: number | null;
+  /** The split days used, oldest first. */
+  days: { day: string; normal: number }[];
 }
 
 /**
- * The reserve for normal writes, from the NORMAL_WRITE_DAYS complete UTC days before `today`: the
- * NORMAL_WRITE_PERCENTILE (nearest rank) of each day's `d1_writes - bulk_writes`, never under
- * RECOVER_STEADY_RESERVE. A day not split yet counts whole, so the reserve errs high. Pure.
+ * The reserve for normal writes. Only split days count (a `budget` row before today whose `bulk_writes` is not
+ * NULL): a day from before control 0008 holds the backfill's writes too, so it measures the backfill, not the feeds.
+ * Of the latest NORMAL_WRITE_DAYS split days, the NORMAL_WRITE_PERCENTILE (nearest rank) of `d1_writes -
+ * bulk_writes`, clamped to RECOVER_STEADY_RESERVE..MAX_RECOVER_STEADY_RESERVE. Fewer than MIN_NORMAL_WRITE_DAYS
+ * split days: RECOVER_STEADY_RESERVE. Pure.
  */
 export function normalWriteReserve(rows: readonly BudgetDay[], today: string): NormalWriteReserve {
-  const by = new Map(rows.map((r) => [r.day, r]));
-  const start = Date.parse(`${today}T00:00:00Z`);
-  if (!Number.isFinite(start)) throw new RangeError(`not a UTC day: ${today}`);
-  const days: NormalWriteReserve['days'] = [];
-  for (let i = NORMAL_WRITE_DAYS; i >= 1; i--) {
-    const day = utcDay(new Date(start - i * 86_400_000));
-    const r = by.get(day);
-    const split = r !== undefined && r.bulkWrites !== null;
-    const normal = r ? Math.max(0, r.d1Writes - (r.bulkWrites ?? 0)) : 0;
-    days.push({ day, normal, split: r === undefined || split });
-  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today) || !Number.isFinite(Date.parse(`${today}T00:00:00Z`)))
+    throw new RangeError(`not a UTC day: ${today}`);
+  const days = rows
+    .filter((r) => r.day < today && r.bulkWrites !== null)
+    .sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0))
+    .slice(-NORMAL_WRITE_DAYS)
+    .map((r) => ({ day: r.day, normal: Math.max(0, r.d1Writes - (r.bulkWrites ?? 0)) }));
+  if (days.length < MIN_NORMAL_WRITE_DAYS) return { reserve: RECOVER_STEADY_RESERVE, percentile: null, days };
   const sorted = days.map((d) => d.normal).sort((a, b) => a - b);
-  const percentile = sorted[Math.max(0, Math.ceil(NORMAL_WRITE_PERCENTILE * sorted.length) - 1)] ?? 0;
-  return { reserve: Math.max(RECOVER_STEADY_RESERVE, percentile), percentile, days };
+  const percentile = sorted[Math.ceil(NORMAL_WRITE_PERCENTILE * sorted.length) - 1] ?? 0;
+  const reserve = Math.min(MAX_RECOVER_STEADY_RESERVE, Math.max(RECOVER_STEADY_RESERVE, percentile));
+  return { reserve, percentile, days };
 }
 
 /**
@@ -237,14 +246,14 @@ export async function budgetUsage(
 
 /**
  * What ti-api stamps into a recovery request: today's meter, and the reserve for the rest of the day's normal
- * writes, from the last NORMAL_WRITE_DAYS days (normalWriteReserve). Read only.
+ * writes, from the split days of the last NORMAL_WRITE_LOOKBACK_DAYS (normalWriteReserve). Read only.
  */
 export async function recoverMeter(
   db: D1Database,
   now: Date = new Date(),
 ): Promise<{ meterAtStart: number; reserve: NormalWriteReserve }> {
   const today = utcDay(now);
-  const from = utcDay(new Date(Date.parse(`${today}T00:00:00Z`) - NORMAL_WRITE_DAYS * 86_400_000));
+  const from = utcDay(new Date(Date.parse(`${today}T00:00:00Z`) - NORMAL_WRITE_LOOKBACK_DAYS * 86_400_000));
   const res = await db
     .prepare('SELECT day, d1_writes, bulk_writes FROM budget WHERE day >= ?1 AND day <= ?2')
     .bind(from, today)

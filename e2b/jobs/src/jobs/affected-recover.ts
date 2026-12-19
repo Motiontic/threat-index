@@ -24,7 +24,7 @@
  * main and malicious passes' `DAILY_WRITE_CAP`). All three passes count each other's writes today against their own
  * cap (each reads the others' state), so together they never pass the largest cap. ti-api also stamps the D1 meter as
  * the job starts, and the reserve for the rest of the day's normal writes, sized from the measured normal writes of the
- * last 7 days (`steadyReserve`, normalWriteReserve in @ti/core/budget): the pass sends at most
+ * last split days (`steadyReserve`, 200,000 to 500,000, normalWriteReserve in @ti/core/budget): the pass sends at most
  * `min(cap, WATCHDOG_WRITE_LINE - meterAtStart - steadyReserve)`, so it and the feeds stay under the line together,
  * whatever the cap. Until 19 Dec 2026 the reserve was a flat 200,000, and Ubuntu's update jobs took the day past the
  * line an hour after day 1's 852,862 units. `dryRun: true`
@@ -32,7 +32,7 @@
  * shape as the 18 Dec measurement) and changes nothing else.
  */
 
-import { RECOVER_STEADY_RESERVE, recoverWatchdogRoom } from '@ti/core/budget';
+import { MAX_RECOVER_STEADY_RESERVE, RECOVER_STEADY_RESERVE, recoverWatchdogRoom } from '@ti/core/budget';
 import { normaliseId } from '@ti/core/ids';
 import type { InboxRow } from '@ti/core/inbox';
 import { MAX_ROWS_PER_CHUNK } from '@ti/core/inbox';
@@ -69,7 +69,7 @@ export interface RecoverOptions {
   meterAtStart?: number;
   /**
    * What to leave under the line for the rest of the day's normal writes (ti-api: the measured normal writes of the
-   * last days, never under RECOVER_STEADY_RESERVE). Unset: RECOVER_STEADY_RESERVE.
+   * last split days, 200,000 to 500,000). Clamped to that range here too. Unset: RECOVER_STEADY_RESERVE.
    */
   steadyReserve?: number;
 }
@@ -154,7 +154,11 @@ export async function recover(
   let remaining = limits.dailyWriteCap - state.writesToday - othersToday;
   // The meter already holds what loaded today, this pass's earlier chunks included; the reserve is for the rest of
   // the day's steady writes, which are never stopped.
-  const steadyReserve = Math.max(RECOVER_STEADY_RESERVE, opts.steadyReserve ?? RECOVER_STEADY_RESERVE);
+  // Clamped as ti-api sets it (normalWriteReserve), whatever a request says.
+  const steadyReserve = Math.min(
+    MAX_RECOVER_STEADY_RESERVE,
+    Math.max(RECOVER_STEADY_RESERVE, opts.steadyReserve ?? RECOVER_STEADY_RESERVE),
+  );
   const watchdogRoom =
     opts.meterAtStart === undefined ? null : recoverWatchdogRoom(opts.meterAtStart, steadyReserve);
   if (watchdogRoom !== null && watchdogRoom < remaining) {

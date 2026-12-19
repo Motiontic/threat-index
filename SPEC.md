@@ -20,21 +20,26 @@ and never by editing the meter.
      `bulk` on anything but a steady chunk.
    - Days that existed when 0008 is applied, today included, get `bulk_writes = NULL` (not split) and stay NULL;
      each new day starts at 0.
-2. When ti-api starts a recovery pass it stamps, next to the cap and `meterAtStart`, `steadyReserve`: the 95th
-   percentile (nearest rank) of the normal writes of the 7 complete UTC days before today, never under 200,000. A
-   day not split counts whole; a day without a row counts 0. It logs `recover_reserve` with each day's figure.
-3. The pass sends at most `min(cap - other passes today, 1,280,000 - meterAtStart - steadyReserve)`, and writes
-   `steadyReserve` into `counts.json`. A request without one (or below 200,000) uses 200,000.
-4. Normal writes are never stopped or delayed by any of this. When the reserve leaves no room the pass sends nothing,
-   keeps its markers, and the next 02:30 run tries again. The meter is only ever added to.
+2. When ti-api starts a recovery pass it stamps, next to the cap and `meterAtStart`, `steadyReserve`, built only
+   from split days (a row before today with `bulk_writes` not NULL, looked for over the last 30 days):
+   - fewer than 3 split days: 200,000 (the floor);
+   - otherwise the 95th percentile (nearest rank) of `d1_writes - bulk_writes` over the latest 7 split days, clamped
+     to 200,000–500,000, so one odd day cannot stop recovery (owner: about 1,000,000 a day).
+   A day from before 0008 measures the backfill itself, not the feeds, so it is never used. ti-api logs
+   `recover_reserve` with each day's figure.
+3. The pass sends at most `min(cap - other passes today, 1,280,000 - meterAtStart - steadyReserve)`, clamping the
+   reserve to 200,000–500,000 itself too, and writes `steadyReserve` into `counts.json`. A request without one uses
+   200,000.
+4. Normal writes are never stopped or delayed by any of this. The meter is only ever added to.
 
 ## Acceptance
 
-- With 19 Dec's staging rows (12–18 Dec: 35,185 … 3,370,689, none split) the reserve is 3,370,689 and the pass sends
-  nothing at a meter of 226,971 (the old code sent up to 853,029).
-- A quiet week (largest normal day 52,830) keeps the 200,000 floor: at a meter of 30,000 the 1,000,000 cap applies.
+- No split days (19 Dec's staging rows, all from before 0008): the 200,000 floor; at day 1's meter of 226,971 the pass
+  may send 853,029, not 0.
+- 3 split days: their p95. A huge outlier day (3,370,689): clamped to 500,000, room 553,029 at 226,971.
+- A quiet week (largest normal day under 200,000) keeps the floor; only the latest 7 split days count.
 - A backfill chunk adds to `bulk_writes`; a feed, update or first-load chunk does not; a NULL day stays NULL.
-- The tests above fail on `main` (`657f469`).
+- The reserve tests fail on `main` (`657f469`).
 
 ## Out of scope
 

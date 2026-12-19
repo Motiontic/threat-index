@@ -4,7 +4,9 @@ import {
   FIRST_LOAD_DAILY_CAP,
   MAX_FIRST_LOAD_DAILY_CAP,
   MAX_RECOVER_DAILY_CAP,
+  MAX_RECOVER_STEADY_RESERVE,
   MIN_FIRST_LOAD_DAILY_CAP,
+  MIN_NORMAL_WRITE_DAYS,
   MIN_RECOVER_DAILY_CAP,
   NORMAL_WRITE_DAYS,
   normalWriteReserve,
@@ -130,9 +132,9 @@ describe('utc helpers', () => {
 });
 
 describe('the recovery reserve for normal writes (normalWriteReserve)', () => {
-  // Staging's budget rows as read on 19 Dec 2026 (ti_control, --remote SELECT). None is split: all predate control 0008.
+  // Staging's budget rows as read on 19 Dec 2026 (ti_control, --remote SELECT). None is split: control 0008 sets every
+  // row that exists when it is applied to bulk_writes NULL.
   const staging: BudgetDay[] = [
-    { day: '2026-12-11', d1Writes: 40_765, bulkWrites: null },
     { day: '2026-12-12', d1Writes: 35_185, bulkWrites: null },
     { day: '2026-12-13', d1Writes: 5_329, bulkWrites: null },
     { day: '2026-12-14', d1Writes: 15_119, bulkWrites: null },
@@ -140,59 +142,67 @@ describe('the recovery reserve for normal writes (normalWriteReserve)', () => {
     { day: '2026-12-16', d1Writes: 52_830, bulkWrites: null },
     { day: '2026-12-17', d1Writes: 1_428_341, bulkWrites: null },
     { day: '2026-12-18', d1Writes: 3_370_689, bulkWrites: null },
-    { day: '2026-12-19', d1Writes: 226_971, bulkWrites: null },
+    { day: '2026-12-19', d1Writes: 1_283_457, bulkWrites: null },
   ];
-
-  it('day 1 on staging (19 Dec): the measured days leave the recovery pass nothing', () => {
-    // protects=recovery never takes the room the feeds need (owner: up to 1 M a day, never at the expense of live
-    // feeds); fails_when=the reserve is the flat 200,000 that let day 1 send 852,862 units and Ubuntu's 03:01 update job
-    // carry the day past the line; no_claim=how the pass applies it (e2b affected-recover.test.ts)
-    const r = normalWriteReserve(staging, '2026-12-19');
-    expect(r.days.map((d) => d.day)).toEqual([
-      '2026-12-12',
-      '2026-12-13',
-      '2026-12-14',
-      '2026-12-15',
-      '2026-12-16',
-      '2026-12-17',
-      '2026-12-18',
-    ]);
-    expect(r.days.length).toBe(NORMAL_WRITE_DAYS);
-    // Over 7 days the 95th percentile (nearest rank) is the largest day; today's partial day is never read.
-    expect(r.percentile).toBe(3_370_689);
-    expect(r.reserve).toBe(3_370_689);
-    expect(recoverWatchdogRoom(226_971, r.reserve)).toBeLessThan(0);
-    // The flat reserve it replaces gave 853,029.
-    expect(recoverWatchdogRoom(226_971)).toBe(853_029);
+  const split = (day: string, normal: number, bulk = 0): BudgetDay => ({
+    day,
+    d1Writes: normal + bulk,
+    bulkWrites: bulk,
   });
 
-  it('subtracts the backfill share of a split day, and counts a day not split yet whole', () => {
-    const rows: BudgetDay[] = [
-      { day: '2026-12-20', d1Writes: 1_100_000, bulkWrites: 1_000_000 }, // normal 100,000
-      { day: '2026-12-21', d1Writes: 250_000, bulkWrites: null }, // not split: all 250,000 normal
-      { day: '2026-12-22', d1Writes: 1_200_000, bulkWrites: 950_000 }, // normal 250,000
+  it('no split days: the 200,000 floor, so day 1 (meter 226,971) still sends about 853k', () => {
+    // protects=the owner's ~1 M a day; fails_when=days from before the split (which hold the backfill itself) size the
+    // reserve, as the first version did (3,370,689: recovery paused for a week); no_claim=how the pass applies it
+    const r = normalWriteReserve(staging, '2026-12-20');
+    expect(r).toEqual({ reserve: RECOVER_STEADY_RESERVE, percentile: null, days: [] });
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(853_029);
+    expect(normalWriteReserve([], '2026-12-20').reserve).toBe(RECOVER_STEADY_RESERVE);
+  });
+
+  it('fewer than 3 split days: still the floor; 3 split days: their p95', () => {
+    const two = [split('2026-12-20', 300_000, 800_000), split('2026-12-21', 350_000, 850_000)];
+    expect(normalWriteReserve([...staging, ...two], '2026-12-22')).toMatchObject({
+      reserve: RECOVER_STEADY_RESERVE,
+      percentile: null,
+    });
+    const three = [...two, split('2026-12-22', 280_000, 900_000)];
+    const r = normalWriteReserve([...staging, ...three], '2026-12-23');
+    // Only the split days, without their backfill share; today's partial row is never read.
+    expect(r.days).toEqual([
+      { day: '2026-12-20', normal: 300_000 },
+      { day: '2026-12-21', normal: 350_000 },
+      { day: '2026-12-22', normal: 280_000 },
+    ]);
+    expect(r.percentile).toBe(350_000);
+    expect(r.reserve).toBe(350_000);
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(703_029);
+    expect(MIN_NORMAL_WRITE_DAYS).toBe(3);
+  });
+
+  it('a huge outlier day is clamped to 500,000, so one odd day cannot stop recovery', () => {
+    const days = [
+      split('2026-12-20', 60_000),
+      split('2026-12-21', 3_370_689), // an odd day: a republish, a fill
+      split('2026-12-22', 50_000),
+      split('2026-12-23', 40_000),
     ];
-    const r = normalWriteReserve(rows, '2026-12-23');
-    expect(r.days.filter((d) => d.normal > 0)).toEqual([
-      { day: '2026-12-20', normal: 100_000, split: true },
-      { day: '2026-12-21', normal: 250_000, split: false },
-      { day: '2026-12-22', normal: 250_000, split: true },
-    ]);
-    // A day with no row wrote nothing: normal 0.
-    expect(r.days.find((d) => d.day === '2026-12-16')).toEqual({ day: '2026-12-16', normal: 0, split: true });
-    expect(r.reserve).toBe(250_000);
-    // A quiet week with recovery running: the 1,000,000 cap still fits under the line.
-    expect(recoverWatchdogRoom(30_000, r.reserve)).toBe(1_000_000);
+    const r = normalWriteReserve(days, '2026-12-24');
+    expect(r.percentile).toBe(3_370_689);
+    expect(r.reserve).toBe(MAX_RECOVER_STEADY_RESERVE);
+    expect(recoverWatchdogRoom(226_971, r.reserve)).toBe(553_029);
   });
 
-  it('never goes under RECOVER_STEADY_RESERVE (a new environment, or a quiet week)', () => {
-    expect(normalWriteReserve([], '2026-12-19').reserve).toBe(RECOVER_STEADY_RESERVE);
-    const quiet = normalWriteReserve(
-      staging.filter((r) => r.day <= '2026-12-16'),
-      '2026-12-17',
-    );
-    expect(quiet.percentile).toBe(52_830);
-    expect(quiet.reserve).toBe(RECOVER_STEADY_RESERVE);
+  it('a quiet week keeps the floor; at most the 7 latest split days count', () => {
+    const quiet = [
+      split('2026-12-10', 900_000), // the 8th split day back: not counted
+      ...['11', '12', '13', '14', '15', '16', '17'].map((d, i) =>
+        split(`2026-12-${d}`, 40_000 + i * 1_000, 500_000),
+      ),
+    ];
+    const r = normalWriteReserve(quiet, '2026-12-18');
+    expect(r.days).toHaveLength(NORMAL_WRITE_DAYS);
+    expect(r.percentile).toBe(46_000);
+    expect(r.reserve).toBe(RECOVER_STEADY_RESERVE);
     expect(() => normalWriteReserve([], 'nope')).toThrow(RangeError);
   });
 
