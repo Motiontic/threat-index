@@ -128,12 +128,12 @@ describe('the AI-event sources', () => {
   });
 });
 
-// protects=the homepage live count (#97 review): rows of these two are stored but no page reads them yet;
-// fails_when=either source loses `storedOnly`, so a synced run would count it live.
-describe('sources stored but not shown', () => {
-  it.each(['cpe-dictionary', 'mit-ai-risk'])('%s is storedOnly, so its health is stored, not live', (id) => {
+// protects=the homepage live count: /products and /techniques?framework=airisk show these two sources' rows;
+// fails_when=either source is marked `storedOnly` again, so a synced run would not count it live.
+describe('sources shown since the AI risks and Products pages', () => {
+  it.each(['cpe-dictionary', 'mit-ai-risk'])('%s is not storedOnly, so a synced run is live', (id) => {
     const s = SOURCE_BY_ID.get(id);
-    expect(s?.storedOnly).toMatch(/stored/);
-    expect(s && healthSourceOf(s).storedOnly).toBe(true);
+    expect(s).toBeDefined();
+    expect(s && healthSourceOf(s).storedOnly).toBeUndefined();
   });
 });

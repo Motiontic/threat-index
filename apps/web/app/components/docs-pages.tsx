@@ -154,8 +154,10 @@ export function PlatformDocsPage({ mcp, sourceCount }: { mcp: boolean; sourceCou
             Under <strong>More</strong>: the <Link to="/index">A–Z index</Link>,{' '}
             <Link to="/search?type=mal">malicious packages</Link>, attack{' '}
             <Link to="/techniques?framework=attack&framework=atlas&framework=capec">techniques</Link> (ATT&CK,
-            ATLAS, CAPEC), weakness <Link to="/techniques?framework=cwe">terms</Link> (CWE), these docs and
-            the <Link to="/sources">sources</Link>.
+            ATLAS, CAPEC), weakness <Link to="/techniques?framework=cwe">terms</Link> (CWE),{' '}
+            <Link to="/techniques?framework=airisk">AI risks</Link> (MIT AI Risk Repository),{' '}
+            <Link to="/products">product names</Link> (NVD’s CPE dictionary), these docs and the{' '}
+            <Link to="/sources">sources</Link>.
           </li>
         </ul>
       </Section>

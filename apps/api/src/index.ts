@@ -19,6 +19,7 @@ import internalJobs from './routes/internal-jobs';
 import me from './routes/me';
 import meChanges from './routes/me-changes';
 import packages from './routes/packages';
+import products from './routes/products';
 import savedSearches from './routes/saved-searches';
 import search from './routes/search';
 import sources from './routes/sources';
@@ -73,6 +74,7 @@ export function createApp(clerk: MiddlewareHandler<AppEnv> = clerkMiddleware()) 
     breaches,
     incidents,
     techniques,
+    products,
     me,
     meChanges,
     watch,

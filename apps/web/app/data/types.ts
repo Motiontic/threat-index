@@ -47,6 +47,7 @@ import type {
   BreachSummary,
   IncidentDetail,
   IncidentSummary,
+  ProductSummary,
   TechniqueDetail,
   TechniqueSummary,
   WorldList,
@@ -62,6 +63,7 @@ export type {
   IncidentDetail,
   IncidentKind,
   IncidentSummary,
+  ProductSummary,
   TechniqueDetail,
   TechniqueSummary,
   WorldList,
@@ -103,6 +105,7 @@ export interface SiteData extends SiteToolsData {
   incident: (source: string, id: string) => Promise<IncidentDetail | null>;
   techniques: (query: WorldQuery) => Promise<WorldList<TechniqueSummary>>;
   technique: (id: string) => Promise<TechniqueDetail | null>;
+  products: (query: WorldQuery) => Promise<WorldList<ProductSummary>>;
   home: () => Promise<HomeResponse>;
   sitemap: () => Promise<Response | null>;
 }

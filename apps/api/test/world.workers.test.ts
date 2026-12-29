@@ -9,15 +9,21 @@ const { Hono } = await import('hono');
 const { default: breaches } = await import('../src/routes/breaches');
 const { default: incidents } = await import('../src/routes/incidents');
 const { default: techniques } = await import('../src/routes/techniques');
+const { default: products } = await import('../src/routes/products');
 const app = new Hono();
 app.use('/v1/*', async (c, next) => {
   const user = c.req.header('x-test-user');
   c.set('clerkAuth' as never, (() => (user ? { userId: user } : { userId: null })) as never);
   await next();
 });
-for (const r of [breaches, incidents, techniques]) app.route('/', r as never);
+for (const r of [breaches, incidents, techniques, products]) app.route('/', r as never);
 
-const E = env as unknown as { DB_WORLD: D1Database; DB_VULNS: D1Database; SETTINGS: KVNamespace };
+const E = env as unknown as {
+  DB_WORLD: D1Database;
+  DB_VULNS: D1Database;
+  DB_ADVISORIES: D1Database;
+  SETTINGS: KVNamespace;
+};
 
 async function get(path: string, anon = false) {
   const ctx = createExecutionContext();
@@ -315,6 +321,83 @@ describe('techniques', () => {
     expect(await json(await get('/v1/techniques/foo'))).toEqual({ error: 'bad_id' });
     expect(await json(await get('/v1/techniques/T1566.1'))).toEqual({ error: 'bad_id' });
     expect((await get('/v1/techniques/T9999')).status).toBe(404);
+  });
+});
+
+describe('AI risks', () => {
+  const ids = async (path: string) =>
+    (await json(await get(path))).items.map((i: { id: string }) => i.id) as string[];
+
+  it('are listed only when asked for: domains, then subdomains, then risks', async () => {
+    expect((await ids('/v1/techniques')).some((i) => i.startsWith('AIR-'))).toBe(false);
+    expect(await ids('/v1/techniques?framework=airisk')).toEqual([
+      'AIR-1',
+      'AIR-2',
+      'AIR-2.1',
+      'AIR-02.01.03',
+    ]);
+    expect(await ids('/v1/techniques?framework=airisk&q=leakage')).toEqual(['AIR-02.01.03']);
+  });
+
+  it('detail links up and down the hierarchy and credits MIT', async () => {
+    const d = await json(await get('/v1/techniques/AIR-2.1'));
+    expect(d.parentRef).toEqual({ id: 'AIR-2', name: 'Privacy & Security' });
+    expect(d.children.map((c: { id: string }) => c.id)).toEqual(['AIR-02.01.03']);
+    expect(d.credits.map((c: { sourceId: string }) => c.sourceId)).toEqual(['mit-ai-risk']);
+    expect((await get('/v1/techniques/AIR-02.01.03')).status).toBe(200);
+    expect((await get('/v1/techniques/AIR-2.X')).status).toBe(404); // valid, not stored
+    expect((await get('/v1/techniques/AIR-2.10')).status).toBe(400);
+  });
+});
+
+describe('products', () => {
+  beforeAll(async () => {
+    const add = E.DB_ADVISORIES.prepare(
+      "INSERT INTO cpe_products (key, name, vendor, product, renamed_to, modified, fetched_at) VALUES (?1,?2,?3,?4,?5,'2026-01-01','2026-01-01')",
+    );
+    await E.DB_ADVISORIES.batch([
+      add.bind('cpe:a:aaa:openssl_encrypt', 'AAA OpenSSL Encrypt', 'aaa', 'openssl_encrypt', null),
+      add.bind('cpe:a:microsoft:internet_explorer', 'Microsoft IE', 'microsoft', 'internet_explorer', null),
+      add.bind('cpe:a:old:openssl', 'Old OpenSSL', 'old', 'openssl', 'cpe:a:openssl:openssl'),
+      add.bind('cpe:a:openssl:openssl', 'OpenSSL Project OpenSSL', 'openssl', 'openssl', null),
+      add.bind('cpe:h:acme:router', 'Acme 100% Router', 'acme', 'router', null),
+      add.bind('cpe:o:linux:linux_kernel', 'Linux Kernel', 'linux', 'linux_kernel', null),
+    ]);
+  });
+  const keys = async (path: string) =>
+    (await json(await get(path))).items.map((i: { key: string }) => i.key) as string[];
+
+  it('lists current names with their kind and the NVD notice, without renamed ones', async () => {
+    const body = await json(await get('/v1/products'));
+    expect(body.items.map((i: { key: string; kind: string }) => [i.key, i.kind])).toEqual([
+      ['cpe:a:aaa:openssl_encrypt', 'application'],
+      ['cpe:a:microsoft:internet_explorer', 'application'],
+      ['cpe:a:openssl:openssl', 'application'],
+      ['cpe:h:acme:router', 'hardware'],
+      ['cpe:o:linux:linux_kernel', 'os'],
+    ]);
+    expect(body.next).toBeNull();
+    expect(body.credits[0].text).toMatch(/uses the NVD API but is not endorsed/);
+  });
+
+  it('puts an exact product first, matches a spaced name, and escapes wildcards', async () => {
+    expect(await keys('/v1/products?q=OpenSSL')).toEqual([
+      'cpe:a:openssl:openssl',
+      'cpe:a:aaa:openssl_encrypt',
+    ]);
+    expect(await keys('/v1/products?q=internet%20explorer')).toEqual(['cpe:a:microsoft:internet_explorer']);
+    expect(await keys('/v1/products?q=100%25')).toEqual(['cpe:h:acme:router']);
+    expect(await keys('/v1/products?page=2')).toEqual([]);
+    expect((await get('/v1/products?page=99')).status).toBe(400);
+  });
+
+  it('shows nothing when the source is hidden', async () => {
+    await E.SETTINGS.put('source:cpe-dictionary', JSON.stringify({ display: 'hidden' }));
+    try {
+      expect(await json(await get('/v1/products'))).toEqual({ items: [], page: 1, next: null, credits: [] });
+    } finally {
+      await E.SETTINGS.delete('source:cpe-dictionary');
+    }
   });
 });
 

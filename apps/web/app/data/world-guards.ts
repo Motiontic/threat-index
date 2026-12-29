@@ -11,6 +11,7 @@ import type {
   IncidentDetail,
   IncidentKind,
   IncidentSummary,
+  ProductSummary,
   TechniqueDetail,
   TechniqueSummary,
   WorldList,
@@ -21,13 +22,14 @@ type Obj = Record<string, unknown>;
 
 export const MAX_ITEMS = 25;
 export const MAX_NOTICES = 200;
-export const MAX_CHILDREN = 200;
+export const MAX_CHILDREN = 500;
 export const MAX_VULNS = 50;
 const MAX_SMALL = 200;
 
 const UNITS: CountUnit[] = ['state_residents', 'individuals', 'accounts', 'not_stated', 'claim'];
 const KINDS: IncidentKind[] = ['ai', 'cyber_op', 'cyber_event'];
-const FRAMEWORKS: Framework[] = ['attack', 'atlas', 'cwe', 'capec'];
+const FRAMEWORKS: Framework[] = ['attack', 'atlas', 'cwe', 'capec', 'airisk'];
+const PRODUCT_KINDS: ProductSummary['kind'][] = ['application', 'os', 'hardware'];
 
 function obj(value: unknown, what: string): Obj {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -232,6 +234,18 @@ function guardTechniqueSummary(value: unknown): TechniqueSummary {
 }
 
 export const guardTechniqueList = (v: unknown) => list(v, 'techniques', guardTechniqueSummary);
+
+export const guardProductList = (v: unknown) =>
+  list(v, 'products', (value): ProductSummary => {
+    const o = obj(value, 'product');
+    return {
+      key: str(o, 'key', 'product'),
+      name: str(o, 'name', 'product'),
+      vendor: str(o, 'vendor', 'product'),
+      product: str(o, 'product', 'product'),
+      kind: oneOf(o.kind, PRODUCT_KINDS, 'product.kind'),
+    };
+  });
 
 export function guardTechniqueDetail(value: unknown): TechniqueDetail {
   noTotal(value);

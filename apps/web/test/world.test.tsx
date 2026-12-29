@@ -183,7 +183,7 @@ describe('guards', () => {
       framework: 'attack',
       name: 'n',
       credits: [],
-      children: Array.from({ length: 300 }, (_, i) => ({ id: `T${i}`, framework: 'attack', name: 'c' })),
+      children: Array.from({ length: 600 }, (_, i) => ({ id: `T${i}`, framework: 'attack', name: 'c' })),
       vulns: Array.from({ length: 80 }, (_, i) => ({ key: `CVE-${i}`, title: 't', exploited: false })),
       vulnsMore: true,
     });

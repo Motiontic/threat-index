@@ -36,6 +36,7 @@ import {
   guardBreachList,
   guardIncidentDetail,
   guardIncidentList,
+  guardProductList,
   guardTechniqueDetail,
   guardTechniqueList,
 } from './world-guards';
@@ -290,6 +291,7 @@ export function createSiteData(
       getJson(`/v1/incidents/${encodeURIComponent(source)}/${encodeURIComponent(id)}`, guardIncidentDetail),
     techniques: (query) => required(`/v1/techniques${worldQuery(query)}`, guardTechniqueList),
     technique: (id) => getJson(`/v1/techniques/${encodeURIComponent(id)}`, guardTechniqueDetail),
+    products: (query) => required(`/v1/products${worldQuery(query)}`, guardProductList),
     tools: (q, kind, cursor) => {
       const qs = new URLSearchParams();
       if (q) qs.set('q', q);

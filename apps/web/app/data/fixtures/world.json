@@ -163,6 +163,38 @@
       "name": "Missing Authentication for Critical Function",
       "summary": "A product does not require authentication for a function that needs it.",
       "vulns": ["CVE-2025-3248"]
+    },
+    { "id": "AIR-2", "framework": "airisk", "name": "Privacy & Security", "vulns": [] },
+    {
+      "id": "AIR-2.2",
+      "framework": "airisk",
+      "name": "AI system security vulnerabilities and attacks",
+      "parent": "AIR-2",
+      "vulns": []
+    },
+    {
+      "id": "AIR-02.01.03",
+      "framework": "airisk",
+      "name": "Sample risk",
+      "parent": "AIR-2.2",
+      "summary": "A sample risk statement.",
+      "vulns": []
+    }
+  ],
+  "products": [
+    {
+      "key": "cpe:a:openssl:openssl",
+      "name": "OpenSSL Project OpenSSL",
+      "vendor": "openssl",
+      "product": "openssl",
+      "kind": "application"
+    },
+    {
+      "key": "cpe:o:linux:linux_kernel",
+      "name": "Linux Kernel",
+      "vendor": "linux",
+      "product": "linux_kernel",
+      "kind": "os"
     }
   ]
 }

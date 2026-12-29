@@ -4,7 +4,11 @@ import type { CountUnit, WorldQuery } from '../data/types';
 export const MAX_WORLD_Q = 100;
 export const MAX_WORLD_PAGE = 40;
 export const INCIDENT_KINDS = ['ai', 'cyber_op', 'cyber_event', 'cyber'] as const;
-export const FRAMEWORKS = ['attack', 'atlas', 'cwe', 'capec'] as const;
+export const FRAMEWORKS = ['attack', 'atlas', 'cwe', 'capec', 'airisk'] as const;
+/** The MIT AI Risk Repository's own list: its domains, subdomains and risks. */
+export const AI_RISKS_PATH = '/techniques?framework=airisk';
+export const isAiRisks = (frameworks: readonly string[] | undefined): boolean =>
+  frameworks?.length === 1 && frameworks[0] === 'airisk';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strips control characters from the visitor's text
 const CONTROL = /[\u0000-\u001f\u007f]/g;
@@ -70,6 +74,17 @@ export const KIND_LABELS = {
   cyber_op: 'Cyber operation',
   cyber_event: 'Cyber event',
 } as const;
-export const FRAMEWORK_LABELS = { attack: 'ATT&CK', atlas: 'ATLAS', cwe: 'CWE', capec: 'CAPEC' } as const;
+export const FRAMEWORK_LABELS = {
+  attack: 'ATT&CK',
+  atlas: 'ATLAS',
+  cwe: 'CWE',
+  capec: 'CAPEC',
+  airisk: 'AI risk',
+} as const;
+export const PRODUCT_KIND_LABELS = {
+  application: 'Application',
+  os: 'Operating system',
+  hardware: 'Hardware',
+} as const;
 
 export const pluralise = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;

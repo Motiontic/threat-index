@@ -7,7 +7,8 @@ import { siteOrigin } from '../lib/site.server';
 import { FRAMEWORK_LABELS } from '../lib/world';
 import type { Route } from './+types/technique';
 
-const ID_PATTERN = /^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6})$/;
+const ID_PATTERN =
+  /^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6}|AIR-[1-9](\.[1-9X])?|AIR-\d{2,3}(\.\d{2}){2,5})$/;
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const id = params.id ?? '';
@@ -37,6 +38,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function Technique({ loaderData }: Route.ComponentProps) {
   const { technique: t } = loaderData;
+  const airisk = t.framework === 'airisk';
   return (
     <div>
       <div className="page-head">
@@ -55,7 +57,7 @@ export default function Technique({ loaderData }: Route.ComponentProps) {
         </p>
       ) : null}
       {t.children.length > 0 ? (
-        <Panel title="Sub-techniques">
+        <Panel title={!airisk ? 'Sub-techniques' : t.parentRef ? 'Risks' : 'Subdomains'}>
           <ul>
             {t.children.map((c) => (
               <li key={c.id} className="row">
@@ -68,25 +70,30 @@ export default function Technique({ loaderData }: Route.ComponentProps) {
           </ul>
         </Panel>
       ) : null}
-      <Panel title="Linked vulnerabilities">
-        {t.vulns.length === 0 ? (
-          <EmptyState title="No linked vulnerabilities yet" />
-        ) : (
-          <ul>
-            {t.vulns.map((v) => (
-              <li key={v.key} className="row">
-                <span className="mono muted">{v.key}</span>
-                <span className="row-main">
-                  <Link to={`/e/${encodeURIComponent(v.key)}`}>{v.title}</Link>
-                </span>
-                {v.exploited ? <Chip tone="kev">Exploited</Chip> : null}
-                {v.cvss !== undefined ? <Chip>CVSS {v.cvss.toFixed(1)}</Chip> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-        {t.vulnsMore ? <p className="muted">More linked vulnerabilities exist than are shown here.</p> : null}
-      </Panel>
+      {/* No source links vulnerabilities to AI risk categories, so an empty panel would only mislead. */}
+      {airisk && t.vulns.length === 0 ? null : (
+        <Panel title="Linked vulnerabilities">
+          {t.vulns.length === 0 ? (
+            <EmptyState title="No linked vulnerabilities yet" />
+          ) : (
+            <ul>
+              {t.vulns.map((v) => (
+                <li key={v.key} className="row">
+                  <span className="mono muted">{v.key}</span>
+                  <span className="row-main">
+                    <Link to={`/e/${encodeURIComponent(v.key)}`}>{v.title}</Link>
+                  </span>
+                  {v.exploited ? <Chip tone="kev">Exploited</Chip> : null}
+                  {v.cvss !== undefined ? <Chip>CVSS {v.cvss.toFixed(1)}</Chip> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+          {t.vulnsMore ? (
+            <p className="muted">More linked vulnerabilities exist than are shown here.</p>
+          ) : null}
+        </Panel>
+      )}
       <CreditList credits={t.credits} />
     </div>
   );

@@ -5,6 +5,7 @@ import { Form, Link, useLocation, useNavigation } from 'react-router';
 import { AccountButton, useAuthState } from '../lib/auth';
 import { disclosure } from '../lib/menu-nav';
 import { type Theme, themeCookie } from '../lib/theme';
+import { AI_RISKS_PATH } from '../lib/world';
 import { Chevron } from './controls';
 import { Palette } from './palette';
 
@@ -71,13 +72,21 @@ export function moreLinks(sourceCount: number | null): NavItem[] {
       label: 'Techniques',
       to: '/techniques?framework=attack&framework=atlas&framework=capec',
       current: (p, s) =>
-        (p === '/techniques' && !s.getAll('framework').includes('cwe')) || p.startsWith('/technique/'),
+        (p === '/techniques' && !s.getAll('framework').some((f) => f === 'cwe' || f === 'airisk')) ||
+        (p.startsWith('/technique/') && !p.startsWith('/technique/AIR-')),
     },
     {
       label: 'Terms',
       to: '/techniques?framework=cwe',
       current: (p, s) => p === '/techniques' && s.getAll('framework').includes('cwe'),
     },
+    {
+      label: 'AI risks',
+      to: AI_RISKS_PATH,
+      current: (p, s) =>
+        (p === '/techniques' && s.getAll('framework').includes('airisk')) || p.startsWith('/technique/AIR-'),
+    },
+    { label: 'Products', to: '/products', current: (p) => p === '/products' },
     {
       label: 'Cyber operations',
       to: '/incidents?kind=cyber',
