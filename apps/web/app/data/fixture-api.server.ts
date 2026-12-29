@@ -20,6 +20,7 @@ import type {
   BreachSummary,
   IncidentDetail,
   IncidentSummary,
+  ProductSummary,
   TechniqueDetail,
   TechniqueSummary,
   WorldList,
@@ -233,6 +234,7 @@ const SOURCE_OF_FRAMEWORK: Record<string, string> = {
   atlas: 'mitre-atlas',
   cwe: 'cwe',
   capec: 'capec',
+  airisk: 'mit-ai-risk',
 };
 type FixtureBreach = Omit<BreachDetail, 'counts' | 'jurisdictions' | 'sources' | 'noticeCount' | 'credits'>;
 type FixtureIncident = Omit<IncidentDetail, 'credits'>;
@@ -243,6 +245,7 @@ const WORLD = world as unknown as {
   breaches: FixtureBreach[];
   incidents: FixtureIncident[];
   techniques: FixtureTechnique[];
+  products: ProductSummary[];
 };
 
 /** The same rule as the API: one entry per (unit, jurisdiction), the largest count, never added. */
@@ -356,7 +359,11 @@ function techniqueApi(url: URL, id: string | null): Response {
     return out;
   };
   if (id !== null) {
-    if (!/^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6})$/.test(id))
+    if (
+      !/^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6}|AIR-[1-9](\.[1-9X])?|AIR-\d{2,3}(\.\d{2}){2,5})$/.test(
+        id,
+      )
+    )
       return bad('bad_id');
     const t = WORLD.techniques.find((x) => x.id === id);
     if (!t) return json({ error: 'not_found' }, 404);
@@ -389,7 +396,7 @@ function techniqueApi(url: URL, id: string | null): Response {
   const rows = WORLD.techniques
     .filter(
       (t) =>
-        (frameworks.length === 0 || frameworks.includes(t.framework)) &&
+        (frameworks.length === 0 ? t.framework !== 'airisk' : frameworks.includes(t.framework)) &&
         (!p.q || t.id.toLowerCase().includes(p.q) || t.name.toLowerCase().includes(p.q)),
     )
     .sort((a, b) => a.framework.localeCompare(b.framework) || a.id.localeCompare(b.id));
@@ -398,6 +405,19 @@ function techniqueApi(url: URL, id: string | null): Response {
       rows.map(summary),
       p.page,
       rows.map((r) => SOURCE_OF_FRAMEWORK[r.framework] ?? 'mitre-attack'),
+    ),
+  );
+}
+
+function productsApi(url: URL): Response {
+  const p = worldPage(url);
+  if (p instanceof Response) return p;
+  const rows = WORLD.products.filter((x) => !p.q || x.name.toLowerCase().includes(p.q));
+  return json(
+    worldList(
+      rows,
+      p.page,
+      rows.map(() => 'cpe-dictionary'),
     ),
   );
 }
@@ -442,7 +462,7 @@ function home(): Response {
       aiIncidents: ai.length,
       cyberOperations: incidents.filter((i) => i.kind === 'cyber_op').length,
       maliciousPackages: mal.length,
-      techniques: WORLD.techniques.length,
+      techniques: WORLD.techniques.filter((t) => t.framework !== 'airisk').length,
     },
     lists: {
       exploited: newest(kev, (e) => e.kev_added ?? '').map((e) =>
@@ -506,6 +526,7 @@ function worldApi(url: URL, path: string): Response | null {
     const [s, id] = [decoded(i[1] as string), decoded(i[2] as string)];
     return s !== null && printable(id) ? incidentsApi(url, s, id) : bad('bad_id');
   }
+  if (path === '/v1/products') return productsApi(url);
   if (path === '/v1/techniques') return techniqueApi(url, null);
   const t = /^\/v1\/techniques\/([^/]+)$/.exec(path)?.[1];
   if (t !== undefined) {

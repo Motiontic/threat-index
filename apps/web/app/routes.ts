@@ -12,6 +12,7 @@ export default [
   route('incident/:source/:id', 'routes/incident.tsx'),
   route('techniques', 'routes/techniques.tsx'),
   route('technique/:id', 'routes/technique.tsx'),
+  route('products', 'routes/products.tsx'),
   route('sources', 'routes/sources.tsx'),
   route('privacy', 'routes/privacy.tsx'),
   route('docs', 'routes/docs.tsx'),

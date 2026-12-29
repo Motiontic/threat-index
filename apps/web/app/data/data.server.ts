@@ -67,6 +67,7 @@ export function getData(request: Request): SiteData {
     incident: (s, i) => bridge(() => site.incident(s, i)),
     techniques: (q) => bridge(() => site.techniques(q)),
     technique: (i) => bridge(() => site.technique(i)),
+    products: (q) => bridge(() => site.products(q)),
     tools: (q, kind, cursor) => bridge(() => site.tools(q, kind, cursor)),
     tool: (id, cursor) => bridge(() => site.tool(id, cursor)),
     versionCheck: (body) => bridge(() => site.versionCheck(body)),

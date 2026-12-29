@@ -53,7 +53,7 @@ export interface IncidentDetail extends IncidentSummary {
   techniques: { id: string; name?: string }[]; // both [] when link
   credits: Credit[];
 }
-export type Framework = 'attack' | 'atlas' | 'cwe' | 'capec';
+export type Framework = 'attack' | 'atlas' | 'cwe' | 'capec' | 'airisk';
 export interface TechniqueSummary {
   id: string;
   framework: Framework;
@@ -67,6 +67,14 @@ export interface TechniqueDetail extends TechniqueSummary {
   vulns: { key: string; title: string; cvss?: number; exploited: boolean }[];
   vulnsMore: boolean;
   credits: Credit[];
+}
+/** One vendor product from NVD's CPE dictionary: a name, never a statement about its vulnerabilities. */
+export interface ProductSummary {
+  key: string; // 'cpe:<part>:<vendor>:<product>'
+  name: string;
+  vendor: string;
+  product: string;
+  kind: 'application' | 'os' | 'hardware';
 }
 export interface WorldList<T> {
   items: T[];

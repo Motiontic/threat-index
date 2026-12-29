@@ -6,8 +6,11 @@ import { getData } from '../data/data.server';
 import type { Credit, TechniqueSummary } from '../data/types';
 import { buildMeta, pageTitle } from '../lib/seo';
 import { siteOrigin } from '../lib/site.server';
-import { FRAMEWORK_LABELS, FRAMEWORKS, parseWorldParams } from '../lib/world';
+import { AI_RISKS_PATH, FRAMEWORK_LABELS, FRAMEWORKS, isAiRisks, parseWorldParams } from '../lib/world';
 import type { Route } from './+types/techniques';
+
+const AI_RISKS_INTRO =
+  'Risks from AI collected from published frameworks by the MIT AI Risk Repository, grouped into domains and subdomains.';
 
 export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
@@ -31,6 +34,14 @@ export async function loader({ request }: Route.LoaderArgs) {
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) return [{ title: pageTitle('Not found') }];
   const { params, origin } = loaderData;
+  if (isAiRisks(params.framework))
+    return buildMeta({
+      title: pageTitle('AI risks'),
+      description: AI_RISKS_INTRO,
+      path: '/techniques',
+      origin,
+      noindex: true,
+    });
   return buildMeta({
     title: pageTitle('Techniques and weaknesses'),
     description: 'ATT&CK and ATLAS techniques, CAPEC attack patterns and CWE weaknesses.',
@@ -42,27 +53,40 @@ export function meta({ loaderData }: Route.MetaArgs) {
 
 export default function Techniques({ loaderData }: Route.ComponentProps) {
   const { params, items, next, credits } = loaderData;
+  const airisk = isAiRisks(params.framework);
   return (
     <div>
       <div className="page-head">
-        <h1>Techniques and weaknesses</h1>
+        <h1>{airisk ? 'AI risks' : 'Techniques and weaknesses'}</h1>
       </div>
-      <WorldSearch action="/techniques" params={params} label="Search techniques by ID or name" />
-      <FilterChips
-        path="/techniques"
-        field="framework"
+      {airisk ? <p>{AI_RISKS_INTRO}</p> : null}
+      <WorldSearch
+        action="/techniques"
         params={params}
-        chips={[
-          { label: 'All', values: [] },
-          ...FRAMEWORKS.map((f) => ({ label: FRAMEWORK_LABELS[f], values: [f] })),
-        ]}
+        label={airisk ? 'Search AI risks by ID or name' : 'Search techniques by ID or name'}
       />
+      {/* AI risks are a separate list with its own menu link: no framework chips there, and no AI chip here. */}
+      {airisk ? null : (
+        <FilterChips
+          path="/techniques"
+          field="framework"
+          params={params}
+          chips={[
+            { label: 'All', values: [] },
+            ...FRAMEWORKS.filter((f) => f !== 'airisk').map((f) => ({
+              label: FRAMEWORK_LABELS[f],
+              values: [f],
+            })),
+          ]}
+        />
+      )}
       {items.length === 0 && !params.q && params.page === 1 ? (
-        <NoRecords what="techniques" />
+        <NoRecords what={airisk ? 'AI risks' : 'techniques'} />
       ) : items.length === 0 ? (
-        <EmptyState title="No matching techniques">
+        <EmptyState title={airisk ? 'No matching AI risks' : 'No matching techniques'}>
           <p>
-            Try an ID such as T1190 or fewer words. <Link to="/techniques">Clear the search</Link>.
+            Try an ID such as {airisk ? 'AIR-2.2' : 'T1190'} or fewer words.{' '}
+            <Link to={airisk ? AI_RISKS_PATH : '/techniques'}>Clear the search</Link>.
           </p>
         </EmptyState>
       ) : (

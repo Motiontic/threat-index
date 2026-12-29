@@ -20,16 +20,23 @@ import {
 
 const route = new Hono<AppEnv>();
 
-const FRAMEWORKS: Framework[] = ['attack', 'atlas', 'cwe', 'capec'];
+const FRAMEWORKS: Framework[] = ['attack', 'atlas', 'cwe', 'capec', 'airisk'];
+/** Listed when no framework is asked for. `airisk` (AI risk categories) is neither a technique nor a weakness. */
+const DEFAULT_FRAMEWORKS: Framework[] = ['attack', 'atlas', 'cwe', 'capec'];
 const SOURCE_OF: Record<Framework, string> = {
   attack: 'mitre-attack',
   atlas: 'mitre-atlas',
   cwe: 'cwe',
   capec: 'capec',
+  airisk: 'mit-ai-risk',
 };
-const TECHNIQUE_ID = /^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6})$/;
-const CHILDREN_MAX = 200;
+const TECHNIQUE_ID =
+  /^(T\d{4}(\.\d{3})?|AML\.T\d{4}(\.\d{3})?|CWE-\d{1,6}|CAPEC-\d{1,6}|AIR-[1-9](\.[1-9X])?|AIR-\d{2,3}(\.\d{2}){2,5})$/;
+const CHILDREN_MAX = 500; // the largest AI risk subdomain has 348 (29 Dec 2026)
 const VULNS_MAX = 50;
+/** AI risks list the 7 domains (`AIR-1`), then the subdomains (`AIR-1.1`), then the risks (`AIR-01.01.00`). */
+const AIRISK_LEVEL =
+  "CASE WHEN framework != 'airisk' THEN 0 WHEN length(id) = 5 THEN 0 WHEN length(id) = 7 THEN 1 ELSE 2 END";
 
 interface TechniqueRow {
   id: string;
@@ -78,7 +85,7 @@ route.get('/v1/techniques', (c) =>
     ]);
     return cachedPublic(c, WORLD_TTL, path, async () => {
       const { display, modes } = await visibleFrameworks(env);
-      const wanted = (query.extra.length > 0 ? query.extra : FRAMEWORKS).filter((f) => modes.has(f));
+      const wanted = (query.extra.length > 0 ? query.extra : DEFAULT_FRAMEWORKS).filter((f) => modes.has(f));
       const body: WorldList<TechniqueSummary> = { items: [], page: query.page, next: null, credits: [] };
       if (wanted.length === 0) return c.json(body);
       const binds: (string | number)[] = [PAGE_SIZE + 1, (query.page - 1) * PAGE_SIZE, ...wanted];
@@ -93,7 +100,7 @@ route.get('/v1/techniques', (c) =>
         (
           await env.DB_WORLD.prepare(
             `SELECT id, framework, name, parent, summary FROM techniques WHERE ${where.join(' AND ')}
-             ORDER BY framework, id LIMIT ?1 OFFSET ?2`,
+             ORDER BY framework, ${AIRISK_LEVEL}, id LIMIT ?1 OFFSET ?2`,
           )
             .bind(...binds)
             .all<TechniqueRow>()

@@ -8,7 +8,6 @@ import { src } from '../define';
 export default src('cpe-dictionary', 'CPE dictionary', 'Product names', 'since', 'daily', 'on', {
   credit: NVD_NOTICE,
   parser: 'cpe-dictionary',
-  storedOnly: 'product names are stored in cpe_products; product search does not read them yet',
   // 5 requests per 30 s without a key; the key (`NVD_API_KEY`) is optional. NVD counts the CVE and CPE APIs
   // together, so `nvd` and `cpe-dictionary` draw on one budget: 4 requests per 30 s between them.
   rateLimit: { perMinute: 8, shared: 'nvd' },

@@ -36,3 +36,7 @@ INSERT INTO techniques (id,framework,name,parent,summary) VALUES ('CAPEC-63','ca
 INSERT INTO vuln_techniques (vuln_key,technique_id) VALUES ('CVE-2024-0001','T1566');
 INSERT INTO vuln_techniques (vuln_key,technique_id) VALUES ('CVE-2024-0002','T1566');
 INSERT INTO vuln_techniques (vuln_key,technique_id) VALUES ('CVE-2024-9999','T1566');
+INSERT INTO techniques (id,framework,name,parent,summary) VALUES ('AIR-02.01.03','airisk','Privacy Leakage','AIR-2.1',NULL);
+INSERT INTO techniques (id,framework,name,parent,summary) VALUES ('AIR-2.1','airisk','Compromise of privacy','AIR-2',NULL);
+INSERT INTO techniques (id,framework,name,parent,summary) VALUES ('AIR-2','airisk','Privacy & Security',NULL,NULL);
+INSERT INTO techniques (id,framework,name,parent,summary) VALUES ('AIR-1','airisk','Discrimination & Toxicity',NULL,NULL);
